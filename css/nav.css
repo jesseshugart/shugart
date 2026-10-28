@@ -12,7 +12,7 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  pointer-events: none;
+  /* pointer-events: none; */
 }
 
 .navbar-container {
@@ -113,3 +113,12 @@ nav {
     font-weight: 250;
     letter-spacing: 2px;
 }
+
+.sound-toggle {
+    width: 46px;
+    height: 46px;
+    border-radius: 20px;
+    background: rgb(128 128 128 / .2);
+}
+
+.right-button-group {display: flex;align-items: center;gap: 24px;}
