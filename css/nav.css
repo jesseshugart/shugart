@@ -10,7 +10,8 @@ header {
   right: 0;
   z-index: 50;
   display: flex;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
   pointer-events: none;
 }
 
@@ -91,4 +92,24 @@ nav {
 }
 
 .menu-toggle-container {
+}
+
+.nav-element {
+    display: flex;
+    align-items: center;
+    width: max-content;
+    height: 100%;
+}
+
+.navbar-container nav .resume-button {
+    color: white;
+}
+
+.nav-text {
+    font-size: 13px;
+    color: #b0b0b0;
+    text-transform: uppercase;
+    font-family: 'Aspekta';
+    font-weight: 250;
+    letter-spacing: 2px;
 }
