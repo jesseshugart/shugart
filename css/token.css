@@ -1,0 +1,17 @@
+/* ==========================================================================
+   Tokens
+   ========================================================================== */
+
+:root {
+  /* Font families */
+  --font-titles: "Aspekta", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display-hero: "Berghan", "Aspekta", system-ui, sans-serif;
+
+  /* Aspekta weights (Berghan ships at 400 only) */
+  --weight-extralight: 250;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-extrabold: 800;
+}

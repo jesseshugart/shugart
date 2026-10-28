@@ -1,0 +1,94 @@
+/* ==========================================================================
+   Nav
+   ========================================================================== */
+
+/* Header: fixed, with the nav pill centered at the top */
+header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.navbar-container {
+  pointer-events: auto;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 55px;
+  width: auto;
+  gap: 24px;
+  padding-right: 8px;
+  border-radius: 20px;
+}
+
+.nav-logo a {
+  display: inline-block;
+  opacity: 0.4;
+  transition: all .2s ease-in-out;
+}
+
+.navbar-container:hover nav .nav-logo a {
+    /* opacity: .7; */
+    transition: all .2s ease-in-out;
+}
+
+.nav-logo img {
+  width: 28px;
+  height: auto;
+}
+
+/* Menu toggle: four dots in a 2x2 grid */
+.menu-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, 4px);
+  gap: 12px 16px;
+  padding: 12px 16px;
+  cursor: pointer;
+}
+
+.menu-toggle:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.menu-toggle span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  transition: transform 0.4s cubic-bezier(0.87, 0, 0.13, 1), background-color 0.3s ease;
+}
+
+/* Hover: each dot steps one space clockwise (TL > TR > BR > BL > TL) */
+.menu-toggle {
+  --step-x: 20px; /* dot width + column gap */
+  --step-y: 16px; /* dot height + row gap */
+}
+
+.menu-toggle:hover span {
+  background: #fff;
+}
+
+.menu-toggle:hover span:nth-child(1) { transform: translateX(var(--step-x)); }
+.menu-toggle:hover span:nth-child(2) { transform: translateY(var(--step-y)); }
+.menu-toggle:hover span:nth-child(4) { transform: translateX(calc(var(--step-x) * -1)); }
+.menu-toggle:hover span:nth-child(3) { transform: translateY(calc(var(--step-y) * -1)); }
+
+
+.nav-logo {
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+}
+
+.menu-toggle-container {
+}

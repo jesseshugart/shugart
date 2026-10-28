@@ -1,0 +1,113 @@
+/* ==========================================================================
+   Hero
+   ========================================================================== */
+
+.landing-container {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+
+.intro-video-container {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  mix-blend-mode: lighten;
+}
+
+
+.intro-video-container video {
+  width: 100%;
+  height: calc(100% - 90px);
+  object-fit: cover;
+}
+
+.intro-title-container {
+  /* display: flex; */
+  /* flex-direction: column; */
+  /* align-items: center; */
+  /* justify-content: center; */
+}
+
+h1.intro-title {
+  font-family: 'Berghan';
+  font-size: 190px;
+  text-transform: uppercase;
+  letter-spacing: -4.2px;
+  line-height: 1;
+  color: #bb3838;
+}
+
+
+.title-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    height: calc(100% - 90px);
+    padding-bottom: 150px;
+}
+
+.overlay.intro-video{
+  position: absolute;
+  inset: 0;
+  background-color: #0c0c0c;
+  opacity: .4;
+  mix-blend-mode: darken;
+}
+
+.hero-line {
+  position: absolute;
+  bottom: 66px;
+  z-index: 1;
+  width: 1px;
+  height: 140px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.hero-line--left {
+  left: 3.3vw;
+}
+
+.hero-line--right {
+  right: 3.3vw;
+}
+
+.scroll-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: calc(90px + 17px);
+  z-index: 1;
+  width: 32px;
+  height: 60px;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.scroll-indicator__dot {
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  animation: scroll-indicator-dot 2s ease-in-out infinite;
+}
+
+@keyframes scroll-indicator-dot {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(20px); }
+}
+
+.secondary-title {
+    color: #b0b0b0;
+    text-transform: uppercase;
+    font-family: 'aspekta';
+    font-weight: 250;
+    font-size: 14px;
+    letter-spacing: 25px;
+}

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jesse Shugart</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
+    <link rel="stylesheet" href="./css/fonts.css">
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/hero.css">
+    <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/preloader.css">
+    <noscript><style>.preloader { display: none; }</style></noscript>
+</head>
+<body>
+
+<div class="preloader" aria-hidden="true" data-logo="mark">
+    <svg class="preloader__logo preloader__logo--mark" viewBox="0 0 287.43 272.9" focusable="false">
+        <g class="mark__soft">
+            <g class="mark__all">
+                <path class="mark__bar"/>
+                <g transform="rotate(180 143.715 136.45)"><path class="mark__bar"/></g>
+                <path class="mark__wedge"/>
+                <g transform="rotate(180 143.715 136.45)"><path class="mark__wedge"/></g>
+            </g>
+        </g>
+    </svg>
+    <svg class="preloader__logo preloader__logo--halves" viewBox="0 0 287.43 272.9" focusable="false">
+        <path class="preloader__top" d="M26.74,0C11.97,0,0,11.97,0,26.74v93.77c0,10.2,5.8,19.51,14.96,24l128.76,63.17v-70L.18,65.17h287.25V0H26.74Z"/>
+        <path class="preloader__bottom" d="M272.89,128.59l-128.76-63.17v72.09l142.03,70.22H0v65.17h260.69c14.77,0,26.74-11.97,26.74-26.74v-93.57c0-10.2-5.39-19.51-14.54-24Z"/>
+    </svg>
+    <div class="preloader__bar">
+        <span class="preloader__bar-fill"></span>
+    </div>
+</div>
+
+<div class="page-wrapper">
+    <header>
+        <div class="navbar-container">
+            <nav>        
+                <div class="nav-logo">
+                    <a href="./index.html" aria-label="Jesse Shugart, home">
+                        <img src="assets/images/logo.svg" alt="">
+                    </a>
+                </div>
+                <div class="menu-toggle-container">
+                    <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                </div>
+            </nav>
+            <div class="resume-button">2026 resume</div>
+        </div>
+    </header>
+
+    <div class="landing-container">
+        <div class="title-container">
+            <div class="intro-title-container">
+                <h1 class="intro-title">
+                    Shugart
+                </h1>
+            </div>
+            <div class="secondary-title">
+                Creative UX / UI Design 
+            </div>
+        </div>
+        
+        <div class="intro-video-container">
+            <div class="overlay intro-video"></div>
+            <video id="myVideo" src="assets/video/Futuristic-Gaze-1600.mp4" preload="auto" loop playsinline muted></video>
+        </div>
+
+        <span class="hero-line hero-line--left" aria-hidden="true"></span>
+        <span class="hero-line hero-line--right" aria-hidden="true"></span>
+
+        <div class="scroll-indicator" aria-hidden="true">
+            <span class="scroll-indicator__dot"></span>
+        </div>
+    </div>
+
+    <section>
+        <div class="content-body">
+            <div class="container"></div>
+            <div class="container"></div>
+        </div>
+    </section>
+</div>
+
+    <!-- Core libraries: GSAP core first, then plugins, all at the same version -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+
+    <script type="module" src="./js/main.js"></script>
+</body>
+</html>
