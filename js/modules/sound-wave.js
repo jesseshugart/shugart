@@ -9,7 +9,7 @@
  * No-ops when the wave isn't on the page.
  */
 
-import { gsap } from '../core/setup.js';
+import { gsap, MOTION } from '../core/setup.js';
 
 const WIDTH = 32; // matches the svg viewBox
 const CENTER = 10;
@@ -46,11 +46,11 @@ export function init() {
 
   const mm = gsap.matchMedia();
 
-  mm.add('(prefers-reduced-motion: reduce)', () => {
+  mm.add(MOTION.reduce, () => {
     path.setAttribute('d', wavePath(CYCLE * 0.5));
   });
 
-  mm.add('(prefers-reduced-motion: no-preference)', () => {
+  mm.add(MOTION.allow, () => {
     const tick = () => path.setAttribute('d', wavePath(gsap.ticker.time % CYCLE));
 
     gsap.ticker.add(tick);

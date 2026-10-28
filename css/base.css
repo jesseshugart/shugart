@@ -136,10 +136,11 @@ textarea {
   isolation: isolate;
 }
 
+/* Applies only while RESPECT_REDUCED_MOTION is true in core/setup.js, which sets the attribute. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root[data-respect-reduced-motion] *,
+  :root[data-respect-reduced-motion] *::before,
+  :root[data-respect-reduced-motion] *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

@@ -5,7 +5,7 @@
  * Skipped under prefers-reduced-motion; elements simply stay in place.
  */
 
-import { gsap, SplitText } from '../core/setup.js';
+import { gsap, SplitText, MOTION } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
 
 export function init() {
@@ -20,7 +20,7 @@ export function init() {
 
   const mm = gsap.matchMedia();
 
-  mm.add('(prefers-reduced-motion: no-preference)', () => {
+  mm.add(MOTION.allow, () => {
     let split;
 
     // Fonts must be loaded first or SplitText measures the fallback face.

@@ -11,7 +11,7 @@
  * the loop from the first frame).
  */
 
-import { gsap } from '../core/setup.js';
+import { gsap, MOTION } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
 
 const FPS = 30000 / 1001;
@@ -55,11 +55,11 @@ export function init() {
   const playhead = { time: 0 };
   const mm = gsap.matchMedia();
 
-  mm.add('(prefers-reduced-motion: reduce)', () => {
+  mm.add(MOTION.reduce, () => {
     metadata.then(() => { video.currentTime = restTime(); });
   });
 
-  mm.add('(prefers-reduced-motion: no-preference)', () => {
+  mm.add(MOTION.allow, () => {
     let tween;
     let started = false;
 

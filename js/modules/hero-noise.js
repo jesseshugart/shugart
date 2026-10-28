@@ -12,7 +12,7 @@
  * `params` holds the live values; call `update()` after changing them.
  */
 
-import { gsap } from '../core/setup.js';
+import { gsap, MOTION } from '../core/setup.js';
 
 export const params = {
   strength: 0.1, // 0 to 1; how far grain pushes away from mid-gray
@@ -137,7 +137,7 @@ export function init() {
 
   const mm = gsap.matchMedia();
 
-  mm.add('(prefers-reduced-motion: no-preference)', () => {
+  mm.add(MOTION.allow, () => {
     let lastStep = -1;
     const tick = () => {
       if (!visible) return;

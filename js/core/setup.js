@@ -19,8 +19,21 @@ CustomEase.create('hop', '.87,0,.13,1');
 CustomEase.create('hop2', 'M0,0 C0.078,0.617 0.114,0.716 0.255,0.828 0.373,0.922 0.561,1 1,1');
 
 /* Reduced motion
-   Smooth scroll is skipped entirely; modules can read this flag to shorten or skip animation. */
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   TESTING: while false, the visitor's OS/browser reduced-motion setting is ignored
+   everywhere (JS and CSS) so every tester sees the full animation. Set to true before
+   launch; leaving it false overrides a real accessibility preference.
+   Modules read `reducedMotion` for a yes/no, or pass `MOTION.reduce` / `MOTION.allow`
+   to gsap.matchMedia() instead of writing the media query themselves. */
+const RESPECT_REDUCED_MOTION = false;
+
+const reducedMotion = RESPECT_REDUCED_MOTION && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const MOTION = RESPECT_REDUCED_MOTION
+  ? { reduce: '(prefers-reduced-motion: reduce)', allow: '(prefers-reduced-motion: no-preference)' }
+  : { reduce: 'not all', allow: 'all' }; // 'not all' never matches; 'all' always does
+
+// base.css only applies its reduced-motion rule when this attribute is present.
+document.documentElement.toggleAttribute('data-respect-reduced-motion', RESPECT_REDUCED_MOTION);
 
 /* Smooth scroll
    Lenis is driven by GSAP's ticker so scrolling and ScrollTrigger share one frame loop. */
@@ -32,4 +45,4 @@ if (lenis) {
   gsap.ticker.lagSmoothing(0);
 }
 
-export { gsap, ScrollTrigger, SplitText, lenis, reducedMotion };
+export { gsap, ScrollTrigger, SplitText, lenis, reducedMotion, MOTION };
