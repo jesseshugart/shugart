@@ -125,12 +125,12 @@ export const params = {
   rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
   awakenSpeed: 1.05, // speed of the awaken's body, in seconds of video per second (1 = natural)
-  awakenAccelTime: 0, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed
-  settleTime: 4.9, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
+  awakenAccelTime: 0.4, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed
+  settleTime: 4.8, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
   lag: 0.45, // roughly how long a short move takes to glide to rest; higher settles softer and later
   maxSpeed: 2.55, // fastest the head may turn, in seconds of video per second
-  idleLag: 2.05, // the same two, used while the idle drift is steering: slower and softer
-  idleMaxSpeed: 0.8,
+  idleLag: 0.65, // the same two, used while the idle drift is steering: slower and softer
+  idleMaxSpeed: 0.4,
 };
 
 let rebuild = () => {};
