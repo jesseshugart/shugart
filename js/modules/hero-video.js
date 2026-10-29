@@ -11,8 +11,10 @@
  * Opening the menu (the `menu:toggle` event) plays the video back to the first frame
  * from wherever it is and holds there; closing it replays the awaken segment.
  * Hovering the scroll indicator plays to the `hoverTo` timecode, then steps a few
- * frames ahead and back (see stepAround) and holds there; moving off it returns to the
- * first frame and holds. Currently switched off by HOVER_TRIGGER_ENABLED.
+ * frames ahead and back (see stepAround) and holds there; moving off it plays back to
+ * the `hoverBackTo` timecode (frame 1 by default) and following resumes. If the mouse is
+ * still on the indicator for the gaze module's `idleAfter`, the hover lets go the same way.
+ * `hoverTriggerOn` switches it off.
  *
  * Under prefers-reduced-motion the video holds the `still` frame.
  * No-ops when the video isn't on the page.
@@ -31,9 +33,29 @@ export const FPS = 30000 / 1001;
    for the middle of its frame, half a frame in). */
 const FRAME_HYSTERESIS = 0.3;
 
-/* Switch for the scroll indicator hover trigger (play to `hoverTo`, step, return).
-   Off for now: the code and its settings stay in place, so turning it on is this flag. */
-const HOVER_TRIGGER_ENABLED = false;
+/* A move at constant speed with a steady brake at the end, as a tween duration and ease. The
+   body runs at `speed` (seconds of video per second; 1 is natural); over the last `brakeTime`
+   seconds it slows in a straight line from that same speed to a stop, so there is no jolt where
+   the two meet. A brake that starts at speed v and lasts T seconds covers exactly v * T / 2 of
+   video, which fixes where the body must end, and the total time follows from that. With
+   `easeOn` false there is no brake: the body runs straight to the end and stops dead.
+   Direction doesn't matter: pass the distance, and tween from the start to the end with it. */
+function steadyMove(distance, speed, brakeTime, easeOn) {
+  const v = Math.max(speed, 0.1);
+  const tailTime = easeOn ? Math.max(brakeTime, 0.1) : 0;
+  const tailDistance = easeOn ? Math.min((v * tailTime) / 2, distance) : 0;
+  const bodyDistance = distance - tailDistance;
+  const bodyTime = bodyDistance / v;
+
+  const shape = (progress) => {
+    const t = progress * (bodyTime + tailTime);
+    if (t <= bodyTime || !tailTime) return Math.min((v * t) / distance, 1);
+    const u = (t - bodyTime) / tailTime;
+    return (bodyDistance + tailDistance * (1 - (1 - u) * (1 - u))) / distance;
+  };
+
+  return { duration: bodyTime + tailTime, shape };
+}
 
 /* Timecode (h:mm:ss:ff) to seconds, or null if it isn't a valid timecode. */
 export function parseTimecode(timecode) {
@@ -46,6 +68,12 @@ export function parseTimecode(timecode) {
 }
 
 export const params = {
+  hoverTriggerOn: true, // false switches off the scroll indicator hover trigger (the settings below are kept)
+  hoverBackTo: '0:00:03:23', // timecode (h:mm:ss:ff) the playhead plays back to when the pointer leaves the indicator; frame 1 by default
+  hoverSpeed: 1, // speed of the move to hoverTo, in seconds of video per second (1 = natural)
+  hoverBackSpeed: 1, // speed of the play back to hoverBackTo (1 = natural)
+  hoverEaseOn: true, // false: both hover moves run at constant speed and stop dead (no braking)
+  hoverBrakeTime: 1.2, // seconds the steady braking at the end of each hover move takes
   awakenEaseOn: true, // false: the awaken plays at body speed to the end and stops dead (no final ease)
   jumpEaseOn: true, // false: moves onto a held frame (menu rewind) run at a constant speed, no ease
   followEaseOn: true, // false: following the cursor moves at a constant speed, no glide at either end
@@ -217,30 +245,14 @@ export function init() {
       mode = 'awaken';
 
       const total = restTime();
-      const speed = Math.max(params.awakenSpeed, 0.1);
-      const settle = Math.max(params.settleTime, 0.1);
-      const power = 2; // constant deceleration: speed falls in a straight line to zero
-
-      // With the final ease off there is no tail: the body runs straight to the end.
-      const easeOn = params.awakenEaseOn !== false;
-      const tailTime = easeOn ? settle : 0;
-      const tailDistance = easeOn ? Math.min((speed * settle) / power, total) : 0;
-      const bodyDistance = total - tailDistance;
-      const bodyTime = bodyDistance / speed;
-
-      const shape = (progress) => {
-        const t = progress * (bodyTime + tailTime);
-        if (t <= bodyTime || !tailTime) return Math.min((speed * t) / total, 1);
-        const u = (t - bodyTime) / tailTime;
-        return (bodyDistance + tailDistance * (1 - Math.pow(1 - u, power))) / total;
-      };
+      const { duration, shape } = steadyMove(total, params.awakenSpeed, params.settleTime, params.awakenEaseOn !== false);
 
       tween = gsap.fromTo(
         playhead,
         { time: 0 },
         {
           time: total,
-          duration: bodyTime + tailTime,
+          duration,
           ease: shape,
           // Done the moment the last frame appears. Whatever creeping is left inside that frame
           // can't be seen, and waiting for it reads as the picture freezing before the handover.
@@ -298,12 +310,14 @@ export function init() {
     document.addEventListener('menu:toggle', onMenuToggle);
     rebuild = () => { if (started && mode === 'awaken') awaken(); };
 
-    // Hovering the scroll indicator plays to `hoverTo` and holds; leaving goes back to
-    // the first frame and holds. Skipped on touch screens (no real hover) and while the
-    // menu is open, which owns the playhead.
+    // Hovering the scroll indicator plays to `hoverTo`, steps a few frames, and holds; moving
+    // off plays back to `hoverBackTo`, and following resumes so the subject comes back to
+    // life. Switch it off with `hoverTriggerOn`. It does nothing on touch screens (no real
+    // hover), during the awaken scene, or while the menu is open and owns the playhead.
     const indicator = document.querySelector('.scroll-indicator');
     const canHover = window.matchMedia('(hover: hover)').matches;
     const hoverTime = () => Math.min(parseTimecode(params.hoverTo) ?? 0, video.duration - 1 / FPS);
+    const hoverBackTime = () => Math.min(parseTimecode(params.hoverBackTo) ?? 0, video.duration - 1 / FPS);
     // Once on the hover frame, step ahead one frame at a time with growing pauses, then
     // step back with the same pauses in reverse, ending on the hover frame. The timeline
     // lives in `tween`, so mouse out, the menu or a loop restart all cancel it.
@@ -320,12 +334,89 @@ export function init() {
       [...gaps].reverse().forEach((gap, i) => tween.call(showFrame(gaps.length - 1 - i), null, `+=${gap}`));
     };
 
-    const onHoverIn = () => { if (started && !menuOpen) goTo(hoverTime(), stepAround); };
-    const onHoverOut = () => { if (started && !menuOpen) goTo(0); };
+    // `hero:hover` (detail: { state: 'start' | 'arrived' | 'end' }) lets hero-gaze.js time how
+    // long the mouse has been still on the indicator, with the same "mouse still for" setting
+    // the pose nodes use. When that runs out it sends `hero:hover-release`, and the hover ends
+    // as if the pointer had left: otherwise the video would sit frozen for as long as the
+    // mouse stays on the indicator.
+    const announceHover = (state) => document.dispatchEvent(new CustomEvent('hero:hover', { detail: { state } }));
 
-    if (HOVER_TRIGGER_ENABLED && indicator && canHover) {
+    // Only a hover that actually started the trigger gets a return; one that was ignored
+    // (trigger off, awakening, menu open) must not move the playhead on leaving.
+    let hovering = false;
+    let pointerOver = false; // the pointer is on the indicator, whether or not a hover is running
+    const hoverAllowed = () => params.hoverTriggerOn !== false && started && !menuOpen && mode !== 'awaken';
+
+    // The hover's own moves: constant natural speed with a steady brake (see steadyMove), at the
+    // hover speeds, not the menu rewind's faster, launch-fast jump. Ends when the target frame
+    // appears, then `onComplete` runs.
+    const hoverMove = (to, speed, onComplete) => {
+      if (tween) tween.kill();
+      stopFollow();
+      mode = 'held';
+
+      const from = playhead.time;
+      const distance = Math.abs(to - from);
+      if (distance < 0.5 / FPS) {
+        if (onComplete) onComplete();
+        return;
+      }
+
+      const { duration, shape } = steadyMove(distance, speed, params.hoverBrakeTime, params.hoverEaseOn !== false);
+      tween = gsap.to(playhead, {
+        time: to,
+        duration,
+        ease: shape,
+        onUpdate: () => {
+          seek();
+          if (Math.abs(playhead.time - to) >= 0.5 / FPS) return;
+
+          tween.kill();
+          playhead.time = to;
+          seek();
+          if (onComplete) onComplete();
+        },
+      });
+    };
+
+    const startHover = () => {
+      if (!hoverAllowed()) return;
+      hovering = true;
+      announceHover('start');
+      hoverMove(hoverTime(), params.hoverSpeed, () => {
+        announceHover('arrived');
+        stepAround();
+      });
+    };
+
+    const endHover = () => {
+      if (!hovering) return;
+      hovering = false;
+      announceHover('end');
+      if (started && !menuOpen) hoverMove(hoverBackTime(), params.hoverBackSpeed, startFollow);
+    };
+
+    const onHoverIn = () => {
+      pointerOver = true;
+      startHover();
+    };
+
+    const onHoverOut = () => {
+      pointerOver = false;
+      endHover();
+    };
+
+    // After a mouse-still release the pointer may still be on the indicator. Moving it again
+    // starts the hover again, as moving the mouse again takes steering back from the idle drift.
+    const onHoverMove = () => {
+      if (pointerOver && !hovering) startHover();
+    };
+
+    document.addEventListener('hero:hover-release', endHover);
+    if (indicator && canHover) {
       indicator.addEventListener('pointerenter', onHoverIn);
       indicator.addEventListener('pointerleave', onHoverOut);
+      indicator.addEventListener('pointermove', onHoverMove);
     }
 
     Promise.all([metadata, whenPreloaded()]).then(() => {
@@ -338,9 +429,11 @@ export function init() {
       if (tween) tween.kill();
       stopFollow();
       document.removeEventListener('menu:toggle', onMenuToggle);
+      document.removeEventListener('hero:hover-release', endHover);
       if (indicator) {
         indicator.removeEventListener('pointerenter', onHoverIn);
         indicator.removeEventListener('pointerleave', onHoverOut);
+        indicator.removeEventListener('pointermove', onHoverMove);
       }
       rebuild = () => {};
     };

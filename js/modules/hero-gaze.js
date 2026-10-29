@@ -53,7 +53,7 @@ export const params = {
   down: '0:00:01:12', downX: 6.2, downY: 94.8, downOn: true,
   straight: '0:00:02:13', straightX: 8.8, straightY: 36.8, straightOn: true,
   up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true,
-  angle: '0:00:08:20', angleX: 50.4, angleY: 93.8, angleOn: true,
+  angle: '0:00:08:20', angleX: 88.8, angleY: 7.4, angleOn: true,
   turn: '0:00:07:24', turnX: 81.1, turnY: 31.1, turnOn: false,
 };
 
@@ -165,10 +165,37 @@ export function init() {
       steer();
     };
 
+    // The scroll indicator hover has the same "mouse still" rule as the pose nodes: once the
+    // head has reached the hover frame, a mouse that stays still for `idleAfter` seconds
+    // lets go (hero-video.js ends the hover and following resumes), so the video never sits
+    // frozen under a motionless mouse. Any movement starts that wait over.
+    let hoverActive = false;
+    let hoverArrived = false;
+    let hoverStillCall = null;
+
+    const armHoverStill = () => {
+      if (hoverStillCall) hoverStillCall.kill();
+      hoverStillCall = gsap.delayedCall(params.idleAfter, () => {
+        document.dispatchEvent(new CustomEvent('hero:hover-release'));
+      });
+    };
+
+    const onHover = (event) => {
+      hoverActive = event.detail.state !== 'end';
+      hoverArrived = event.detail.state === 'arrived';
+      if (hoverStillCall) hoverStillCall.kill();
+      if (hoverArrived) armHoverStill();
+    };
+
     const onMove = (event) => {
       if (event.pointerType === 'touch') return;
       state.x = event.clientX;
       state.y = event.clientY;
+
+      if (hoverActive) {
+        if (hoverArrived) armHoverStill();
+        return;
+      }
 
       // The cursor only counts once following has begun: during the awaken scene (or while
       // the menu holds the video) moving the mouse changes nothing, now or at the handover.
@@ -215,14 +242,17 @@ export function init() {
     window.addEventListener('scroll', refresh, { passive: true });
     document.addEventListener('mouseleave', onLeave);
     document.addEventListener('hero:follow', onFollow);
+    document.addEventListener('hero:hover', onHover);
 
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('scroll', refresh);
       document.removeEventListener('mouseleave', onLeave);
       document.removeEventListener('hero:follow', onFollow);
+      document.removeEventListener('hero:hover', onHover);
       if (idleCall) idleCall.kill();
       if (quietCall) quietCall.kill();
+      if (hoverStillCall) hoverStillCall.kill();
       refresh = () => {};
       onLeave();
       setGazeTarget(null);
