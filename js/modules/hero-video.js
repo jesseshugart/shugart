@@ -115,10 +115,13 @@ export const params = {
   jumpEase: 'settle', // starts at speed, then glides a long way into the held frame
   rewindAccelTime: 0.3, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
-  stepOn: true, // false: no frame stepping on arrival; the head just holds the hover frame
-  stepCount: 3, // frames to step ahead of the hover frame once it is reached, then back again
-  stepDelay: 0.3, // seconds before the first step
-  stepGrow: 0.1, // seconds added to the wait before each further step; stepping back mirrors it
+  stepOn: true, // master switch for frame stepping: off, the head just holds whatever frame it stops on
+  stepCursorOn: true, // step when the playhead comes to rest while following the cursor
+  stepIdleOn: true, // step when it comes to rest on an idle drift look
+  stepHoverOn: false, // step once the scroll indicator hover reaches its frame
+  stepCount: 6, // frames to step ahead of the frame it stopped on, then back again
+  stepDelay: 0.25, // seconds before the first step
+  stepGrow: 0, // seconds added to the wait before each further step; stepping back mirrors it
   rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
   awakenSpeed: 1.05, // speed of the awaken's body, in seconds of video per second (1 = natural)
@@ -187,6 +190,42 @@ export function init() {
     // can turn. `lag` is roughly how long a short move takes to settle.
     let velocity = 0; // video seconds per second
     let shownFrame = -1; // frame the video is currently showing
+    const lastFrame = () => Math.floor((video.duration - 1 / FPS) * FPS);
+
+    // Frame stepping: once the head stops on a frame, it steps ahead one frame at a time with
+    // growing pauses (`stepDelay`, then `stepGrow` more each time), then steps back with the
+    // same pauses in reverse, ending on the frame it stopped on. Shared by the follow (cursor
+    // and idle drift) and the scroll indicator hover, each with its own switch.
+    const stepTimeline = (show, onComplete) => {
+      const gaps = Array.from({ length: params.stepCount }, (_, i) => params.stepDelay + i * params.stepGrow);
+      const timeline = gsap.timeline({ onComplete });
+      gaps.forEach((gap, i) => timeline.call(() => show(i + 1), null, `+=${gap}`));
+      [...gaps].reverse().forEach((gap, i) => timeline.call(() => show(gaps.length - 1 - i), null, `+=${gap}`));
+      return timeline;
+    };
+    const stepsWanted = (switchKey) => params.stepOn !== false && params.stepCount >= 1 && params[switchKey] !== false;
+
+    // Stepping while following. It runs once per stop: `stepBase` is the frame it stopped on,
+    // and only a new target frame clears it. A new target mid-steps cancels them, and the
+    // follow carries on from the frame on screen, so nothing jumps.
+    let steps = null;
+    let stepBase = -1;
+    let stepShown = 0; // frames ahead of stepBase on screen
+
+    const stopSteps = () => {
+      if (steps) steps.kill();
+      steps = null;
+    };
+
+    const startSteps = (frame) => {
+      stepBase = frame;
+      stepShown = 0;
+      steps = stepTimeline((n) => {
+        stepShown = n;
+        shownFrame = Math.min(frame + n, lastFrame());
+        video.currentTime = (shownFrame + 0.5) / FPS;
+      }, () => { steps = null; });
+    };
 
     const followTick = (time, deltaTime) => {
       if (gazeTarget === null) return;
@@ -198,9 +237,19 @@ export function init() {
       // edge would have the playhead creep almost all the way in before the picture changes,
       // which reads as a long hang and then a click; from the middle it crosses into the
       // frame while still moving, and the settling that follows can't be seen.
-      const lastFrame = Math.floor((video.duration - 1 / FPS) * FPS);
-      const targetFrame = Math.min(Math.max(Math.floor(gazeTarget * FPS), 0), lastFrame);
+      const targetFrame = Math.min(Math.max(Math.floor(gazeTarget * FPS), 0), lastFrame());
       const target = (targetFrame + 0.5) / FPS;
+
+      if (targetFrame !== stepBase) {
+        if (steps) {
+          stopSteps();
+          playhead.time = (Math.min(stepBase + stepShown, lastFrame()) + 0.5) / FPS;
+          velocity = 0;
+        }
+        stepBase = -1;
+      } else if (steps) {
+        return; // the steps drive the picture until they finish
+      }
       const topSpeed = gazeRelaxed ? params.idleMaxSpeed : params.maxSpeed;
       const easeOn = gazeRelaxed ? params.idleEaseOn !== false : params.followEaseOn !== false;
       let next;
@@ -242,9 +291,19 @@ export function init() {
       // brief reversal of under a frame would otherwise show a one-frame tick and straight
       // back; inside the band it is absorbed. Only a clear move past the edge changes it.
       const position = next * FPS;
-      if (shownFrame >= 0 && position >= shownFrame - FRAME_HYSTERESIS && position < shownFrame + 1 + FRAME_HYSTERESIS) return;
-      shownFrame = Math.floor(position);
-      seek();
+      const inBand = shownFrame >= 0 && position >= shownFrame - FRAME_HYSTERESIS && position < shownFrame + 1 + FRAME_HYSTERESIS;
+      if (!inBand) {
+        shownFrame = Math.floor(position);
+        seek();
+      }
+
+      // Stopped: the target frame is on screen and the head is all but still (under two
+      // frames a second). The glide's last creep inside the frame can't be seen, so the steps
+      // start now rather than after it. Once per stop.
+      if (shownFrame === targetFrame && Math.abs(velocity) < 2 / FPS && stepBase === -1
+        && stepsWanted(gazeRelaxed ? 'stepIdleOn' : 'stepCursorOn')) {
+        startSteps(targetFrame);
+      }
     };
 
     // `hero:follow` (detail: { active }) tells hero-gaze.js when the playhead is free to
@@ -257,6 +316,8 @@ export function init() {
 
     const stopFollow = () => {
       gsap.ticker.remove(followTick);
+      stopSteps();
+      stepBase = -1;
       if (following) announce(false);
     };
 
@@ -365,27 +426,21 @@ export function init() {
     const canHover = window.matchMedia('(hover: hover)').matches;
     const hoverTime = () => Math.min(parseTimecode(params.hoverTo) ?? 0, video.duration - 1 / FPS);
     const hoverBackTime = () => Math.min(parseTimecode(params.hoverBackTo) ?? 0, video.duration - 1 / FPS);
-    // Once on the hover frame, step ahead one frame at a time with growing pauses, then
-    // step back with the same pauses in reverse, ending on the hover frame. The timeline
-    // lives in `tween`, so mouse out, the menu or a loop restart all cancel it.
+    // Once on the hover frame, step around it (see stepTimeline). The timeline lives in
+    // `tween`, so mouse out, the menu or a loop restart all cancel it.
     // `done` runs once the stepping has finished (at once if stepping is off), which is when the
     // mouse-still wait for the hover begins, so the steps always play out in full first.
     const stepAround = (done) => {
-      if (params.stepOn === false || params.stepCount < 1) {
+      if (!stepsWanted('stepHoverOn')) {
         done();
         return;
       }
 
       const base = playhead.time;
-      const gaps = Array.from({ length: params.stepCount }, (_, i) => params.stepDelay + i * params.stepGrow);
-      const showFrame = (n) => () => {
+      tween = stepTimeline((n) => {
         playhead.time = Math.min(base + n / FPS, video.duration - 1 / FPS);
         seek();
-      };
-
-      tween = gsap.timeline({ onComplete: done });
-      gaps.forEach((gap, i) => tween.call(showFrame(i + 1), null, `+=${gap}`));
-      [...gaps].reverse().forEach((gap, i) => tween.call(showFrame(gaps.length - 1 - i), null, `+=${gap}`));
+      }, done);
     };
 
     // `hero:hover` (detail: { state: 'start' | 'arrived' | 'end' }) lets hero-gaze.js time how
