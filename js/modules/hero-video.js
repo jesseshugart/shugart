@@ -2,8 +2,10 @@
  * Hero video (experiment)
  * The video never plays; the playhead is driven by code. Once the preloader hands
  * over, it eases from the first frame to the `rest` timecode (the "awaken" segment),
- * then follows a target time set by hero-gaze.js (see setGazeTarget): it trails the
- * target with a little lag and a top speed, so the subject seems to track the cursor.
+ * coming to rest there. Then it follows a target time set by hero-gaze.js (see
+ * setGazeTarget): it trails the target with a little lag and a top speed, so the subject
+ * seems to track the cursor. The first target is the idle drift's first look, so the
+ * playhead eases out of the awaken's peak and reverses back into the idle range.
  * Reverse needs a keyframe on every frame, so the file is an all-keyframe encode.
  *
  * Opening the menu (the `menu:toggle` event) plays the video back to the first frame
@@ -12,7 +14,7 @@
  * frames ahead and back (see stepAround) and holds there; moving off it returns to the
  * first frame and holds. Currently switched off by HOVER_TRIGGER_ENABLED.
  *
- * Under prefers-reduced-motion the video holds the rest frame.
+ * Under prefers-reduced-motion the video holds the `still` frame.
  * No-ops when the video isn't on the page.
  *
  * `params` holds the live values; call `update()` after changing them (it restarts
@@ -23,6 +25,11 @@ import { gsap, MOTION } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
 
 export const FPS = 30000 / 1001;
+
+/* How far past a frame's edge, as a share of a frame, the playhead must go before the picture
+   changes to the next one. Under 0.5, so every target frame is still reached (the follow aims
+   for the middle of its frame, half a frame in). */
+const FRAME_HYSTERESIS = 0.3;
 
 /* Switch for the scroll indicator hover trigger (play to `hoverTo`, step, return).
    Off for now: the code and its settings stay in place, so turning it on is this flag. */
@@ -39,18 +46,23 @@ export function parseTimecode(timecode) {
 }
 
 export const params = {
-  jumpPace: 0.5, // seconds of travel per second of video when going to a frame (menu open); lower is faster
+  awakenEaseOn: true, // false: the awaken plays at body speed to the end and stops dead (no final ease)
+  jumpEaseOn: true, // false: moves onto a held frame (menu rewind) run at a constant speed, no ease
+  followEaseOn: true, // false: following the cursor moves at a constant speed, no glide at either end
+  idleEaseOn: true, // false: the idle drift moves at a constant speed, no glide at either end
+  jumpPace: 0.45, // seconds of travel per second of video when going to a frame (menu open); lower is faster
   jumpEase: 'settle', // starts at speed, then glides a long way into the held frame
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
-  stepCount: 4, // frames to step ahead of the hover frame once it is reached, then back again
+  stepCount: 3, // frames to step ahead of the hover frame once it is reached, then back again
   stepDelay: 0.05, // seconds before the first step
   stepGrow: 0, // seconds added to the wait before each further step; stepping back mirrors it
-  rest: '0:00:06:04', // timecode (h:mm:ss:ff) where the awaken segment ends and following begins
-  duration: 4.3, // seconds the awaken segment takes
-  ease: 'power2.inOut', // gentler than power2.inOut: lower peak speed, softer ends
-  lag: 1.2, // roughly how long a short move takes to glide to rest; higher settles softer and later
-  maxSpeed: 2.25, // fastest the head may turn, in seconds of video per second
-  idleLag: 1.1, // the same two, used while the idle drift is steering: slower and softer
+  rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
+  still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
+  awakenSpeed: 1.1, // speed of the awaken's body, in seconds of video per second (1 = natural)
+  settleTime: 4.9, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
+  lag: 0.45, // roughly how long a short move takes to glide to rest; higher settles softer and later
+  maxSpeed: 2.55, // fastest the head may turn, in seconds of video per second
+  idleLag: 2.05, // the same two, used while the idle drift is steering: slower and softer
   idleMaxSpeed: 0.8,
 };
 
@@ -88,12 +100,13 @@ export function init() {
 
   // Only call once metadata has loaded; the timecode is held inside the video's length.
   const restTime = () => Math.min(parseTimecode(params.rest) ?? 0, video.duration - 1 / FPS);
+  const stillTime = () => Math.min(parseTimecode(params.still) ?? 0, video.duration - 1 / FPS);
 
   const playhead = { time: 0 };
   const mm = gsap.matchMedia();
 
   mm.add(MOTION.reduce, () => {
-    metadata.then(() => { video.currentTime = restTime(); });
+    metadata.then(() => { video.currentTime = stillTime(); });
   });
 
   mm.add(MOTION.allow, () => {
@@ -124,33 +137,49 @@ export function init() {
       const lastFrame = Math.floor((video.duration - 1 / FPS) * FPS);
       const targetFrame = Math.min(Math.max(Math.floor(gazeTarget * FPS), 0), lastFrame);
       const target = (targetFrame + 0.5) / FPS;
-      const smooth = Math.max(gazeRelaxed ? params.idleLag : params.lag, 0.02);
-      const omega = 2 / smooth;
-      const x = omega * dt;
-      const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+      const topSpeed = gazeRelaxed ? params.idleMaxSpeed : params.maxSpeed;
+      const easeOn = gazeRelaxed ? params.idleEaseOn !== false : params.followEaseOn !== false;
+      let next;
 
-      // A target further away than maxSpeed allows is treated as nearer, which caps the speed.
-      const reach = (gazeRelaxed ? params.idleMaxSpeed : params.maxSpeed) * smooth;
-      const change = Math.min(Math.max(playhead.time - target, -reach), reach);
-      const pull = (velocity + omega * change) * dt;
-      velocity = (velocity - omega * pull) * decay;
-      let next = playhead.time - change + (change + pull) * decay;
+      if (easeOn) {
+        const smooth = Math.max(gazeRelaxed ? params.idleLag : params.lag, 0.02);
+        const omega = 2 / smooth;
+        const x = omega * dt;
+        const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
 
-      // Never overshoot; and once it has all but stopped on the target, rest exactly there.
-      if ((target - playhead.time > 0) === (next > target)) {
-        next = target;
-        velocity = 0;
-      } else if (Math.abs(target - next) < 0.001 && Math.abs(velocity) < 0.001) {
-        next = target;
+        // A target further away than maxSpeed allows is treated as nearer, which caps the speed.
+        const reach = topSpeed * smooth;
+        const change = Math.min(Math.max(playhead.time - target, -reach), reach);
+        const pull = (velocity + omega * change) * dt;
+        velocity = (velocity - omega * pull) * decay;
+        next = playhead.time - change + (change + pull) * decay;
+
+        // Never overshoot; and once it has all but stopped on the target, rest exactly there.
+        if ((target - playhead.time > 0) === (next > target)) {
+          next = target;
+          velocity = 0;
+        } else if (Math.abs(target - next) < 0.001 && Math.abs(velocity) < 0.001) {
+          next = target;
+          velocity = 0;
+        }
+      } else {
+        // Easing off: straight to the target at top speed, stopping dead on arrival.
+        const limit = topSpeed * dt;
+        next = playhead.time + Math.min(Math.max(target - playhead.time, -limit), limit);
         velocity = 0;
       }
       playhead.time = next;
 
       // Seek only when the picture changes. A seek to the frame already showing is wasted,
       // and a new seek can cancel the one still in flight, which shows up as stutter.
-      const frame = Math.floor(next * FPS);
-      if (frame === shownFrame) return;
-      shownFrame = frame;
+      //
+      // The picture also has a dead band of FRAME_HYSTERESIS on each side of the frame being
+      // shown. While the head crawls (each frame held for a fifth of a second or more), a
+      // brief reversal of under a frame would otherwise show a one-frame tick and straight
+      // back; inside the band it is absorbed. Only a clear move past the edge changes it.
+      const position = next * FPS;
+      if (shownFrame >= 0 && position >= shownFrame - FRAME_HYSTERESIS && position < shownFrame + 1 + FRAME_HYSTERESIS) return;
+      shownFrame = Math.floor(position);
       seek();
     };
 
@@ -177,19 +206,52 @@ export function init() {
     };
 
     // The awaken segment: first frame to `rest`, once, then hand over to following.
+    // It has two parts that join without a change of speed: a body at constant speed
+    // (`awakenSpeed`, natural by default), then a brake over the last `settleTime` seconds
+    // that starts at that same speed and slows steadily to a stop. A brake of that kind that
+    // starts at speed v and lasts T seconds covers exactly v * T / 2 of video, which fixes
+    // where the body must end; the total time follows from that, so there is no Length setting.
     const awaken = () => {
       if (tween) tween.kill();
       stopFollow();
       mode = 'awaken';
+
+      const total = restTime();
+      const speed = Math.max(params.awakenSpeed, 0.1);
+      const settle = Math.max(params.settleTime, 0.1);
+      const power = 2; // constant deceleration: speed falls in a straight line to zero
+
+      // With the final ease off there is no tail: the body runs straight to the end.
+      const easeOn = params.awakenEaseOn !== false;
+      const tailTime = easeOn ? settle : 0;
+      const tailDistance = easeOn ? Math.min((speed * settle) / power, total) : 0;
+      const bodyDistance = total - tailDistance;
+      const bodyTime = bodyDistance / speed;
+
+      const shape = (progress) => {
+        const t = progress * (bodyTime + tailTime);
+        if (t <= bodyTime || !tailTime) return Math.min((speed * t) / total, 1);
+        const u = (t - bodyTime) / tailTime;
+        return (bodyDistance + tailDistance * (1 - Math.pow(1 - u, power))) / total;
+      };
+
       tween = gsap.fromTo(
         playhead,
         { time: 0 },
         {
-          time: restTime(),
-          duration: params.duration,
-          ease: params.ease,
-          onUpdate: seek,
-          onComplete: startFollow,
+          time: total,
+          duration: bodyTime + tailTime,
+          ease: shape,
+          // Done the moment the last frame appears. Whatever creeping is left inside that frame
+          // can't be seen, and waiting for it reads as the picture freezing before the handover.
+          onUpdate: () => {
+            seek();
+            if (Math.floor(playhead.time * FPS) < Math.floor(total * FPS)) return;
+            tween.kill();
+            playhead.time = total;
+            seek();
+            startFollow();
+          },
         },
       );
     };
@@ -212,7 +274,7 @@ export function init() {
       tween = gsap.to(playhead, {
         time,
         duration: Math.max(distance * params.jumpPace, 0.4),
-        ease: params.jumpEase,
+        ease: params.jumpEaseOn === false ? 'none' : params.jumpEase,
         onUpdate: () => {
           seek();
           if (Math.abs(playhead.time - time) >= 0.5 / FPS) return;

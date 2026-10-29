@@ -15,6 +15,8 @@
  *    the cursor is blended toward whichever points are nearest. Once the mouse has been
  *    still for `idleAfter` seconds, or leaves the window, steering returns to the idle
  *    drift, which never stopped, so the subject glides on to whatever it is looking at.
+ *    The cursor is ignored until following begins: during the awaken scene it has no
+ *    effect, and it takes no part in the handover to the idle drift.
  *
  * Nothing assumes the poses lie on a line: drag them anywhere. `sharpness` sets how
  * strongly the nearest pose wins: high snaps to it, low blends between poses.
@@ -41,23 +43,24 @@ export const POSES = [
 
 export const params = {
   sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
-  idleAfter: 4, // seconds the mouse must be still before the idle drift takes the lead back
-  dwellMin: 1.5, // idle: shortest time the subject holds a look before choosing the next
-  dwellMax: 4, // idle: longest
+  idleAfter: 1, // seconds the mouse must be still before the idle drift takes the lead back
+  dwellMin: 2.5, // idle: shortest time the subject holds a look before choosing the next
+  dwellMax: 6, // idle: longest
   wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
   idleMax: '0:00:05:27', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
-  poseBias: 0.5, // idle: chance a look is one of the poses; otherwise a free time within the range
-  minTravel: 0.6, // idle: the smallest move between looks, in seconds of video
-  down: '0:00:01:12', downX: 8.5, downY: 97, downOn: true,
-  straight: '0:00:02:13', straightX: 11.9, straightY: 43.1, straightOn: true,
+  poseBias: 0.8, // idle: chance a look is one of the poses; otherwise a free time within the range
+  minTravel: 1.2, // idle: the smallest move between looks, in seconds of video
+  down: '0:00:01:12', downX: 6.2, downY: 94.8, downOn: true,
+  straight: '0:00:02:13', straightX: 8.8, straightY: 36.8, straightOn: true,
   up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true,
-  angle: '0:00:08:20', angleX: 69, angleY: 30.4, angleOn: true,
+  angle: '0:00:08:20', angleX: 50.4, angleY: 93.8, angleOn: true,
   turn: '0:00:07:24', turnX: 81.1, turnY: 31.1, turnOn: false,
 };
 
-/* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor'
-   or 'idle'), and the target in seconds. */
-export const state = { x: null, y: null, mode: 'idle', target: null };
+/* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',
+   'idle', or 'none' while the video isn't following: awakening, or held by the menu), and
+   the target in seconds. */
+export const state = { x: null, y: null, mode: 'none', target: null };
 
 /* A pose counts unless it has been switched off. */
 const isOn = (id) => params[`${id}On`] !== false;
@@ -98,6 +101,7 @@ export function init() {
 
   mm.add(MOTION.allow, () => {
     let cursorTarget = null; // from the cursor's position; null until the mouse has moved
+    let following = false; // the playhead is free to chase targets (not awakening, not held by the menu)
     let cursorActive = false; // the mouse moved recently and is inside the window
     let idleTarget = null; // the idle drift's current look
     let idleCall = null; // delayed call: choose the next look
@@ -165,6 +169,11 @@ export function init() {
       if (event.pointerType === 'touch') return;
       state.x = event.clientX;
       state.y = event.clientY;
+
+      // The cursor only counts once following has begun: during the awaken scene (or while
+      // the menu holds the video) moving the mouse changes nothing, now or at the handover.
+      if (!following) return;
+
       cursorActive = true;
       refresh();
 
@@ -187,9 +196,19 @@ export function init() {
 
     // hero-video.js says when the playhead is free to chase targets: the idle drift runs
     // for exactly that long, starting the moment the awaken segment ends.
+    // Every start or stop begins from a clean slate: the cursor has to move again, after
+    // following begins, before it can take the lead from the idle drift.
     const onFollow = (event) => {
+      following = event.detail.active;
+      cursorActive = false;
+      if (quietCall) quietCall.kill();
       if (idleCall) idleCall.kill();
-      if (event.detail.active) lookSomewhere();
+
+      if (following) {
+        lookSomewhere();
+      } else {
+        state.mode = 'none';
+      }
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
