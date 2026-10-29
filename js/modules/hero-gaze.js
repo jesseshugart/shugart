@@ -43,18 +43,18 @@ export const POSES = [
 
 export const params = {
   sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
-  idleAfter: 1, // seconds the mouse must be still before the idle drift takes the lead back
+  idleAfter: 0.5, // seconds the mouse must be still before the idle drift takes the lead back
   dwellMin: 2.5, // idle: shortest time the subject holds a look before choosing the next
   dwellMax: 6, // idle: longest
   wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
   idleMax: '0:00:05:27', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
   poseBias: 0.8, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 1.2, // idle: the smallest move between looks, in seconds of video
-  down: '0:00:01:12', downX: 6.2, downY: 94.8, downOn: true,
-  straight: '0:00:02:13', straightX: 15.9, straightY: 42.5, straightOn: true,
+  down: '0:00:01:12', downX: 19.3, downY: 86.9, downOn: true,
+  straight: '0:00:02:13', straightX: 10.7, straightY: 41.6, straightOn: true,
   up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true,
-  angle: '0:00:08:20', angleX: 87, angleY: 25.8, angleOn: true,
-  turn: '0:00:07:24', turnX: 81.1, turnY: 31.1, turnOn: false,
+  angle: '0:00:08:20', angleX: 56.6, angleY: 75.1, angleOn: true,
+  turn: '0:00:08:24', turnX: 84.8, turnY: 39.1, turnOn: true,
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',

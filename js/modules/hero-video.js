@@ -39,22 +39,55 @@ const FRAME_HYSTERESIS = 0.3;
    the two meet. A brake that starts at speed v and lasts T seconds covers exactly v * T / 2 of
    video, which fixes where the body must end, and the total time follows from that. With
    `easeOn` false there is no brake: the body runs straight to the end and stops dead.
+   An optional `accelTime` adds a smooth start: over those first seconds the speed rises from
+   standstill to the body's speed along a half cosine, so it leaves rest gently and meets the
+   body with no change of pace. That ramp also covers v * A / 2. If the move is too short to
+   fit both ramps at full speed, the speed is lowered until they meet with no body between.
    Direction doesn't matter: pass the distance, and tween from the start to the end with it. */
-function steadyMove(distance, speed, brakeTime, easeOn) {
-  const v = Math.max(speed, 0.1);
+function steadyMove(distance, speed, brakeTime, easeOn, accelTime = 0) {
+  const headTime = Math.max(accelTime, 0);
   const tailTime = easeOn ? Math.max(brakeTime, 0.1) : 0;
-  const tailDistance = easeOn ? Math.min((v * tailTime) / 2, distance) : 0;
-  const bodyDistance = distance - tailDistance;
+  const rampTime = headTime + tailTime;
+  const v = Math.min(Math.max(speed, 0.1), rampTime ? (2 * distance) / rampTime : Infinity);
+  const headDistance = (v * headTime) / 2;
+  const tailDistance = (v * tailTime) / 2;
+  const bodyDistance = Math.max(distance - headDistance - tailDistance, 0);
   const bodyTime = bodyDistance / v;
 
   const shape = (progress) => {
-    const t = progress * (bodyTime + tailTime);
-    if (t <= bodyTime || !tailTime) return Math.min((v * t) / distance, 1);
-    const u = (t - bodyTime) / tailTime;
-    return (bodyDistance + tailDistance * (1 - (1 - u) * (1 - u))) / distance;
+    const t = progress * (headTime + bodyTime + tailTime);
+    let covered;
+    if (t < headTime) {
+      covered = (v / 2) * (t - (headTime / Math.PI) * Math.sin((Math.PI * t) / headTime));
+    } else if (t <= headTime + bodyTime || !tailTime) {
+      covered = headDistance + v * (t - headTime);
+    } else {
+      const u = (t - headTime - bodyTime) / tailTime;
+      covered = headDistance + bodyDistance + tailDistance * (1 - (1 - u) * (1 - u));
+    }
+    return Math.min(covered / distance, 1);
   };
 
-  return { duration: bodyTime + tailTime, shape };
+  return { duration: headTime + bodyTime + tailTime, shape };
+}
+
+/* Gives any ease a smooth start, as a tween duration and ease. The ease's own clock is slowed
+   at the start: over the first `accelTime` seconds it speeds up from standing still to its
+   normal rate along a half cosine, so the move leaves rest gently and then follows the ease
+   unchanged. Those seconds cover only half their length of the ease, so the move takes
+   accelTime / 2 longer than `easeTime`. With accelTime 0 the ease is returned as it is. */
+function withSpeedUp(ease, easeTime, accelTime) {
+  const easeFn = gsap.parseEase(ease);
+  const A = Math.max(accelTime, 0);
+  if (!A) return { duration: easeTime, ease: easeFn };
+
+  const duration = easeTime + A / 2;
+  const shape = (progress) => {
+    const t = progress * duration;
+    const easeClock = t < A ? (t - (A / Math.PI) * Math.sin((Math.PI * t) / A)) / 2 : t - A / 2;
+    return easeFn(Math.min(easeClock / easeTime, 1));
+  };
+  return { duration, ease: shape };
 }
 
 /* Timecode (h:mm:ss:ff) to seconds, or null if it isn't a valid timecode. */
@@ -68,9 +101,9 @@ export function parseTimecode(timecode) {
 }
 
 export const params = {
-  hoverTriggerOn: true, // false switches off the scroll indicator hover trigger (the settings below are kept)
+  hoverTriggerOn: false, // false switches off the scroll indicator hover trigger (the settings below are kept)
   hoverBackTo: '0:00:03:23', // timecode (h:mm:ss:ff) the playhead plays back to when the pointer leaves the indicator; frame 1 by default
-  hoverSpeed: 1, // speed of the move to hoverTo, in seconds of video per second (1 = natural)
+  hoverSpeed: 1.4, // speed of the move to hoverTo, in seconds of video per second (1 = natural)
   hoverBackSpeed: 1, // speed of the play back to hoverBackTo (1 = natural)
   hoverEaseOn: true, // false: both hover moves run at constant speed and stop dead (no braking)
   hoverBrakeTime: 1.2, // seconds the steady braking at the end of each hover move takes
@@ -78,8 +111,9 @@ export const params = {
   jumpEaseOn: true, // false: moves onto a held frame (menu rewind) run at a constant speed, no ease
   followEaseOn: true, // false: following the cursor moves at a constant speed, no glide at either end
   idleEaseOn: true, // false: the idle drift moves at a constant speed, no glide at either end
-  jumpPace: 0.45, // seconds of travel per second of video when going to a frame (menu open); lower is faster
+  rewindSpeed: 1.4, // average speed of the menu rewind to frame 1, in seconds of video per second (1 = natural)
   jumpEase: 'settle', // starts at speed, then glides a long way into the held frame
+  rewindAccelTime: 0.3, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
   stepOn: true, // false: no frame stepping on arrival; the head just holds the hover frame
   stepCount: 3, // frames to step ahead of the hover frame once it is reached, then back again
@@ -87,7 +121,8 @@ export const params = {
   stepGrow: 0.1, // seconds added to the wait before each further step; stepping back mirrors it
   rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
-  awakenSpeed: 1.1, // speed of the awaken's body, in seconds of video per second (1 = natural)
+  awakenSpeed: 1.05, // speed of the awaken's body, in seconds of video per second (1 = natural)
+  awakenAccelTime: 0, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed
   settleTime: 4.9, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
   lag: 0.45, // roughly how long a short move takes to glide to rest; higher settles softer and later
   maxSpeed: 2.55, // fastest the head may turn, in seconds of video per second
@@ -235,8 +270,8 @@ export function init() {
     };
 
     // The awaken segment: first frame to `rest`, once, then hand over to following.
-    // It has two parts that join without a change of speed: a body at constant speed
-    // (`awakenSpeed`, natural by default), then a brake over the last `settleTime` seconds
+    // Its parts join without a change of speed: an optional smooth speed-up from standstill
+    // over `awakenAccelTime`, a body at constant speed (`awakenSpeed`), then a brake over the last `settleTime` seconds
     // that starts at that same speed and slows steadily to a stop. A brake of that kind that
     // starts at speed v and lasts T seconds covers exactly v * T / 2 of video, which fixes
     // where the body must end; the total time follows from that, so there is no Length setting.
@@ -246,7 +281,13 @@ export function init() {
       mode = 'awaken';
 
       const total = restTime();
-      const { duration, shape } = steadyMove(total, params.awakenSpeed, params.settleTime, params.awakenEaseOn !== false);
+      const { duration, shape } = steadyMove(
+        total,
+        params.awakenSpeed,
+        params.settleTime,
+        params.awakenEaseOn !== false,
+        params.awakenAccelTime,
+      );
 
       tween = gsap.fromTo(
         playhead,
@@ -284,10 +325,15 @@ export function init() {
       // The ease's tail creeps through the last fraction of a frame, which can't be seen.
       // Treat half a frame away as arrived so whatever follows starts when the frame
       // actually appears, not when the tail finishes.
+      const { duration, ease } = withSpeedUp(
+        params.jumpEaseOn === false ? 'none' : params.jumpEase,
+        Math.max(distance / params.rewindSpeed, 0.4),
+        params.rewindAccelTime,
+      );
       tween = gsap.to(playhead, {
         time,
-        duration: Math.max(distance * params.jumpPace, 0.4),
-        ease: params.jumpEaseOn === false ? 'none' : params.jumpEase,
+        duration,
+        ease,
         onUpdate: () => {
           seek();
           if (Math.abs(playhead.time - time) >= 0.5 / FPS) return;
