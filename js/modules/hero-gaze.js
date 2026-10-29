@@ -1,0 +1,212 @@
+/**
+ * Hero gaze
+ * Decides where the subject looks, and hands hero-video.js a target time to follow.
+ *
+ * Two things can steer, and the cursor wins:
+ *  - Idle drift ("consciousness random"): from the moment the awaken segment ends, the
+ *    subject keeps glancing around at random: sometimes at a pose (with a few frames of
+ *    random offset), sometimes at a free time in between. The look picker (see
+ *    core/look-picker.js) keeps it from bobbing back and forth or repeating patterns. It
+ *    runs the whole time, cursor or not (and on touch screens, which have no cursor), in
+ *    a slower, softer glide. It never looks past the `idleMax` timecode; only the cursor
+ *    can reach beyond it.
+ *  - Cursor: while the mouse is moving, the subject follows it. Each pose is a timecode
+ *    pinned to a point on the video (x, y as a percentage of the visible video area), and
+ *    the cursor is blended toward whichever points are nearest. Once the mouse has been
+ *    still for `idleAfter` seconds, or leaves the window, steering returns to the idle
+ *    drift, which never stopped, so the subject glides on to whatever it is looking at.
+ *
+ * Nothing assumes the poses lie on a line: drag them anywhere. `sharpness` sets how
+ * strongly the nearest pose wins: high snaps to it, low blends between poses.
+ *
+ * Does nothing under prefers-reduced-motion, or when the video isn't on the page.
+ *
+ * `params` holds the live values; call `update()` after changing them.
+ */
+
+import { gsap, MOTION } from '../core/setup.js';
+import { chooseLook } from '../core/look-picker.js';
+import { FPS, parseTimecode, setGazeTarget } from './hero-video.js';
+
+/* Pose order, as shown in the tuning panel. Each pose `id` has params `id` (timecode),
+   `idX` and `idY` (position, % of the visible video area), and `idOn` (false switches the
+   pose off: the cursor blend and the idle drift both ignore it). */
+export const POSES = [
+  { id: 'down', label: 'Down' },
+  { id: 'straight', label: 'Straight' },
+  { id: 'up', label: 'Up' },
+  { id: 'angle', label: 'Left angle' },
+  { id: 'turn', label: 'Left' },
+];
+
+export const params = {
+  sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
+  idleAfter: 4, // seconds the mouse must be still before the idle drift takes the lead back
+  dwellMin: 1.5, // idle: shortest time the subject holds a look before choosing the next
+  dwellMax: 4, // idle: longest
+  wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
+  idleMax: '0:00:05:27', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
+  poseBias: 0.5, // idle: chance a look is one of the poses; otherwise a free time within the range
+  minTravel: 0.6, // idle: the smallest move between looks, in seconds of video
+  down: '0:00:01:12', downX: 8.5, downY: 97, downOn: true,
+  straight: '0:00:02:13', straightX: 11.9, straightY: 43.1, straightOn: true,
+  up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true,
+  angle: '0:00:08:20', angleX: 69, angleY: 30.4, angleOn: true,
+  turn: '0:00:07:24', turnX: 81.1, turnY: 31.1, turnOn: false,
+};
+
+/* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor'
+   or 'idle'), and the target in seconds. */
+export const state = { x: null, y: null, mode: 'idle', target: null };
+
+/* A pose counts unless it has been switched off. */
+const isOn = (id) => params[`${id}On`] !== false;
+
+/* Inverse-distance blend of the pose times: a pose's pull falls off with distance, to the
+   power `sharpness`. Distances are in pixels so the blend isn't stretched by the window shape. */
+function targetFor(xPct, yPct, rect) {
+  let total = 0;
+  let weighted = 0;
+
+  POSES.forEach(({ id }) => {
+    const time = parseTimecode(params[id]);
+    if (time === null || !isOn(id)) return;
+
+    const dx = ((xPct - params[`${id}X`]) * rect.width) / 100;
+    const dy = ((yPct - params[`${id}Y`]) * rect.height) / 100;
+    const weight = 1 / Math.pow(Math.max(Math.hypot(dx, dy), 1), params.sharpness);
+
+    total += weight;
+    weighted += weight * time;
+  });
+
+  return total ? weighted / total : null;
+}
+
+let refresh = () => {};
+
+/* Recomputes the cursor's target from its last position (after `params` change). */
+export function update() {
+  refresh();
+}
+
+export function init() {
+  const video = document.querySelector('#myVideo');
+  if (!video) return;
+
+  const mm = gsap.matchMedia();
+
+  mm.add(MOTION.allow, () => {
+    let cursorTarget = null; // from the cursor's position; null until the mouse has moved
+    let cursorActive = false; // the mouse moved recently and is inside the window
+    let idleTarget = null; // the idle drift's current look
+    let idleCall = null; // delayed call: choose the next look
+    let quietCall = null; // delayed call: the mouse has been still long enough
+    const history = []; // the last few idle looks, oldest first, for the look picker
+
+    // The cursor wins while it is active; otherwise the idle drift steers.
+    const steer = () => {
+      if (cursorActive && cursorTarget !== null) {
+        state.mode = 'cursor';
+        state.target = cursorTarget;
+        setGazeTarget(cursorTarget, false);
+      } else if (idleTarget !== null) {
+        state.mode = 'idle';
+        state.target = idleTarget;
+        setGazeTarget(idleTarget, true);
+      }
+    };
+
+    // Choose the next look with the look picker, which keeps the head from settling into
+    // back-and-forth patterns, then hold it for a while. Nothing past `idleMax` is ever
+    // chosen: poses beyond it are skipped and free looks stay under it. (The cursor is not
+    // limited by it.)
+    const lookSomewhere = () => {
+      const cap = parseTimecode(params.idleMax) ?? Infinity;
+      const allPoses = POSES.filter(({ id }) => isOn(id))
+        .map(({ id }) => parseTimecode(params[id]))
+        .filter((time) => time !== null);
+      const poseTimes = allPoses.filter((time) => time <= cap);
+      const high = Math.min(cap, Math.max(...allPoses, 0));
+      const low = poseTimes.length ? Math.min(...poseTimes) : 0;
+
+      // With a single pose on there is no range to roam, only that pose to hold.
+      if (high > low || poseTimes.length) {
+        idleTarget = chooseLook(history, {
+          poseTimes,
+          low,
+          high: Math.max(high, low),
+          wander: params.wander / FPS,
+          poseBias: params.poseBias,
+          minTravel: params.minTravel,
+        }, gsap.utils.random);
+        history.push(idleTarget);
+        if (history.length > 3) history.shift();
+        steer();
+      }
+      idleCall = gsap.delayedCall(gsap.utils.random(params.dwellMin, params.dwellMax), lookSomewhere);
+    };
+
+    refresh = () => {
+      if (state.x === null) return;
+
+      const rect = video.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const clamp = (n) => Math.min(Math.max(n, 0), 100);
+      const xPct = clamp(((state.x - rect.left) / rect.width) * 100);
+      const yPct = clamp(((state.y - rect.top) / rect.height) * 100);
+
+      cursorTarget = targetFor(xPct, yPct, rect);
+      steer();
+    };
+
+    const onMove = (event) => {
+      if (event.pointerType === 'touch') return;
+      state.x = event.clientX;
+      state.y = event.clientY;
+      cursorActive = true;
+      refresh();
+
+      if (quietCall) quietCall.kill();
+      quietCall = gsap.delayedCall(params.idleAfter, () => {
+        cursorActive = false;
+        steer();
+      });
+    };
+
+    // Leaving the window hands steering straight back to the idle drift.
+    const onLeave = () => {
+      state.x = null;
+      state.y = null;
+      cursorTarget = null;
+      cursorActive = false;
+      if (quietCall) quietCall.kill();
+      steer();
+    };
+
+    // hero-video.js says when the playhead is free to chase targets: the idle drift runs
+    // for exactly that long, starting the moment the awaken segment ends.
+    const onFollow = (event) => {
+      if (idleCall) idleCall.kill();
+      if (event.detail.active) lookSomewhere();
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('scroll', refresh, { passive: true });
+    document.addEventListener('mouseleave', onLeave);
+    document.addEventListener('hero:follow', onFollow);
+
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('scroll', refresh);
+      document.removeEventListener('mouseleave', onLeave);
+      document.removeEventListener('hero:follow', onFollow);
+      if (idleCall) idleCall.kill();
+      if (quietCall) quietCall.kill();
+      refresh = () => {};
+      onLeave();
+      setGazeTarget(null);
+    };
+  });
+}

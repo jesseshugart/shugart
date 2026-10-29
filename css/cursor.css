@@ -1,0 +1,59 @@
+/* ==========================================================================
+   Cursor circle
+   A lens that trails the pointer; the system cursor stays visible. Created by
+   modules/cursor.js, and only for fine pointers (never on touch screens).
+   ========================================================================== */
+
+.cursor-circle {
+  position: fixed;
+  top: 0;
+  left: 0;
+  /* Above the header (50) and the preloader (100). */
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: exclusion;
+  will-change: transform, opacity;
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), height 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The dot is what scales while the circle trails the pointer. */
+.cursor-circle__dot {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.cursor-circle__label {
+  grid-area: 1 / 1;
+  color: #fff;
+  font-family: var(--font-titles);
+  font-size: 18px;
+  font-weight: var(--weight-medium);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+/* Hover modes: set data-cursor="scroll" (and optionally data-cursor-label="...") on any
+   element to switch the circle while the pointer is over it. */
+.cursor-circle[data-mode="scroll"] {
+  width: 120px;
+  height: 120px;
+  mix-blend-mode: difference;
+}
+
+.cursor-circle[data-mode="scroll"] .cursor-circle__dot {
+  background: rgba(255, 255, 255, 0.13);
+  backdrop-filter: blur(7px);
+}
+
+.cursor-circle[data-mode="scroll"] .cursor-circle__label {
+  opacity: 1;
+}

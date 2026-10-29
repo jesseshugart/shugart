@@ -17,6 +17,7 @@ gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
 /* Motion tokens: custom eases carried over from the old build */
 CustomEase.create('hop', '.87,0,.13,1');
 CustomEase.create('hop2', 'M0,0 C0.078,0.617 0.114,0.716 0.255,0.828 0.373,0.922 0.561,1 1,1');
+CustomEase.create('settle', '.16,1,.3,1'); // launches fast, then spends over half the time gliding into the last few percent
 
 /* Reduced motion
    TESTING: while false, the visitor's OS/browser reduced-motion setting is ignored
