@@ -115,9 +115,9 @@ export const params = {
   jumpEase: 'settle', // starts at speed, then glides a long way into the held frame
   rewindAccelTime: 0.3, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
-  stepOn: true, // master switch for frame stepping: off, the head just holds whatever frame it stops on
-  stepCursorOn: true, // step when the playhead comes to rest while following the cursor
-  stepIdleOn: true, // step when it comes to rest on an idle drift look
+  stepOn: false, // master switch for frame stepping: off, the head just holds whatever frame it stops on
+  stepCursorOn: false, // step when the playhead comes to rest while following the cursor
+  stepIdleOn: false, // step when it comes to rest on an idle drift look
   stepHoverOn: false, // step once the scroll indicator hover reaches its frame
   stepCount: 6, // frames to step ahead of the frame it stopped on, then back again
   stepDelay: 0.25, // seconds before the first step
