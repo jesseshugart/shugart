@@ -15,9 +15,9 @@
 import { gsap, MOTION } from '../core/setup.js';
 
 export const params = {
-  strength: 0.1, // 0 to 1; how far grain pushes away from mid-gray
+  strength: 0.12, // 0 to 1; how far grain pushes away from mid-gray
   size: 0.7, // css pixels per grain
-  fps: 28, // how many times per second the pattern changes
+  fps: 30, // how many times per second the pattern changes
   blend: 'overlay', // CSS mix-blend-mode of the grain canvas
 };
 

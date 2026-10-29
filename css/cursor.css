@@ -42,7 +42,12 @@
 }
 
 /* Hover modes: set data-cursor="scroll" (and optionally data-cursor-label="...") on any
-   element to switch the circle while the pointer is over it. */
+   element to switch the circle while the pointer is over it. data-cursor="hidden" makes the
+   circle fade away, shrinking as it goes, while over that element (the nav bar uses it); it
+   fades and grows back on leaving. That mode has no CSS: cursor.js animates it with GSAP (the
+   same shrink and fade as leaving the window), because GSAP writes `scale: none` inline on
+   what it animates, which a stylesheet rule can't override. */
+
 .cursor-circle[data-mode="scroll"] {
   width: 120px;
   height: 120px;

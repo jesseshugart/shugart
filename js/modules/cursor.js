@@ -2,7 +2,8 @@
  * Cursor
  * A circle that trails the pointer: it eases toward it, shrinks while it lags behind,
  * fades in on the first mouse move, and fades out when the pointer leaves the window.
- * Elements with data-cursor="scroll" switch it to a larger labelled lens while hovered.
+ * Elements with data-cursor="scroll" switch it to a larger labelled lens while hovered;
+ * data-cursor="hidden" fades it out and shrinks it while over that element (the nav bar).
  *
  * The system cursor stays visible. Only runs for fine pointers (mouse, pen): on touch
  * screens nothing is created. Under prefers-reduced-motion it tracks without easing.
@@ -69,6 +70,11 @@ export function init() {
     if (seen) gsap.to(circle, { opacity: 1, scale: 1, duration: 0.3, ease: 'power2.out', overwrite: 'auto' });
   };
 
+  // data-cursor="hidden" fades the whole circle out and shrinks it, the same animation as
+  // leaving the window, and brings it back on leaving the element. It keeps following
+  // underneath, so it is already in place when it returns.
+  let hiddenByMode = false;
+
   const onOver = (event) => {
     const target = event.target.closest('[data-cursor]');
     if (target) {
@@ -78,6 +84,12 @@ export function init() {
       delete circle.dataset.mode;
       label.textContent = '';
     }
+
+    const shouldHide = target?.dataset.cursor === 'hidden';
+    if (shouldHide === hiddenByMode) return;
+    hiddenByMode = shouldHide;
+    if (shouldHide) hide();
+    else show();
   };
 
   window.addEventListener('pointermove', onMove, { passive: true });
