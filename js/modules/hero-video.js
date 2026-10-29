@@ -81,9 +81,10 @@ export const params = {
   jumpPace: 0.45, // seconds of travel per second of video when going to a frame (menu open); lower is faster
   jumpEase: 'settle', // starts at speed, then glides a long way into the held frame
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
+  stepOn: true, // false: no frame stepping on arrival; the head just holds the hover frame
   stepCount: 3, // frames to step ahead of the hover frame once it is reached, then back again
-  stepDelay: 0.05, // seconds before the first step
-  stepGrow: 0, // seconds added to the wait before each further step; stepping back mirrors it
+  stepDelay: 0.3, // seconds before the first step
+  stepGrow: 0.1, // seconds added to the wait before each further step; stepping back mirrors it
   rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
   awakenSpeed: 1.1, // speed of the awaken's body, in seconds of video per second (1 = natural)
@@ -321,7 +322,14 @@ export function init() {
     // Once on the hover frame, step ahead one frame at a time with growing pauses, then
     // step back with the same pauses in reverse, ending on the hover frame. The timeline
     // lives in `tween`, so mouse out, the menu or a loop restart all cancel it.
-    const stepAround = () => {
+    // `done` runs once the stepping has finished (at once if stepping is off), which is when the
+    // mouse-still wait for the hover begins, so the steps always play out in full first.
+    const stepAround = (done) => {
+      if (params.stepOn === false || params.stepCount < 1) {
+        done();
+        return;
+      }
+
       const base = playhead.time;
       const gaps = Array.from({ length: params.stepCount }, (_, i) => params.stepDelay + i * params.stepGrow);
       const showFrame = (n) => () => {
@@ -329,7 +337,7 @@ export function init() {
         seek();
       };
 
-      tween = gsap.timeline();
+      tween = gsap.timeline({ onComplete: done });
       gaps.forEach((gap, i) => tween.call(showFrame(i + 1), null, `+=${gap}`));
       [...gaps].reverse().forEach((gap, i) => tween.call(showFrame(gaps.length - 1 - i), null, `+=${gap}`));
     };
@@ -383,10 +391,7 @@ export function init() {
       if (!hoverAllowed()) return;
       hovering = true;
       announceHover('start');
-      hoverMove(hoverTime(), params.hoverSpeed, () => {
-        announceHover('arrived');
-        stepAround();
-      });
+      hoverMove(hoverTime(), params.hoverSpeed, () => stepAround(() => announceHover('arrived')));
     };
 
     const endHover = () => {

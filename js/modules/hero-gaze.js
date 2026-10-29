@@ -51,9 +51,9 @@ export const params = {
   poseBias: 0.8, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 1.2, // idle: the smallest move between looks, in seconds of video
   down: '0:00:01:12', downX: 6.2, downY: 94.8, downOn: true,
-  straight: '0:00:02:13', straightX: 8.8, straightY: 36.8, straightOn: true,
+  straight: '0:00:02:13', straightX: 27.5, straightY: 48.1, straightOn: true,
   up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true,
-  angle: '0:00:08:20', angleX: 88.8, angleY: 7.4, angleOn: true,
+  angle: '0:00:08:20', angleX: 87, angleY: 25.8, angleOn: true,
   turn: '0:00:07:24', turnX: 81.1, turnY: 31.1, turnOn: false,
 };
 
