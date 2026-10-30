@@ -111,9 +111,9 @@ export const params = {
   jumpEaseOn: true, // false: moves onto a held frame (menu rewind) run at a constant speed, no ease
   followEaseOn: true, // false: following the cursor moves at a constant speed, no glide at either end
   idleEaseOn: true, // false: the idle drift moves at a constant speed, no glide at either end
-  rewindSpeed: 1.4, // average speed of the menu rewind to frame 1, in seconds of video per second (1 = natural)
-  jumpEase: 'settle', // starts at speed, then glides a long way into the held frame
-  rewindAccelTime: 0.3, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
+  rewindSpeed: 1.55, // average speed of the menu rewind to frame 1, in seconds of video per second (1 = natural)
+  jumpEase: 'power2.out', // starts at speed, then glides a long way into the held frame
+  rewindAccelTime: 0.4, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
   stepOn: false, // master switch for frame stepping: off, the head just holds whatever frame it stops on
   stepCursorOn: false, // step when the playhead comes to rest while following the cursor
@@ -125,12 +125,12 @@ export const params = {
   rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
   awakenSpeed: 1.05, // speed of the awaken's body, in seconds of video per second (1 = natural)
-  awakenAccelTime: 0.4, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed
-  settleTime: 4.8, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
-  lag: 0.45, // roughly how long a short move takes to glide to rest; higher settles softer and later
-  maxSpeed: 2.55, // fastest the head may turn, in seconds of video per second
-  idleLag: 0.65, // the same two, used while the idle drift is steering: slower and softer
-  idleMaxSpeed: 0.4,
+  awakenAccelTime: 0.8, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed
+  settleTime: 3, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
+  lag: 0.55, // roughly how long a short move takes to glide to rest; higher settles softer and later
+  maxSpeed: 1.6, // fastest the head may turn, in seconds of video per second
+  idleLag: 1.1, // the same two, used while the idle drift is steering: slower and softer
+  idleMaxSpeed: 0.75,
 };
 
 let rebuild = () => {};
