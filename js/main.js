@@ -7,6 +7,7 @@
 import './core/setup.js';
 import { init as initHeroVideo } from './modules/hero-video.js';
 import { init as initHeroGaze } from './modules/hero-gaze.js';
+import { init as initHeroGlitch } from './modules/hero-glitch.js';
 import { init as initHeroNoise } from './modules/hero-noise.js';
 import { init as initCursor } from './modules/cursor.js';
 import { init as initMenuToggle } from './modules/menu-toggle.js';
@@ -16,6 +17,7 @@ import { init as initPreloader } from './modules/preloader.js';
 
 initHeroVideo();
 initHeroGaze();
+initHeroGlitch();
 initHeroNoise();
 initCursor();
 initMenuToggle();

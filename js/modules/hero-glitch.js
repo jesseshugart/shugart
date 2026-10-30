@@ -1,0 +1,606 @@
+/**
+ * Hero glitch
+ * Draws the hero video through WebGL, so effects can bend the picture itself. Unlike the
+ * grain in hero-noise.js, which sits on top and never sees the picture, this canvas takes the
+ * video's place: the <video> stays as the frame source (hero-video.js still drives its
+ * playhead) but turns invisible once the canvas has drawn its first frame. Each new frame is
+ * uploaded as a texture and drawn the way `object-fit: cover` would. If WebGL is unavailable
+ * or its context is lost, the plain video shows instead. `webglOn` switches between the two,
+ * for comparing them.
+ *
+ * Effects are built one at a time. RENDERING NOW: tearing and tracking, RGB displacement. The
+ * rest are controls only, laid out in the tuning panel so they can be designed first.
+ * Each frame passes through the stages in this order, and the panel lists them the same way:
+ *  1. Frames: which video frames are read (time split, interlace).
+ *  2. Shape: where each pixel is read from (tearing and tracking, noise displacement,
+ *     RGB displacement).
+ *  3. Feedback: blending with the previous output (datamosh).
+ *  4. Color: what the result looks like (color bleed, line screen, tint).
+ *  5. Overlay: the existing grain, scanlines and interference from hero-noise.js, on top.
+ *
+ * Every effect is off by default and has a `<group>Drive` setting: what sets its strength.
+ * 'always' runs it at the values given; the others scale it from 0 by an event: how fast
+ * the head is turning, the cursor, the menu rewind, the awaken, or scrolling the hero away.
+ * Each driver eases toward its reading, so effects fade in and out rather than switching.
+ * Under reduced motion every effect is off and the canvas shows the plain still frame.
+ * Each pose's "No glitch" list in the panel (`<id>Clean` in hero-gaze.js, comma-separated effect
+ * names from EFFECTS) fades those effects out as the playhead nears its timecode, fully off on
+ * its frame, over `cleanFrames` frames.
+ *
+ * `params` holds the live values; call `update()` after changing them.
+ */
+
+import { gsap, reducedMotion } from '../core/setup.js';
+import { move, FPS, parseTimecode } from './hero-video.js';
+import { POSES, params as gaze } from './hero-gaze.js';
+
+/* What can set an effect's strength. 'start frame' and 'end frame' follow the playhead's
+   current move (see `move` in hero-video.js): start is full as the head sets off and fades over
+   the first `edgeFrames` frames of travel; end fades in over the last `edgeFrames` and peaks on
+   arrival. Both fade away once the head comes to rest.
+   A `<group>Drive` setting can name several, comma-separated ('head speed, end frame'); the
+   effect then runs at the strongest of them, so any one can bring it in. None leaves it off. */
+export const DRIVES =['always', 'head speed', 'cursor', 'menu rewind', 'awaken', 'scroll', 'start frame', 'end frame'];
+
+/* Every effect, by its settings prefix (`<value>On`, `<value>Drive`) and panel name, in stacking
+   order. A pose's "No glitch" list in hero-gaze.js names the ones to fade out near it. */
+export const EFFECTS = [
+  { value: 'timeSplit', label: 'RGB time split' },
+  { value: 'interlace', label: 'Interlace' },
+  { value: 'tear', label: 'Tearing and tracking' },
+  { value: 'displace', label: 'Noise displacement' },
+  { value: 'rgb', label: 'RGB displacement' },
+  { value: 'mosh', label: 'Datamosh' },
+  { value: 'bleed', label: 'Color bleed' },
+  { value: 'line', label: 'Line screen' },
+  { value: 'tint', label: 'Tint' },
+];
+
+/* The RGB displacement patterns. */
+export const RGB_MODES = ['lens', 'directional', 'banded', 'noise'];
+
+export const params = {
+  webglOn: true, // false shows the plain <video> instead of the WebGL canvas
+  edgeFrames: 8, // video frames the Start frame and End frame drives cover at each end of a move
+  cleanFrames: 6, // video frames around a pose over which its "No glitch" effects fade out
+
+  // 1. Frames
+  timeSplitOn: false, // red and blue are read from frames behind and ahead of green
+  timeSplitFrames: 6, // how many frames apart the channels are
+  timeSplitDrive: 'always',
+  interlaceOn: false, // alternate rows show the current frame and an earlier one
+  interlaceFrames: 2, // how many frames behind the second set of rows is
+  interlaceRows: 2, // css pixels per row
+  interlaceDrive: 'head speed',
+
+  // 2. Shape
+  tearOn: false, // rows slide sideways, like a weak analog signal
+  tearAmount: 0.3, // 0 to 1; how far a row may slide, up to a tenth of the screen
+  tearRows: 6, // css pixels per torn row
+  tearRate: 12, // how many times per second the tear pattern changes
+  trackBand: 0.4, // 0 to 1; strength of the tracking band, a strip where rows tear hardest
+  trackBandHeight: 0.12, // band height, as a share of the screen
+  roll: 0, // 0 to 1; vertical roll, the picture slipping up the screen
+  tearBend: 0, // 0 to 1; bright areas slide further than dark ones, so tears follow the face
+  tearCursor: 0, // 0 to 1; a tear band that follows the cursor's height
+  tearDrive: 'head speed',
+  displaceOn: false, // moving noise picks regions of the picture and shifts them
+  displaceAmount: 0.03, // how far a region shifts, as a share of the screen
+  displaceScale: 4, // size of the noise pattern; higher makes smaller, busier regions
+  displaceSpeed: 0.5, // how fast the pattern moves
+  displaceCoverage: 0.3, // 0 to 1; how much of the picture is affected
+  displaceDrive: 'always',
+  rgbOn: true, // red, green and blue are each read from a slightly different place
+  rgbMode: 'banded', // lens: grows toward the edges; directional: follows the head's motion, so it
+  // is zero at rest and flips as the head turns back; banded: only some strips split, changing
+  // several times a second; noise: the offset drifts and shimmers
+  rgbAmount: 20.5, // largest offset, in css pixels
+  rgbAngle: 274, // direction of the split in degrees (directional and banded)
+  rgbDrive: 'head speed, start frame, end frame',
+
+  // 3. Feedback
+  moshOn: false, // blocks of the previous frame linger and slide instead of refreshing
+  moshAmount: 0.5, // 0 to 1; how long blocks linger before the new frame shows through
+  moshBlock: 16, // block size, in css pixels
+  moshDrift: 2, // css pixels a lingering block slides per frame, along the head's motion
+  moshDrive: 'head speed',
+
+  // 4. Color
+  bleedOn: false, // colors smear sideways from bright areas, like a worn tape
+  bleedAmount: 1, // 0 to 3; strength of the smear
+  bleedRange: 1, // 0 to 2; how far it reaches
+  bleedDrive: 'always',
+  lineOn: false, // a line screen: line thickness follows the brightness underneath
+  lineSpacing: 4, // css pixels from one line to the next
+  lineMin: 0.1, // 0 to 1; line thickness in the shadows
+  lineMax: 0.9, // 0 to 1; line thickness in the highlights
+  lineDrive: 'always',
+  tintOn: false, // maps the picture to a single color, dark to bright
+  tintHue: 0, // hue of the tint, in degrees (0 red, 120 green, 240 blue)
+  tintAmount: 1, // 0 to 1; how much of the original color gives way to the tint
+  tintDrive: 'always',
+};
+
+/* A pose's "No glitch" setting as a list of effect names. Older saves held true (every effect)
+   or false (none). */
+const cleanList = (value) => {
+  if (value === true) return EFFECTS.map((effect) => effect.value);
+  if (typeof value !== 'string') return [];
+  return value.split(',').map((name) => name.trim()).filter(Boolean);
+};
+
+const MAX_PIXEL_RATIO = 2;
+
+/* Drivers: the reading that counts as full strength, and how long they take to ease. */
+const FULL_HEAD_SPEED = 1.5; // video seconds per second
+const FULL_CURSOR_SPEED = 1500; // css px per second
+const DRIVE_EASE = 0.15; // seconds, roughly, to catch up with a new reading
+const REST_FADE = 0.3; // seconds the start and end frame drives take to fade once the head stops
+
+/* Banded RGB: strip height and how often the pattern changes. */
+const RGB_BAND_HEIGHT = 24; // css px
+const RGB_BAND_RATE = 8; // changes per second
+
+/* Tearing and tracking. */
+const TEAR_MAX_SHIFT = 0.1; // share of the screen width a row slides at tearAmount 1
+const TRACK_BAND_SPEED = 0.15; // screen heights per second the tracking band drifts down
+const ROLL_SPEED = 1.5; // screen heights per second the picture slips up at roll 1
+const CURSOR_BAND_HEIGHT = 0.08; // share of the screen the cursor's tear band covers
+
+const vertexSource = `
+  attribute vec2 position;
+  varying vec2 vUv;
+  void main() {
+    vUv = position * 0.5 + 0.5;
+    gl_Position = vec4(position, 0.0, 1.0);
+  }
+`;
+
+// uCover is the share of the video visible across and down; the rest is cropped evenly from
+// both sides, like `object-fit: cover` with the default centered position.
+// Offsets are in device pixels on screen: red is read `offset` away, blue the opposite way,
+// green in place. uRgbAmount 0 skips the effect.
+const fragmentSource = `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  uniform sampler2D uVideo;
+  uniform vec2 uCover;
+  uniform vec2 uResolution;
+  uniform float uPixelRatio;
+  uniform float uTime;
+  uniform float uRgbAmount;
+  uniform float uRgbMode; // 0 lens, 1 directional, 2 banded, 3 noise
+  uniform vec2 uRgbDir; // unit vector of the angle; directional also scales it by head speed
+  uniform float uTearShift; // largest row slide, share of the screen width; 0 skips tearing
+  uniform float uTearRows; // row height, device px
+  uniform float uTearRate; // pattern changes per second
+  uniform float uTrackBand; // 0 to 1
+  uniform float uTrackBandHeight; // share of the screen
+  uniform float uBandY; // tracking band center, 0 bottom to 1 top
+  uniform float uRoll; // 0 to 1, how strongly the picture is rolling (for the seam bar)
+  uniform float uRollPos; // screens the picture has slipped up so far
+  uniform float uTearBend; // 0 to 1
+  uniform float uTearCursor; // 0 to 1, already faded out while the cursor is away
+  uniform float uCursorY; // cursor height, 0 bottom to 1 top
+  varying vec2 vUv;
+
+  float hash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  // Smooth value noise, 0 to 1.
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+
+  // Off the left or right of the screen is black, as where a torn row slides away.
+  vec3 sampleAt(vec2 screen) {
+    if (screen.x < 0.0 || screen.x > 1.0) return vec3(0.0);
+    return texture2D(uVideo, (screen - 0.5) * uCover + 0.5).rgb;
+  }
+
+  // How close y is to a band's center, 1 in the middle to 0 at its edges; wraps top to bottom.
+  float bandWeight(float y, float center, float height) {
+    float gap = abs(y - center);
+    gap = min(gap, 1.0 - gap);
+    return 1.0 - smoothstep(0.0, height * 0.5, gap);
+  }
+
+  // Tearing and tracking: where on screen this pixel reads from. Rows slide sideways by a
+  // random amount, cubed so most barely move and a few jump far; the tracking band and the
+  // cursor band tear harder and add a wavy skew. Roll slips the picture up, with a dark bar at
+  // the seam. dim darkens that bar.
+  vec2 tear(vec2 uv, inout float dim) {
+    if (uRoll > 0.0 || uRollPos > 0.0) {
+      float y = fract(uv.y - uRollPos);
+      dim *= mix(1.0, smoothstep(0.0, 0.03, y) * smoothstep(1.0, 0.97, y), uRoll);
+      uv.y = y;
+    }
+    if (uTearShift <= 0.0) return uv;
+
+    float row = floor(uv.y * uResolution.y / uTearRows);
+    float change = floor(uTime * uTearRate);
+    float r = hash(vec2(row, change)) * 2.0 - 1.0;
+    float shift = r * r * r;
+
+    float band = uTrackBand * bandWeight(uv.y, uBandY, uTrackBandHeight)
+      + uTearCursor * bandWeight(uv.y, uCursorY, ${CURSOR_BAND_HEIGHT.toFixed(2)});
+    float wave = sin(uv.y * 90.0 + uTime * 12.0) * 0.3;
+    shift += band * (hash(vec2(row, change + 3.0)) * 2.0 - 1.0 + wave) * 2.0;
+
+    if (uTearBend > 0.0) {
+      float luma = dot(sampleAt(uv), vec3(0.299, 0.587, 0.114));
+      shift *= mix(1.0, luma * 2.0, uTearBend);
+    }
+    uv.x += shift * uTearShift;
+    return uv;
+  }
+
+  vec2 rgbOffset() {
+    float aspect = uResolution.x / uResolution.y;
+    if (uRgbMode < 0.5) {
+      // Lens: none in the middle, growing toward the corners, pointing outward.
+      vec2 r = (vUv - 0.5) * 2.0 * vec2(aspect, 1.0);
+      float reach = length(r) / length(vec2(aspect, 1.0));
+      return normalize(r + 1e-5) * reach * reach * uRgbAmount;
+    }
+    if (uRgbMode < 1.5) return uRgbDir * uRgbAmount;
+    if (uRgbMode < 2.5) {
+      // Banded: about a third of the strips split, each by its own amount and sign.
+      float band = floor(vUv.y * uResolution.y / (${RGB_BAND_HEIGHT.toFixed(1)} * uPixelRatio));
+      float change = floor(uTime * ${RGB_BAND_RATE.toFixed(1)});
+      float on = step(0.66, hash(vec2(band, change)));
+      return uRgbDir * uRgbAmount * on * (hash(vec2(band, change + 7.0)) * 2.0 - 1.0);
+    }
+    // Noise: direction and size drift with slow moving noise.
+    vec2 p = vUv * vec2(aspect, 1.0) * 3.0 + uTime * 0.3;
+    float angle = noise(p) * 12.566;
+    return vec2(cos(angle), sin(angle)) * noise(p + 17.0) * uRgbAmount;
+  }
+
+  void main() {
+    vec2 uv = vUv;
+    float dim = 1.0;
+    if (uTearShift > 0.0 || uRoll > 0.0 || uRollPos > 0.0) uv = tear(uv, dim);
+
+    vec3 color;
+    if (uRgbAmount <= 0.0) {
+      color = sampleAt(uv);
+    } else {
+      vec2 shift = rgbOffset() / uResolution;
+      color = vec3(sampleAt(uv + shift).r, sampleAt(uv).g, sampleAt(uv - shift).b);
+    }
+    gl_FragColor = vec4(color * dim, 1.0);
+  }
+`;
+
+function compile(gl, type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
+}
+
+let refresh = () => {};
+
+/* Re-applies `params`. */
+export function update() {
+  refresh();
+}
+
+export function init() {
+  const container = document.querySelector('.intro-video-container');
+  const video = document.querySelector('#myVideo');
+  if (!container || !video) return;
+
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  if (!gl) return;
+
+  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
+  if (!vertex || !fragment) return;
+
+  const program = gl.createProgram();
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+  gl.useProgram(program);
+
+  // One oversized triangle covers the whole canvas.
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const position = gl.getAttribLocation(program, 'position');
+  gl.enableVertexAttribArray(position);
+  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
+  // The video frame. Its size is rarely a power of two, which WebGL 1 only allows without
+  // mipmaps and with edges clamped.
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  const uniform = {};
+  ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
+    'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
+    'uCursorY'].forEach((name) => {
+    uniform[name] = gl.getUniformLocation(program, name);
+  });
+
+  // Same box as the video, which stops 90px short of the bottom. It goes first in the
+  // container so it stacks where the video did: under the dark overlay and the grain.
+  canvas.setAttribute('aria-hidden', 'true');
+  Object.assign(canvas.style, {
+    position: 'absolute',
+    inset: '0 0 90px 0',
+    width: '100%',
+    height: 'calc(100% - 90px)',
+    pointerEvents: 'none',
+    visibility: 'hidden', // until the first frame is drawn
+  });
+  container.prepend(canvas);
+
+  let hasFrame = false; // a frame has been uploaded and drawn
+  let lost = false; // the WebGL context is gone; the plain video shows
+  let dirty = true; // the video is showing a frame the texture doesn't have yet
+  let uploadedTime = -1;
+  let pixelRatio = 1;
+
+  // Driver readings, 0 to 1 (head velocity keeps its sign, -1 to 1), eased toward the latest
+  // measurement each tick. See `strength()`.
+  const drivers = { velocity: 0, cursor: 0, scroll: 0, awaken: 0, rewind: 0, start: 0, end: 0 };
+  // Per effect, how far "No glitch" poses fade it out right now: 1 on such a pose, 0 clear of one.
+  const clean = Object.fromEntries(EFFECTS.map(({ value }) => [value, 0]));
+  let moving = 0; // 1 while the playhead moves, fading over REST_FADE once it stops
+  let menuOpen = false;
+  let awakening = false; // from the preloader, or a menu close, until following starts
+  let cursorTravel = 0; // css px the pointer moved since the last tick
+  let lastPointer = null;
+  let lastVideoTime = null;
+  document.addEventListener('preloader:complete', () => { awakening = true; });
+  document.addEventListener('hero:follow', (event) => { if (event.detail.active) awakening = false; });
+  document.addEventListener('menu:toggle', (event) => {
+    menuOpen = event.detail.open;
+    if (!menuOpen) awakening = true; // closing the menu replays the awaken
+  });
+  // Tearing state: where the tracking band is, how far the picture has rolled (0 to 1), and the
+  // cursor's height on the canvas (0 bottom to 1 top) with how present it is (fades out while
+  // the pointer is outside the window).
+  let bandPos = 0.5;
+  let rollPos = 0;
+  let cursorY = 0.5;
+  let cursorInside = false;
+  let cursorPresence = 0;
+
+  window.addEventListener('pointermove', (event) => {
+    if (lastPointer) cursorTravel += Math.hypot(event.clientX - lastPointer.x, event.clientY - lastPointer.y);
+    lastPointer = { x: event.clientX, y: event.clientY };
+    const box = canvas.getBoundingClientRect();
+    if (box.height) cursorY = 1 - (event.clientY - box.top) / box.height;
+    cursorInside = true;
+  }, { passive: true });
+  document.addEventListener('mouseout', (event) => { if (!event.relatedTarget) cursorInside = false; });
+
+  const readDrivers = (dt) => {
+    const ease = 1 - Math.exp(-dt / DRIVE_EASE);
+    // Eases toward the reading, then lands on it exactly once within half a percent, so an effect
+    // faded to nothing really is 0 and the canvas can stop redrawing.
+    const approach = (key, target) => {
+      drivers[key] += (target - drivers[key]) * ease;
+      if (Math.abs(target - drivers[key]) < 0.005) drivers[key] = target;
+    };
+
+    const time = video.currentTime;
+    const velocity = lastVideoTime === null ? 0 : (time - lastVideoTime) / dt;
+    lastVideoTime = time;
+    approach('velocity', Math.max(-1, Math.min(1, velocity / FULL_HEAD_SPEED)));
+
+    approach('cursor', Math.min(1, cursorTravel / dt / FULL_CURSOR_SPEED));
+    cursorTravel = 0;
+
+    const box = container.getBoundingClientRect();
+    approach('scroll', box.height ? Math.max(0, Math.min(1, -box.top / box.height)) : 0);
+    approach('awaken', awakening ? 1 : 0);
+    approach('rewind', menuOpen ? Math.abs(drivers.velocity) : 0);
+
+    // Start and end of the current move, in frames from each end, faded out at rest. The video's
+    // time only changes when its frame does, so a crawling head reads as stop-start; the eased
+    // velocity smooths that out.
+    if (Math.abs(drivers.velocity) * FULL_HEAD_SPEED > 0.02) moving = 1;
+    else moving *= Math.exp(-dt / REST_FADE);
+    const reach = Math.max(params.edgeFrames, 1) / FPS;
+    const near = (distance) => moving * Math.max(0, 1 - distance / reach);
+    approach('start', move.to === null ? 0 : near(Math.abs(time - move.from)));
+    approach('end', move.to === null ? 0 : near(Math.abs(move.to - time)));
+
+    // "No glitch" poses: for each effect a pose lists, 1 on the pose's frame, falling to 0
+    // `cleanFrames` frames away. The effect is scaled by what is left (see `strength()`).
+    const cleanReach = Math.max(params.cleanFrames, 1) / FPS;
+    const cleanNow = Object.fromEntries(EFFECTS.map(({ value }) => [value, 0]));
+    POSES.forEach(({ id }) => {
+      const listed = cleanList(gaze[`${id}Clean`]);
+      const at = parseTimecode(gaze[id]);
+      if (!listed.length || at === null) return;
+      const fade = Math.max(0, 1 - Math.abs(time - at) / cleanReach);
+      listed.forEach((effect) => { if (effect in cleanNow) cleanNow[effect] = Math.max(cleanNow[effect], fade); });
+    });
+    Object.keys(clean).forEach((effect) => {
+      clean[effect] += (cleanNow[effect] - clean[effect]) * ease;
+      if (Math.abs(cleanNow[effect] - clean[effect]) < 0.005) clean[effect] = cleanNow[effect];
+    });
+
+    // The tracking band drifts down the screen. The roll slips the picture up while it runs,
+    // and once it stops, glides to whichever frame edge is nearer, like a TV catching vertical
+    // hold, so the picture never stays shifted.
+    bandPos = (((bandPos - TRACK_BAND_SPEED * dt) % 1) + 1) % 1;
+    const rollSpeed = params.roll * strength('tear') * ROLL_SPEED;
+    if (rollSpeed > 0.01) {
+      rollPos = (rollPos + rollSpeed * dt) % 1;
+    } else if (rollPos) {
+      const target = rollPos > 0.5 ? 1 : 0;
+      rollPos += (target - rollPos) * ease;
+      if (Math.abs(target - rollPos) < 0.0005) rollPos = 0;
+    }
+    cursorPresence += ((cursorInside ? 1 : 0) - cursorPresence) * ease;
+  };
+
+  const driveValue = (drive) => {
+    switch (drive) {
+      case 'always': return 1;
+      case 'head speed': return Math.abs(drivers.velocity);
+      case 'cursor': return drivers.cursor;
+      case 'menu rewind': return drivers.rewind;
+      case 'awaken': return drivers.awaken;
+      case 'scroll': return drivers.scroll;
+      case 'start frame': return drivers.start;
+      case 'end frame': return drivers.end;
+      default: return 0;
+    }
+  };
+
+  // How strongly an effect runs right now, 0 to 1: the strongest of the drives its
+  // `<group>Drive` setting names, faded out near a pose that lists it under "No glitch".
+  const strength = (group) => {
+    if (reducedMotion || params[`${group}On`] !== true) return 0;
+    const driven = String(params[`${group}Drive`] ?? '').split(',')
+      .reduce((most, drive) => Math.max(most, driveValue(drive.trim())), 0);
+    return driven * (1 - (clean[group] ?? 0));
+  };
+
+  // Canvas or plain video. The video only turns invisible once the canvas has a picture,
+  // and opacity (not display or visibility) keeps it decoding frames.
+  const show = () => {
+    const useCanvas = params.webglOn !== false && hasFrame && !lost;
+    canvas.style.visibility = useCanvas ? 'visible' : 'hidden';
+    video.style.opacity = useCanvas ? '0' : '';
+  };
+
+  // RGB displacement: largest offset in device px (0 = off), and its direction. Directional
+  // follows the head: the split points along the angle while the playhead moves forward, flips
+  // when it moves back, and shrinks to nothing as it stops.
+  const rgbUniforms = () => {
+    const amount = strength('rgb') * params.rgbAmount * pixelRatio;
+    const mode = Math.max(0, RGB_MODES.indexOf(params.rgbMode));
+    const angle = (params.rgbAngle * Math.PI) / 180;
+    const along = RGB_MODES[mode] === 'directional' ? drivers.velocity : 1;
+    return { amount, mode, x: Math.cos(angle) * along, y: Math.sin(angle) * along };
+  };
+
+  // Tearing and tracking, each part scaled by the effect's strength.
+  const tearUniforms = () => {
+    const s = strength('tear');
+    return {
+      shift: params.tearAmount * TEAR_MAX_SHIFT * s,
+      rows: Math.max(params.tearRows, 1) * pixelRatio,
+      band: params.trackBand * s,
+      roll: params.roll * s,
+      bend: params.tearBend,
+      cursor: params.tearCursor * s * cursorPresence,
+    };
+  };
+
+  const draw = () => {
+    if (!video.videoWidth || !canvas.width) return;
+    const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+    gl.uniform2f(uniform.uCover, canvas.width / (video.videoWidth * scale), canvas.height / (video.videoHeight * scale));
+    gl.uniform2f(uniform.uResolution, canvas.width, canvas.height);
+    gl.uniform1f(uniform.uPixelRatio, pixelRatio);
+    gl.uniform1f(uniform.uTime, gsap.ticker.time);
+    const rgb = rgbUniforms();
+    gl.uniform1f(uniform.uRgbAmount, rgb.amount);
+    gl.uniform1f(uniform.uRgbMode, rgb.mode);
+    gl.uniform2f(uniform.uRgbDir, rgb.x, rgb.y);
+    const tear = tearUniforms();
+    gl.uniform1f(uniform.uTearShift, tear.shift);
+    gl.uniform1f(uniform.uTearRows, tear.rows);
+    gl.uniform1f(uniform.uTearRate, Math.max(params.tearRate, 1));
+    gl.uniform1f(uniform.uTrackBand, tear.band);
+    gl.uniform1f(uniform.uTrackBandHeight, Math.max(params.trackBandHeight, 0.01));
+    gl.uniform1f(uniform.uBandY, bandPos);
+    gl.uniform1f(uniform.uRoll, tear.roll);
+    gl.uniform1f(uniform.uRollPos, rollPos);
+    gl.uniform1f(uniform.uTearBend, tear.bend);
+    gl.uniform1f(uniform.uTearCursor, tear.cursor);
+    gl.uniform1f(uniform.uCursorY, cursorY);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+
+  const upload = () => {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+    uploadedTime = video.currentTime;
+    dirty = false;
+    draw();
+    if (!hasFrame) {
+      hasFrame = true;
+      show();
+    }
+  };
+
+  const resize = () => {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (hasFrame) draw();
+  };
+  new ResizeObserver(resize).observe(container);
+  resize();
+
+  let visible = true;
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) dirty = true;
+  }).observe(container);
+
+  // While the playhead moves, hero-video.js starts a new seek on every tick, before this
+  // module's tick runs, so a check there would always find the video mid-seek and never copy a
+  // frame. Instead each frame is copied the moment its seek finishes, when it is ready. The tick
+  // below only catches a frame whose event was missed (off screen, or switched back on).
+  const ready = () => !lost && visible && params.webglOn !== false && video.readyState >= 2 && !video.seeking;
+  ['loadeddata', 'seeked'].forEach((type) => video.addEventListener(type, () => {
+    dirty = true;
+    if (ready()) upload();
+  }));
+
+  // Each tick: read the drivers, catch any missed frame, and redraw while an effect is running
+  // (and once more as it fades to nothing, so its last trace is cleared).
+  let effectWasOn = false;
+  gsap.ticker.add((time, deltaTime) => {
+    readDrivers(Math.min(Math.max(deltaTime / 1000, 0.001), 0.1));
+    if (ready() && (dirty || video.currentTime !== uploadedTime)) {
+      upload();
+      return;
+    }
+    if (!hasFrame || lost || !visible || params.webglOn === false) return;
+    const tear = tearUniforms();
+    const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0
+      || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
+    if (effectOn || effectWasOn) draw();
+    effectWasOn = effectOn;
+  });
+
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    lost = true;
+    show();
+  });
+
+  refresh = () => {
+    if (params.webglOn !== false) dirty = true;
+    show();
+  };
+}

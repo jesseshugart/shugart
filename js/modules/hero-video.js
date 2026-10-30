@@ -137,6 +137,15 @@ let rebuild = () => {};
 let gazeTarget = null; // seconds into the video the playhead should follow; null holds still
 let gazeRelaxed = false; // true while the idle drift is steering (uses idleLag and idleMaxSpeed)
 
+/* The current move, for effects timed to its ends (the Start frame and End frame drives in
+   hero-glitch.js): the time in seconds the playhead set off from, and the timecode it is
+   heading to. `to` is null until the first move. */
+export const move = { from: 0, to: null };
+const beginMove = (from, to) => {
+  move.from = from;
+  move.to = to;
+};
+
 /* Restarts the awaken segment with the current `params`, if that is what is playing. */
 export function update() {
   rebuild();
@@ -190,6 +199,7 @@ export function init() {
     // can turn. `lag` is roughly how long a short move takes to settle.
     let velocity = 0; // video seconds per second
     let shownFrame = -1; // frame the video is currently showing
+    let followLastTime = null; // playhead time one follow tick ago, to tell a move from rest
     const lastFrame = () => Math.floor((video.duration - 1 / FPS) * FPS);
 
     // Frame stepping: once the head stops on a frame, it steps ahead one frame at a time with
@@ -250,6 +260,19 @@ export function init() {
       } else if (steps) {
         return; // the steps drive the picture until they finish
       }
+      // Following is one long chase whose target can change every tick. A new move begins when
+      // the head turns back, or when the destination changes while the head is at rest or
+      // crawling (under 0.1 video seconds per second), or with each new idle-drift look (it often
+      // turns before fully stopping). Otherwise, as the cursor moves, only the destination
+      // updates; and crawling into the same destination is still the same move.
+      const heading = Math.sign(target - playhead.time);
+      const before = move.to === null ? 0 : Math.sign(move.to - move.from);
+      const turnedBack = heading !== 0 && before !== 0 && heading !== before;
+      const newTarget = move.to === null || Math.abs(target - move.to) > 0.5 / FPS;
+      const crawling = followLastTime === null || Math.abs(playhead.time - followLastTime) / dt < 0.1;
+      if (turnedBack || (newTarget && (crawling || gazeRelaxed))) beginMove(playhead.time, target);
+      else move.to = target;
+
       const topSpeed = gazeRelaxed ? params.idleMaxSpeed : params.maxSpeed;
       const easeOn = gazeRelaxed ? params.idleEaseOn !== false : params.followEaseOn !== false;
       let next;
@@ -281,6 +304,7 @@ export function init() {
         next = playhead.time + Math.min(Math.max(target - playhead.time, -limit), limit);
         velocity = 0;
       }
+      followLastTime = playhead.time;
       playhead.time = next;
 
       // Seek only when the picture changes. A seek to the frame already showing is wasted,
@@ -326,6 +350,7 @@ export function init() {
       mode = 'follow';
       velocity = 0;
       shownFrame = -1;
+      followLastTime = null;
       gsap.ticker.add(followTick);
       announce(true);
     };
@@ -342,6 +367,7 @@ export function init() {
       mode = 'awaken';
 
       const total = restTime();
+      beginMove(0, total);
       const { duration, shape } = steadyMove(
         total,
         params.awakenSpeed,
@@ -382,6 +408,7 @@ export function init() {
         if (onComplete) onComplete();
         return;
       }
+      beginMove(playhead.time, time);
 
       // The ease's tail creeps through the last fraction of a frame, which can't be seen.
       // Treat half a frame away as arrived so whatever follows starts when the frame
@@ -470,6 +497,7 @@ export function init() {
         if (onComplete) onComplete();
         return;
       }
+      beginMove(from, to);
 
       const { duration, shape } = steadyMove(distance, speed, params.hoverBrakeTime, params.hoverEaseOn !== false);
       tween = gsap.to(playhead, {

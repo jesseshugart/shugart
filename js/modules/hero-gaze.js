@@ -31,8 +31,11 @@ import { chooseLook } from '../core/look-picker.js';
 import { FPS, parseTimecode, setGazeTarget } from './hero-video.js';
 
 /* Pose order, as shown in the tuning panel. Each pose `id` has params `id` (timecode),
-   `idX` and `idY` (position, % of the visible video area), and `idOn` (false switches the
-   pose off: the cursor blend and the idle drift both ignore it). The panel can add,
+   `idX` and `idY` (position, % of the visible video area), `idOn` (false switches the
+   pose off: the cursor blend and the idle drift both ignore it), and `idClean` (the glitch
+   effects to keep off this pose, comma-separated names from EFFECTS in hero-glitch.js such as
+   'tear, rgb'; hero-glitch.js fades them out as the playhead nears the pose's timecode, whether
+   or not the pose is on). The panel can add,
    duplicate, rename and delete poses; its Save rewrites this list and the pose lines. */
 export const POSES = [
   { id: 'down', label: 'Down' },
@@ -51,11 +54,11 @@ export const params = {
   idleMax: '0:00:05:27', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
   poseBias: 0.8, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 1.2, // idle: the smallest move between looks, in seconds of video
-  down: '0:00:01:12', downX: 18.1, downY: 75.6, downOn: true,
-  straight: '0:00:02:13', straightX: 10.7, straightY: 41.6, straightOn: true,
-  up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true,
-  angle: '0:00:08:20', angleX: 50.1, angleY: 79.1, angleOn: true,
-  turn: '0:00:08:24', turnX: 79.9, turnY: 49.4, turnOn: true,
+  down: '0:00:01:12', downX: 18.1, downY: 75.6, downOn: true, downClean: '',
+  straight: '0:00:02:13', straightX: 10.7, straightY: 41.6, straightOn: true, straightClean: '',
+  up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true, upClean: '',
+  angle: '0:00:08:20', angleX: 50.1, angleY: 79.1, angleOn: true, angleClean: '',
+  turn: '0:00:08:24', turnX: 77.5, turnY: 45.6, turnOn: true, turnClean: '',
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',
