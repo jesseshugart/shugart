@@ -58,11 +58,11 @@ export const params = {
   minTravel: 1.2, // idle: the smallest move between looks, in seconds of video
   down: '0:00:01:12', downX: 9.3, downY: 77.4, downOn: true, downClean: '',
   pose7: '0:00:01:12', pose7X: 27.6, pose7Y: 91.5, pose7On: true, pose7Clean: '',
-  straight: '0:00:02:13', straightX: 9.2, straightY: 39.3, straightOn: true, straightClean: '',
+  straight: '0:00:02:13', straightX: 11.3, straightY: 35.5, straightOn: true, straightClean: '',
   up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true, upClean: '',
-  angle: '0:00:08:20', angleX: 50.8, angleY: 53.5, angleOn: true, angleClean: '',
-  turn: '0:00:08:24', turnX: 50.1, turnY: 92.9, turnOn: true, turnClean: '',
-  pose6: '0:00:08:24', pose6X: 73.5, pose6Y: 82.8, pose6On: true, pose6Clean: '',
+  angle: '0:00:08:20', angleX: 46.4, angleY: 20, angleOn: true, angleClean: '',
+  turn: '0:00:08:24', turnX: 75.4, turnY: 52.5, turnOn: true, turnClean: '',
+  pose6: '0:00:08:24', pose6X: 51.1, pose6Y: 93.1, pose6On: true, pose6Clean: '',
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',
@@ -197,6 +197,11 @@ export function init() {
 
     const onMove = (event) => {
       if (event.pointerType === 'touch') return;
+      // Over an element marked data-hero-ignore (the tuning panel), the pointer counts as gone.
+      if (event.target instanceof Element && event.target.closest('[data-hero-ignore]')) {
+        if (state.x !== null) onLeave();
+        return;
+      }
       state.x = event.clientX;
       state.y = event.clientY;
 

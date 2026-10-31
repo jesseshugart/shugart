@@ -1,2 +1,3 @@
 # Local-only tuning panel; main.js loads it only if present
 js/modules/hero-debug.js
+css/hero-debug.css

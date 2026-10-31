@@ -1,0 +1,48 @@
+{
+  "statement": {
+    "effects": "bitmap",
+    "field": {
+      "on": false,
+      "drive": "in view",
+      "opacity": 1,
+      "blend": "screen",
+      "boost": 0.5,
+      "cell": 5,
+      "gap": 0.12,
+      "density": 0.75,
+      "burst": 1,
+      "speed": 1,
+      "chroma": 1,
+      "stars": 1,
+      "glow": 0.8,
+      "vignette": 0.55,
+      "grain": 0.06,
+      "cutRate": 0.45,
+      "jitterFps": 12,
+      "seed": 1.7
+    },
+    "bitmap": {
+      "on": true,
+      "drive": "in view",
+      "opacity": 0.29,
+      "blend": "soft-light",
+      "boost": 0.2,
+      "cell": 7,
+      "scale": 1.1,
+      "line": 0.23,
+      "lineGray": 0.26,
+      "block": 9,
+      "split": 0.05,
+      "black": 0.2,
+      "white": 0.07,
+      "gamma": 0.3,
+      "invert": false,
+      "refresh": 0,
+      "motion": 0.22,
+      "scan": 0.11,
+      "reshuffle": 0.1,
+      "flash": 0.45,
+      "seed": 1
+    }
+  }
+}

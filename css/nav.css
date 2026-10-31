@@ -141,7 +141,8 @@ nav {
 .nav-element {
     display: flex;
     align-items: center;
-    width: max-content;
+    /* width: max-content; */
+    width: 180px;
     height: 100%;
 }
 
@@ -181,5 +182,7 @@ nav {
 .right-button-group {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 24px;
+  width: 180px;
 }

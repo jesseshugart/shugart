@@ -252,26 +252,20 @@ function link(gl, vertex, fragmentSource) {
 
 const locate = (gl, program, names) => Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)]));
 
-let refresh = () => {};
-
-/* Re-applies `params`. */
-export function update() {
-  refresh();
-}
-
-export function init() {
-  const container = document.querySelector('.intro-video-container');
-  if (!container) return;
-
-  const canvas = document.createElement('canvas');
+/* A field renderer on `canvas`: the WebGL programs, the cell texture and the two passes. The
+   hero and every section target (fx-targets.js) each get their own. Returns null when WebGL or
+   the shaders fail, so the caller simply shows nothing. `draw(settings, level, time)` sizes the
+   canvas to its box and renders one frame from a settings object shaped like `params`; `lost`
+   turns true if the context is lost. */
+export function createFieldRenderer(canvas) {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
-  if (!gl) return;
+  if (!gl) return null;
 
   const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  if (!vertex) return;
+  if (!vertex) return null;
   const cellProgram = link(gl, vertex, cellSource);
   const screenProgram = link(gl, vertex, screenSource);
-  if (!cellProgram || !screenProgram) return;
+  if (!cellProgram || !screenProgram) return null;
 
   const shared = ['uTime', 'uBurst', 'uBoost', 'uSeed', 'uCutRate', 'uJitterFps', 'uDensity'];
   const cellUniform = locate(gl, cellProgram, [...shared, 'uGrid']);
@@ -293,6 +287,100 @@ export function init() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const target = gl.createFramebuffer();
   let grid = { x: 0, y: 0, cols: 0, rows: 0 };
+  let pixelRatio = 1;
+
+  const renderer = { lost: false, draw };
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    renderer.lost = true;
+  });
+
+  // Match the canvas to its box, and the cell texture to the canvas and cell size.
+  function fit(settings) {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return false;
+    pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    const w = Math.round(width * pixelRatio);
+    const h = Math.round(height * pixelRatio);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const size = Math.max(settings.cell, 1) * pixelRatio;
+    const x = w / size;
+    const y = h / size;
+    const cols = Math.ceil(x);
+    const rows = Math.ceil(y);
+    if (cols !== grid.cols || rows !== grid.rows) {
+      gl.bindTexture(gl.TEXTURE_2D, cells);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cells, 0);
+    }
+    grid = { x, y, cols, rows };
+    return true;
+  }
+
+  function setShared(uniform, settings, boost, time) {
+    gl.uniform1f(uniform.uTime, time);
+    gl.uniform1f(uniform.uBurst, settings.burst);
+    gl.uniform1f(uniform.uBoost, boost);
+    gl.uniform1f(uniform.uSeed, settings.seed);
+    gl.uniform1f(uniform.uCutRate, settings.cutRate);
+    gl.uniform1f(uniform.uJitterFps, settings.jitterFps);
+    gl.uniform1f(uniform.uDensity, settings.density);
+  }
+
+  function draw(settings, level, time) {
+    if (renderer.lost || !fit(settings)) return;
+    const boost = level * settings.boost;
+
+    // Pass 1: the block pattern, one texel per cell.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, grid.cols, grid.rows);
+    gl.useProgram(cellProgram);
+    setShared(cellUniform, settings, boost, time);
+    gl.uniform2f(cellUniform.uGrid, grid.x, grid.y);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // Pass 2: the screen.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(screenProgram);
+    setShared(screenUniform, settings, boost, time);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, cells);
+    gl.uniform1i(screenUniform.uCells, 0);
+    gl.uniform2f(screenUniform.uRes, canvas.width, canvas.height);
+    gl.uniform2f(screenUniform.uCellTex, grid.cols, grid.rows);
+    gl.uniform1f(screenUniform.uDpr, pixelRatio);
+    gl.uniform1f(screenUniform.uCell, Math.max(settings.cell, 1));
+    gl.uniform1f(screenUniform.uGap, settings.gap);
+    gl.uniform1f(screenUniform.uChroma, settings.chroma);
+    gl.uniform1f(screenUniform.uStars, settings.stars);
+    gl.uniform1f(screenUniform.uGlow, settings.glow);
+    gl.uniform1f(screenUniform.uVignette, settings.vignette);
+    gl.uniform1f(screenUniform.uGrain, settings.grain);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  return renderer;
+}
+
+let refresh = () => {};
+
+/* Re-applies `params`. */
+export function update() {
+  refresh();
+}
+
+export function init() {
+  const container = document.querySelector('.intro-video-container');
+  if (!container) return;
+
+  const canvas = document.createElement('canvas');
+  const renderer = createFieldRenderer(canvas);
+  if (!renderer) return;
 
   // Same box as the video, which stops 90px short of the bottom. It goes just above the video
   // picture (after hero-glitch.js's canvas if there is one), so the dark overlay and the grain
@@ -310,81 +398,8 @@ export function init() {
   if (picture) picture.after(canvas);
   else container.prepend(canvas);
 
-  let pixelRatio = 1;
   let time = 3.2; // starts a little way in, past the opening frames' sparse pattern
-  let lost = false;
   let visible = true;
-
-  const resize = () => {
-    const { width, height } = canvas.getBoundingClientRect();
-    if (!width || !height) return;
-    pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
-    canvas.width = Math.round(width * pixelRatio);
-    canvas.height = Math.round(height * pixelRatio);
-  };
-
-  // Match the cell texture to the current canvas and cell size.
-  const fitGrid = () => {
-    const size = Math.max(params.cell, 1) * pixelRatio;
-    const x = canvas.width / size;
-    const y = canvas.height / size;
-    const cols = Math.ceil(x);
-    const rows = Math.ceil(y);
-    if (cols !== grid.cols || rows !== grid.rows) {
-      gl.bindTexture(gl.TEXTURE_2D, cells);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cells, 0);
-    }
-    grid = { x, y, cols, rows };
-  };
-
-  const setShared = (uniform, boost) => {
-    gl.uniform1f(uniform.uTime, time);
-    gl.uniform1f(uniform.uBurst, params.burst);
-    gl.uniform1f(uniform.uBoost, boost);
-    gl.uniform1f(uniform.uSeed, params.seed);
-    gl.uniform1f(uniform.uCutRate, params.cutRate);
-    gl.uniform1f(uniform.uJitterFps, params.jitterFps);
-    gl.uniform1f(uniform.uDensity, params.density);
-  };
-
-  const draw = (level) => {
-    if (!canvas.width) return;
-    fitGrid();
-    const boost = level * params.boost;
-
-    // Pass 1: the block pattern, one texel per cell.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-    gl.viewport(0, 0, grid.cols, grid.rows);
-    gl.useProgram(cellProgram);
-    setShared(cellUniform, boost);
-    gl.uniform2f(cellUniform.uGrid, grid.x, grid.y);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    // Pass 2: the screen.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.useProgram(screenProgram);
-    setShared(screenUniform, boost);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, cells);
-    gl.uniform1i(screenUniform.uCells, 0);
-    gl.uniform2f(screenUniform.uRes, canvas.width, canvas.height);
-    gl.uniform2f(screenUniform.uCellTex, grid.cols, grid.rows);
-    gl.uniform1f(screenUniform.uDpr, pixelRatio);
-    gl.uniform1f(screenUniform.uCell, Math.max(params.cell, 1));
-    gl.uniform1f(screenUniform.uGap, params.gap);
-    gl.uniform1f(screenUniform.uChroma, params.chroma);
-    gl.uniform1f(screenUniform.uStars, params.stars);
-    gl.uniform1f(screenUniform.uGlow, params.glow);
-    gl.uniform1f(screenUniform.uVignette, params.vignette);
-    gl.uniform1f(screenUniform.uGrain, params.grain);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
-
-  new ResizeObserver(resize).observe(container);
-  resize();
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(container);
 
   // Each tick: the field's clock runs, and while the drive gives it any strength it is drawn,
@@ -393,18 +408,13 @@ export function init() {
   let shownOpacity = 0;
   gsap.ticker.add((tickTime, deltaTime) => {
     time += Math.min(deltaTime / 1000, 0.1) * params.speed;
-    const level = params.on === true && !lost ? driveLevel(params.drive, 'field') : 0;
+    const level = params.on === true && !renderer.lost ? driveLevel(params.drive, 'field') : 0;
     const opacity = Math.round(level * params.opacity * 1000) / 1000;
     if (opacity !== shownOpacity) {
       canvas.style.opacity = String(opacity);
       shownOpacity = opacity;
     }
-    if (opacity > 0 && visible) draw(level);
-  });
-
-  canvas.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
-    lost = true;
+    if (opacity > 0 && visible) renderer.draw(params, level, time);
   });
 
   refresh = () => {

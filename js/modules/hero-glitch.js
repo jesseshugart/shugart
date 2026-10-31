@@ -30,6 +30,10 @@
  * (from the preloader or a menu close until following starts), easing in and out with the drives;
  * `awakenCleanAt` can narrow that to the scene's first and/or last frames, fading like a pose.
  *
+ * Settings listed in RANDOM_GROUPS can each be randomized (`<key>Rand`): they pick new values in
+ * their own Lo to Hi range (or from `<key>Choices`) on timing the group shares. Read them through
+ * `value()`, never `params` directly.
+ *
  * `params` holds the live values; call `update()` after changing them.
  */
 
@@ -58,6 +62,7 @@ export const EFFECTS = [
   { value: 'line', label: 'Line screen' },
   { value: 'tint', label: 'Tint' },
   { value: 'field', label: 'Glitch field' }, // the layer in glitch-field.js, over the picture
+  { value: 'bitmap', label: 'Bitmap layer' }, // the layer in bitmap-layer.js, over the field
 ];
 
 /* The RGB displacement patterns. */
@@ -81,8 +86,8 @@ export const params = {
 
   // 2. Shape
   tearOn: false, // rows slide sideways, like a weak analog signal
-  tearAmount: 0.3, // 0 to 1; how far a row may slide, up to a tenth of the screen
-  tearRows: 6, // css pixels per torn row
+  tearAmount: 0.01, // 0 to 1; how far a row may slide, up to a tenth of the screen
+  tearRows: 4, // css pixels per torn row
   tearRate: 12, // how many times per second the tear pattern changes
   trackBand: 0.4, // 0 to 1; strength of the tracking band, a strip where rows tear hardest
   trackBandHeight: 0.12, // band height, as a share of the screen
@@ -97,12 +102,34 @@ export const params = {
   displaceCoverage: 0.3, // 0 to 1; how much of the picture is affected
   displaceDrive: 'always',
   rgbOn: true, // red, green and blue are each read from a slightly different place
-  rgbMode: 'noise', // lens: grows toward the edges; directional: follows the head's motion, so it
+  rgbMode: 'banded', // lens: grows toward the edges; directional: follows the head's motion, so it
   // is zero at rest and flips as the head turns back; banded: only some strips split, changing
   // several times a second; noise: the offset drifts and shimmers
-  rgbAmount: 14, // largest offset, in css pixels
-  rgbAngle: 274, // direction of the split in degrees (directional and banded)
+  rgbAmount: 19, // largest offset, in css pixels
+  rgbAngle: 135, // direction of the split in degrees (directional and banded)
   rgbDrive: 'head speed, start frame, end frame',
+  // Randomizing (see RANDOM_GROUPS): a setting with `<key>Rand` true picks new values between
+  // `<key>Lo` and `<key>Hi` (a choice setting picks from `<key>Choices`) instead of holding its
+  // own. The group's settings time the picks for all of its randomized settings.
+  shapeRandEveryLo: 0.3, // seconds between new values: at least this
+  shapeRandEveryHi: 1.5, // and at most this, picked at random each time
+  shapeRandGlide: 0.5, // 0 to 1; share of each interval spent easing into the new value (0 jumps)
+  shapeRandBias: 0, // -1 to 1; -1 mostly low with rare high jumps, 0 even, 1 mostly high
+  tearAmountRand: false, tearAmountLo: 0, tearAmountHi: 0.3,
+  tearRowsRand: false, tearRowsLo: 1, tearRowsHi: 6,
+  tearRateRand: false, tearRateLo: 1, tearRateHi: 12,
+  trackBandRand: false, trackBandLo: 0, trackBandHi: 0.4,
+  trackBandHeightRand: false, trackBandHeightLo: 0.01, trackBandHeightHi: 0.12,
+  rollRand: false, rollLo: 0, rollHi: 0.3,
+  tearBendRand: false, tearBendLo: 0, tearBendHi: 0.5,
+  tearCursorRand: false, tearCursorLo: 0, tearCursorHi: 0.5,
+  displaceAmountRand: false, displaceAmountLo: 0, displaceAmountHi: 0.03,
+  displaceScaleRand: false, displaceScaleLo: 0.5, displaceScaleHi: 4,
+  displaceSpeedRand: false, displaceSpeedLo: 0, displaceSpeedHi: 0.5,
+  displaceCoverageRand: false, displaceCoverageLo: 0, displaceCoverageHi: 0.3,
+  rgbModeRand: false, rgbModeChoices: 'lens, directional, banded, noise',
+  rgbAmountRand: false, rgbAmountLo: 0, rgbAmountHi: 14,
+  rgbAngleRand: false, rgbAngleLo: 0, rgbAngleHi: 360,
 
   // 3. Feedback
   moshOn: false, // blocks of the previous frame linger and slide instead of refreshing
@@ -134,6 +161,71 @@ const cleanList = (value) => {
   if (typeof value !== 'string') return [];
   return value.split(',').map((name) => name.trim()).filter(Boolean);
 };
+
+/* Randomizing
+   Each group's settings that can pick their own values (the `<group>Rand...` settings time
+   them). Every randomized setting keeps its own clock, so they don't change in step. */
+export const RANDOM_GROUPS = {
+  shape: [
+    'tearAmount', 'tearRows', 'tearRate', 'trackBand', 'trackBandHeight', 'roll', 'tearBend', 'tearCursor',
+    'displaceAmount', 'displaceScale', 'displaceSpeed', 'displaceCoverage',
+    'rgbMode', 'rgbAmount', 'rgbAngle',
+  ],
+};
+
+const randomState = {}; // per randomized setting: { current, from, to, start, glide, next }
+
+// 0 to 1, leaning low (bias -1: a random number to the 4th power, so mostly small with the odd
+// big one, like the tearing), even (0) or high (1).
+const biased = (bias) => {
+  const k = 1 + Math.min(Math.abs(bias), 1) * 3;
+  const u = Math.random();
+  return bias >= 0 ? 1 - (1 - u) ** k : u ** k;
+};
+
+const pick = (key, bias) => {
+  if (`${key}Choices` in params) {
+    const choices = cleanList(params[`${key}Choices`]);
+    return choices.length ? choices[Math.floor(Math.random() * choices.length)] : params[key];
+  }
+  const lo = Number(params[`${key}Lo`]);
+  const hi = Number(params[`${key}Hi`]);
+  return lo + (hi - lo) * biased(bias);
+};
+
+// Runs every tick: each randomized setting picks a new value once its interval is up, then eases
+// into it over the glide share of that interval (smoothstep), or jumps when glide is 0.
+function randomize(now) {
+  Object.entries(RANDOM_GROUPS).forEach(([group, keys]) => {
+    const everyLo = Math.max(0.02, Number(params[`${group}RandEveryLo`]) || 0);
+    const everyHi = Math.max(everyLo, Number(params[`${group}RandEveryHi`]) || 0);
+    const glide = Math.max(0, Math.min(1, Number(params[`${group}RandGlide`]) || 0));
+    const bias = Number(params[`${group}RandBias`]) || 0;
+
+    keys.forEach((key) => {
+      if (params[`${key}Rand`] !== true) {
+        delete randomState[key];
+        return;
+      }
+      const state = randomState[key] ??= { current: params[key], from: params[key], to: params[key], start: now, glide: 0, next: now };
+      if (now >= state.next) {
+        const interval = everyLo + Math.random() * (everyHi - everyLo);
+        Object.assign(state, { from: state.current, to: pick(key, bias), start: now, glide: interval * glide, next: now + interval });
+      }
+      if (typeof state.to !== 'number' || typeof state.from !== 'number') {
+        state.current = state.to;
+      } else {
+        const t = state.glide > 0 ? Math.min(1, (now - state.start) / state.glide) : 1;
+        state.current = state.from + (state.to - state.from) * t * t * (3 - 2 * t);
+      }
+    });
+  });
+}
+
+/* A setting's value right now: its randomized value while it has one, otherwise its own. */
+export function value(key) {
+  return params[`${key}Rand`] === true && key in randomState ? randomState[key].current : params[key];
+}
 
 const MAX_PIXEL_RATIO = 2;
 
@@ -477,6 +569,13 @@ export function init() {
   let cursorPresence = 0;
 
   window.addEventListener('pointermove', (event) => {
+    // Over an element marked data-hero-ignore (the tuning panel), the pointer counts as gone,
+    // and its next move outside starts a fresh reading rather than a jump.
+    if (event.target instanceof Element && event.target.closest('[data-hero-ignore]')) {
+      cursorInside = false;
+      lastPointer = null;
+      return;
+    }
     if (lastPointer) cursorTravel += Math.hypot(event.clientX - lastPointer.x, event.clientY - lastPointer.y);
     lastPointer = { x: event.clientX, y: event.clientY };
     const box = canvas.getBoundingClientRect();
@@ -547,7 +646,7 @@ export function init() {
     // and once it stops, glides to whichever frame edge is nearer, like a TV catching vertical
     // hold, so the picture never stays shifted.
     bandPos = (((bandPos - TRACK_BAND_SPEED * dt) % 1) + 1) % 1;
-    const rollSpeed = params.roll * strength('tear') * ROLL_SPEED;
+    const rollSpeed = value('roll') * strength('tear') * ROLL_SPEED;
     if (rollSpeed > 0.01) {
       rollPos = (rollPos + rollSpeed * dt) % 1;
     } else if (rollPos) {
@@ -596,9 +695,9 @@ export function init() {
   // follows the head: the split points along the angle while the playhead moves forward, flips
   // when it moves back, and shrinks to nothing as it stops.
   const rgbUniforms = () => {
-    const amount = strength('rgb') * params.rgbAmount * pixelRatio;
-    const mode = Math.max(0, RGB_MODES.indexOf(params.rgbMode));
-    const angle = (params.rgbAngle * Math.PI) / 180;
+    const amount = strength('rgb') * value('rgbAmount') * pixelRatio;
+    const mode = Math.max(0, RGB_MODES.indexOf(value('rgbMode')));
+    const angle = (value('rgbAngle') * Math.PI) / 180;
     const along = RGB_MODES[mode] === 'directional' ? drivers.velocity : 1;
     return { amount, mode, x: Math.cos(angle) * along, y: Math.sin(angle) * along };
   };
@@ -607,12 +706,12 @@ export function init() {
   const tearUniforms = () => {
     const s = strength('tear');
     return {
-      shift: params.tearAmount * TEAR_MAX_SHIFT * s,
-      rows: Math.max(params.tearRows, 1) * pixelRatio,
-      band: params.trackBand * s,
-      roll: params.roll * s,
-      bend: params.tearBend,
-      cursor: params.tearCursor * s * cursorPresence,
+      shift: value('tearAmount') * TEAR_MAX_SHIFT * s,
+      rows: Math.max(value('tearRows'), 1) * pixelRatio,
+      band: value('trackBand') * s,
+      roll: value('roll') * s,
+      bend: value('tearBend'),
+      cursor: value('tearCursor') * s * cursorPresence,
     };
   };
 
@@ -630,9 +729,9 @@ export function init() {
     const tear = tearUniforms();
     gl.uniform1f(uniform.uTearShift, tear.shift);
     gl.uniform1f(uniform.uTearRows, tear.rows);
-    gl.uniform1f(uniform.uTearRate, Math.max(params.tearRate, 1));
+    gl.uniform1f(uniform.uTearRate, Math.max(value('tearRate'), 1));
     gl.uniform1f(uniform.uTrackBand, tear.band);
-    gl.uniform1f(uniform.uTrackBandHeight, Math.max(params.trackBandHeight, 0.01));
+    gl.uniform1f(uniform.uTrackBandHeight, Math.max(value('trackBandHeight'), 0.01));
     gl.uniform1f(uniform.uBandY, bandPos);
     gl.uniform1f(uniform.uRoll, tear.roll);
     gl.uniform1f(uniform.uRollPos, rollPos);
@@ -715,6 +814,7 @@ export function init() {
   let effectWasOn = false;
   gsap.ticker.add((time, deltaTime) => {
     const dt = Math.min(Math.max(deltaTime / 1000, 0.001), 0.1);
+    randomize(time);
     readDrivers(dt);
     sampleHistory(dt);
     if (ready() && (dirty || video.currentTime !== uploadedTime)) {

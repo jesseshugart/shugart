@@ -225,6 +225,7 @@ flex: 1 1 auto;
 }
 
 h2.core-statement {
+  max-width: 660px;
   padding: 0 40px 0 0;
   font-family: var(--font-titles);
   font-weight: 300;
@@ -240,7 +241,7 @@ h2.core-statement {
 .logo-ghost {
     position: relative;
     padding: 0 24px 0 0;
-    margin-bottom: 24px;
+    margin-bottom: 32px;
     width: max-content;
 }
 
