@@ -14,9 +14,48 @@ header {
   justify-content: space-between;
   /* pointer-events: none; */
 }
+.navbar-container {
+    display: flex;
+    justify-content: space-between;
+    height: 55px;
+    border-radius: 20px;
+    background: rgba(12, 12, 12, 0.5);
+    overflow: hidden;
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+}
 
 .navbar-container {
   pointer-events: auto;
+  --nav-open-width: 600px; /* nav-expand.js animates the width to this while the menu is open */
+  transition: background-color .3s ease-in-out;
+}
+
+/* The pill's blended twin. A blend mode only mixes with its own stacking context, and the
+   fixed header is one, so the twin sits outside it, just under it, where it can reach the
+   video. The pill's backdrop blur then picks up the blended picture. nav-backdrop.js keeps
+   its box, opacity and visibility matched to the pill. White under `difference` inverts. */
+.navbar-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 49;
+  border-radius: 20px;
+  /* background: #ffffff; */
+  /* mix-blend-mode: color; */
+  /* Soft edge: a radial mask, solid in the middle and fading to nothing at the box's edges.
+     The ellipse fits the box, so it stretches with the pill's width. --mask-solid is how far
+     out (of the way to the edge) the inverse stays full. */
+  /* filter: invert(1); */
+  --mask-solid: 40%;
+  -webkit-mask-image: radial-gradient(ellipse closest-side, #000 var(--mask-solid), transparent 100%);
+  mask-image: radial-gradient(ellipse closest-side, #000 var(--mask-solid), transparent 100%);
+  pointer-events: none;
+  visibility: hidden; /* until nav-backdrop.js has placed it */
+}
+
+.navbar-container:has(.menu-toggle[aria-expanded="true"]) {
+  background: rgba(12, 12, 12, 0.8);
 }
 
 nav {
@@ -24,7 +63,7 @@ nav {
   align-items: center;
   justify-content: space-between;
   height: 55px;
-  width: auto;
+  width: inherit;
   gap: 24px;
   padding-right: 8px;
   border-radius: 20px;
@@ -84,6 +123,11 @@ nav {
 .menu-toggle:hover span:nth-child(4) { transform: translateX(calc(var(--step-x) * -1)); }
 .menu-toggle:hover span:nth-child(3) { transform: translateY(calc(var(--step-y) * -1)); }
 
+/* While nav-expand.js spins the dots, GSAP owns their transform; a CSS transition
+   would chase every frame. */
+.menu-toggle.is-spinning span { 
+  transition: background-color 0.3s ease; 
+}
 
 .nav-logo {
     display: flex;
@@ -134,4 +178,8 @@ nav {
     stroke-linejoin: round;
 }
 
-.right-button-group {display: flex;align-items: center;gap: 24px;}
+.right-button-group {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}

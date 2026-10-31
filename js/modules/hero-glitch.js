@@ -8,8 +8,9 @@
  * or its context is lost, the plain video shows instead. `webglOn` switches between the two,
  * for comparing them.
  *
- * Effects are built one at a time. RENDERING NOW: tearing and tracking, RGB displacement. The
- * rest are controls only, laid out in the tuning panel so they can be designed first.
+ * Effects are built one at a time. RENDERING NOW: RGB time split, interlace, tearing and tracking,
+ * RGB displacement. The rest are controls only, laid out in the tuning panel so they can be
+ * designed first.
  * Each frame passes through the stages in this order, and the panel lists them the same way:
  *  1. Frames: which video frames are read (time split, interlace).
  *  2. Shape: where each pixel is read from (tearing and tracking, noise displacement,
@@ -25,7 +26,9 @@
  * Under reduced motion every effect is off and the canvas shows the plain still frame.
  * Each pose's "No glitch" list in the panel (`<id>Clean` in hero-gaze.js, comma-separated effect
  * names from EFFECTS) fades those effects out as the playhead nears its timecode, fully off on
- * its frame, over `cleanFrames` frames.
+ * its frame, over `cleanFrames` frames. `awakenClean` does the same for the whole awaken scene
+ * (from the preloader or a menu close until following starts), easing in and out with the drives;
+ * `awakenCleanAt` can narrow that to the scene's first and/or last frames, fading like a pose.
  *
  * `params` holds the live values; call `update()` after changing them.
  */
@@ -54,6 +57,7 @@ export const EFFECTS = [
   { value: 'bleed', label: 'Color bleed' },
   { value: 'line', label: 'Line screen' },
   { value: 'tint', label: 'Tint' },
+  { value: 'field', label: 'Glitch field' }, // the layer in glitch-field.js, over the picture
 ];
 
 /* The RGB displacement patterns. */
@@ -63,13 +67,15 @@ export const params = {
   webglOn: true, // false shows the plain <video> instead of the WebGL canvas
   edgeFrames: 8, // video frames the Start frame and End frame drives cover at each end of a move
   cleanFrames: 6, // video frames around a pose over which its "No glitch" effects fade out
+  awakenClean: '', // effects kept off through the awaken scene (comma-separated EFFECTS values)
+  awakenCleanAt: 'whole scene', // when: 'whole scene', or 'beginning' and/or 'end frame' (within cleanFrames of each)
 
   // 1. Frames
-  timeSplitOn: false, // red and blue are read from frames behind and ahead of green
-  timeSplitFrames: 6, // how many frames apart the channels are
+  timeSplitOn: false, // red and blue come from earlier frames than green, so motion leaves color ghosts
+  timeSplitFrames: 6, // how many video frames blue trails green (red trails half as far); merges at rest
   timeSplitDrive: 'always',
-  interlaceOn: false, // alternate rows show the current frame and an earlier one
-  interlaceFrames: 2, // how many frames behind the second set of rows is
+  interlaceOn: false, // alternate rows show the current frame and an earlier one; combs apart in motion
+  interlaceFrames: 2, // how many video frames behind the alternate rows are; they catch up at rest
   interlaceRows: 2, // css pixels per row
   interlaceDrive: 'head speed',
 
@@ -91,19 +97,19 @@ export const params = {
   displaceCoverage: 0.3, // 0 to 1; how much of the picture is affected
   displaceDrive: 'always',
   rgbOn: true, // red, green and blue are each read from a slightly different place
-  rgbMode: 'banded', // lens: grows toward the edges; directional: follows the head's motion, so it
+  rgbMode: 'noise', // lens: grows toward the edges; directional: follows the head's motion, so it
   // is zero at rest and flips as the head turns back; banded: only some strips split, changing
   // several times a second; noise: the offset drifts and shimmers
-  rgbAmount: 20.5, // largest offset, in css pixels
+  rgbAmount: 14, // largest offset, in css pixels
   rgbAngle: 274, // direction of the split in degrees (directional and banded)
   rgbDrive: 'head speed, start frame, end frame',
 
   // 3. Feedback
   moshOn: false, // blocks of the previous frame linger and slide instead of refreshing
   moshAmount: 0.5, // 0 to 1; how long blocks linger before the new frame shows through
-  moshBlock: 16, // block size, in css pixels
-  moshDrift: 2, // css pixels a lingering block slides per frame, along the head's motion
-  moshDrive: 'head speed',
+  moshBlock: 48, // block size, in css pixels
+  moshDrift: 4, // css pixels a lingering block slides per frame, along the head's motion
+  moshDrive: '',
 
   // 4. Color
   bleedOn: false, // colors smear sideways from bright areas, like a worn tape
@@ -111,8 +117,8 @@ export const params = {
   bleedRange: 1, // 0 to 2; how far it reaches
   bleedDrive: 'always',
   lineOn: false, // a line screen: line thickness follows the brightness underneath
-  lineSpacing: 4, // css pixels from one line to the next
-  lineMin: 0.1, // 0 to 1; line thickness in the shadows
+  lineSpacing: 6.5, // css pixels from one line to the next
+  lineMin: 0.55, // 0 to 1; line thickness in the shadows
   lineMax: 0.9, // 0 to 1; line thickness in the highlights
   lineDrive: 'always',
   tintOn: false, // maps the picture to a single color, dark to bright
@@ -166,7 +172,13 @@ const fragmentSource = `
   #else
   precision mediump float;
   #endif
-  uniform sampler2D uVideo;
+  uniform sampler2D uVideo; // the current frame
+  uniform sampler2D uRedFrame; // RGB time split: earlier frames for red and blue
+  uniform sampler2D uBlueFrame;
+  uniform float uSplit; // 0 to 1, how far red and blue come from those earlier frames
+  uniform sampler2D uInterlaceFrame; // interlace: the earlier frame for alternate rows
+  uniform float uInterlace; // 0 to 1, how far alternate rows come from it
+  uniform float uInterlaceRows; // row height, device px
   uniform vec2 uCover;
   uniform vec2 uResolution;
   uniform float uPixelRatio;
@@ -203,9 +215,13 @@ const fragmentSource = `
   }
 
   // Off the left or right of the screen is black, as where a torn row slides away.
-  vec3 sampleAt(vec2 screen) {
+  vec3 sampleFrom(sampler2D frame, vec2 screen) {
     if (screen.x < 0.0 || screen.x > 1.0) return vec3(0.0);
-    return texture2D(uVideo, (screen - 0.5) * uCover + 0.5).rgb;
+    return texture2D(frame, (screen - 0.5) * uCover + 0.5).rgb;
+  }
+
+  vec3 sampleAt(vec2 screen) {
+    return sampleFrom(uVideo, screen);
   }
 
   // How close y is to a band's center, 1 in the middle to 0 at its edges; wraps top to bottom.
@@ -273,11 +289,27 @@ const fragmentSource = `
     if (uTearShift > 0.0 || uRoll > 0.0 || uRollPos > 0.0) uv = tear(uv, dim);
 
     vec3 color;
+    vec2 shift = vec2(0.0);
     if (uRgbAmount <= 0.0) {
       color = sampleAt(uv);
     } else {
-      vec2 shift = rgbOffset() / uResolution;
+      shift = rgbOffset() / uResolution;
       color = vec3(sampleAt(uv + shift).r, sampleAt(uv).g, sampleAt(uv - shift).b);
+    }
+
+    // RGB time split: red and blue from earlier frames, so motion leaves colored ghosts. Green
+    // stays current and keeps the picture sharp. Any RGB displacement offsets still apply.
+    if (uSplit > 0.0) {
+      color.r = mix(color.r, sampleFrom(uRedFrame, uv + shift).r, uSplit);
+      color.b = mix(color.b, sampleFrom(uBlueFrame, uv - shift).b, uSplit);
+    }
+
+    // Interlace: every other row, fixed to the screen, shows an earlier frame, so moving edges
+    // comb apart and close up once the head stops.
+    if (uInterlace > 0.0 && mod(floor(gl_FragCoord.y / uInterlaceRows), 2.0) > 0.5) {
+      vec3 earlier = vec3(sampleFrom(uInterlaceFrame, uv + shift).r, sampleFrom(uInterlaceFrame, uv).g,
+        sampleFrom(uInterlaceFrame, uv - shift).b);
+      color = mix(color, earlier, uInterlace);
     }
     gl_FragColor = vec4(color * dim, 1.0);
   }
@@ -291,10 +323,19 @@ function compile(gl, type, source) {
 }
 
 let refresh = () => {};
+let levelOf = () => 0;
 
 /* Re-applies `params`. */
 export function update() {
   refresh();
+}
+
+/* How strongly a "Driven by" setting (one or more comma-separated DRIVES) runs right now, 0 to
+   1, faded out near any pose whose No-glitch list names `effect` (a value from EFFECTS). For
+   layers outside this module, such as glitch-field.js. 0 until init has run, under reduced
+   motion, or when WebGL is unavailable. */
+export function driveLevel(drive, effect) {
+  return levelOf(drive, effect);
 }
 
 export function init() {
@@ -324,20 +365,71 @@ export function init() {
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
-  // The video frame. Its size is rarely a power of two, which WebGL 1 only allows without
-  // mipmaps and with edges clamped.
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // Video frames. Their size is rarely a power of two, which WebGL 1 only allows without
+  // mipmaps and with edges clamped. There is a small pool of them (see Frame history below).
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  const makeFrame = () => {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  };
+
   const uniform = {};
   ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
-    'uCursorY'].forEach((name) => {
+    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
+  // Texture units: 0 the current frame, 1 and 2 the earlier frames for the time split, 3 the
+  // earlier frame for interlace.
+  gl.uniform1i(gl.getUniformLocation(program, 'uVideo'), 0);
+  gl.uniform1i(gl.getUniformLocation(program, 'uRedFrame'), 1);
+  gl.uniform1i(gl.getUniformLocation(program, 'uBlueFrame'), 2);
+  gl.uniform1i(gl.getUniformLocation(program, 'uInterlaceFrame'), 3);
+
+  // Frame history, for the RGB time split and interlace. Each new video frame goes into its own
+  // texture from the pool; `history` records which texture was on screen, sampled at the video's frame rate,
+  // newest last. A frame held still is the same texture over and over, so it costs nothing,
+  // and once the head stops the history fills with it and the ghosts merge back in.
+  // The pool grows only as needed: at most the frames the furthest effect reaches back, plus 2.
+  const frames = [makeFrame()];
+  const history = [];
+  let latest = -1; // pool index of the newest frame
+  let sampleClock = 0;
+
+  // How many history samples back red and blue read from (0 while the split is off).
+  const splitLags = () => {
+    if (params.timeSplitOn !== true) return { red: 0, blue: 0 };
+    const blue = Math.max(1, Math.round(params.timeSplitFrames));
+    return { red: Math.max(1, Math.round(blue / 2)), blue };
+  };
+  // How many history samples back interlace's alternate rows read from (0 while it is off).
+  const interlaceLag = () => (params.interlaceOn === true ? Math.max(1, Math.round(params.interlaceFrames)) : 0);
+  const frameBack = (n) => (history.length ? history[Math.max(0, history.length - 1 - n)] : latest);
+
+  const sampleHistory = (dt) => {
+    const keep = Math.max(splitLags().blue, interlaceLag()) + 1;
+    sampleClock = Math.min(sampleClock + dt, keep / FPS);
+    while (sampleClock >= 1 / FPS) {
+      sampleClock -= 1 / FPS;
+      if (latest >= 0) history.push(latest);
+    }
+    if (history.length > keep) history.splice(0, history.length - keep);
+  };
+
+  // A pool texture no recorded frame is using, made if none is free.
+  const freeFrame = () => {
+    const busy = new Set(history);
+    busy.add(latest);
+    const index = frames.findIndex((_, i) => !busy.has(i));
+    if (index !== -1) return index;
+    frames.push(makeFrame());
+    return frames.length - 1;
+  };
 
   // Same box as the video, which stops 90px short of the bottom. It goes first in the
   // container so it stacks where the video did: under the dark overlay and the grain.
@@ -436,6 +528,16 @@ export function init() {
       const fade = Math.max(0, 1 - Math.abs(time - at) / cleanReach);
       listed.forEach((effect) => { if (effect in cleanNow) cleanNow[effect] = Math.max(cleanNow[effect], fade); });
     });
+    if (awakening && move.to !== null) {
+      // The whole scene, or only near its first frame (where the move set off) and/or its last.
+      const at = cleanList(params.awakenCleanAt);
+      const near = (frame) => Math.max(0, 1 - Math.abs(time - frame) / cleanReach);
+      const fade = at.includes('whole scene') ? 1 : Math.max(
+        at.includes('beginning') ? near(move.from) : 0,
+        at.includes('end frame') ? near(move.to) : 0,
+      );
+      cleanList(params.awakenClean).forEach((effect) => { if (effect in cleanNow) cleanNow[effect] = Math.max(cleanNow[effect], fade); });
+    }
     Object.keys(clean).forEach((effect) => {
       clean[effect] += (cleanNow[effect] - clean[effect]) * ease;
       if (Math.abs(cleanNow[effect] - clean[effect]) < 0.005) clean[effect] = cleanNow[effect];
@@ -470,14 +572,17 @@ export function init() {
     }
   };
 
-  // How strongly an effect runs right now, 0 to 1: the strongest of the drives its
-  // `<group>Drive` setting names, faded out near a pose that lists it under "No glitch".
-  const strength = (group) => {
-    if (reducedMotion || params[`${group}On`] !== true) return 0;
-    const driven = String(params[`${group}Drive`] ?? '').split(',')
-      .reduce((most, drive) => Math.max(most, driveValue(drive.trim())), 0);
-    return driven * (1 - (clean[group] ?? 0));
+  // The strongest of the drives a setting names, faded out near a pose that lists the effect
+  // under "No glitch". Shared with other layers through driveLevel().
+  levelOf = (drive, effect) => {
+    if (reducedMotion) return 0;
+    const driven = String(drive ?? '').split(',')
+      .reduce((most, name) => Math.max(most, driveValue(name.trim())), 0);
+    return driven * (1 - (clean[effect] ?? 0));
   };
+
+  // How strongly an effect runs right now, 0 to 1, from its `<group>On` and `<group>Drive`.
+  const strength = (group) => (params[`${group}On`] === true ? levelOf(params[`${group}Drive`], group) : 0);
 
   // Canvas or plain video. The video only turns invisible once the canvas has a picture,
   // and opacity (not display or visibility) keeps it decoding frames.
@@ -534,11 +639,40 @@ export function init() {
     gl.uniform1f(uniform.uTearBend, tear.bend);
     gl.uniform1f(uniform.uTearCursor, tear.cursor);
     gl.uniform1f(uniform.uCursorY, cursorY);
+    const lags = splitLags();
+    gl.uniform1f(uniform.uSplit, lags.blue ? strength('timeSplit') : 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, frames[frameBack(lags.red)]);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, frames[frameBack(lags.blue)]);
+    const lace = interlaceLag();
+    gl.uniform1f(uniform.uInterlace, lace ? strength('interlace') : 0);
+    gl.uniform1f(uniform.uInterlaceRows, Math.max(params.interlaceRows, 1) * pixelRatio);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, frames[frameBack(lace)]);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, frames[latest]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
+  // The split and interlace show only while they still read an older frame than the current one.
+  const splitVisible = () => {
+    const lags = splitLags();
+    return lags.blue > 0 && strength('timeSplit') > 0.01
+      && (frameBack(lags.red) !== latest || frameBack(lags.blue) !== latest);
+  };
+  const interlaceVisible = () => {
+    const lace = interlaceLag();
+    return lace > 0 && strength('interlace') > 0.01 && frameBack(lace) !== latest;
+  };
+
   const upload = () => {
+    const index = freeFrame();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, frames[index]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+    latest = index;
+    if (!history.length) history.push(index);
     uploadedTime = video.currentTime;
     dirty = false;
     draw();
@@ -580,14 +714,16 @@ export function init() {
   // (and once more as it fades to nothing, so its last trace is cleared).
   let effectWasOn = false;
   gsap.ticker.add((time, deltaTime) => {
-    readDrivers(Math.min(Math.max(deltaTime / 1000, 0.001), 0.1));
+    const dt = Math.min(Math.max(deltaTime / 1000, 0.001), 0.1);
+    readDrivers(dt);
+    sampleHistory(dt);
     if (ready() && (dirty || video.currentTime !== uploadedTime)) {
       upload();
       return;
     }
     if (!hasFrame || lost || !visible || params.webglOn === false) return;
     const tear = tearUniforms();
-    const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0
+    const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     if (effectOn || effectWasOn) draw();
     effectWasOn = effectOn;
