@@ -1,4 +1,14 @@
 /* ==========================================================================
+   System arrow
+   Black with a white outline. The numbers are the hotspot (the arrow's tip);
+   `auto` is the fallback if the image fails to load.
+   ========================================================================== */
+
+html {
+  cursor: url('../assets/images/cursor-arrow.svg') 2 2, auto;
+}
+
+/* ==========================================================================
    Cursor circle
    A lens that trails the pointer; the system cursor stays visible. Created by
    modules/cursor.js, and only for fine pointers (never on touch screens).

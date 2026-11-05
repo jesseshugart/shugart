@@ -50,7 +50,7 @@ h1.intro-title {
   position: absolute;
   inset: 0;
   background-color: #0c0c0c;
-  opacity: .4;
+  opacity: .2;
   mix-blend-mode: darken;
 }
 

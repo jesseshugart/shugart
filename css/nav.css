@@ -15,14 +15,14 @@ header {
   /* pointer-events: none; */
 }
 .navbar-container {
-    display: flex;
-    justify-content: space-between;
-    height: 55px;
-    border-radius: 20px;
-    background: rgba(12, 12, 12, 0.5);
-    overflow: hidden;
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
+  display: flex;
+  justify-content: space-between;
+  height: 55px;
+  border-radius: 20px;
+  background: rgba(12, 12, 12, 0.5);
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
 }
 
 .navbar-container {
