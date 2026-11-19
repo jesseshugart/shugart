@@ -94,6 +94,12 @@
   display: block;
 }
 
+/* Crops each line as it rises in (the intro in statement.js), like the hero name's letters. */
+.statement__mask {
+  display: block;
+  overflow: hidden;
+}
+
 /* The fourth beat: "AI-Ready Design", with a slot to its right for its illustration.
    statement.js hides it and brings it in; this is how it looks without JS or once it's in. */
 .statement__line--final {

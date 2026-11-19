@@ -47,6 +47,13 @@ const CHANGE_AT = 0.5;     // share of the sweep where the illustration changes
 const FINAL_MOVE = 0.6;    // the fourth beat: the text rises as "AI-Ready Design" comes in
 const FINAL_SWEEP = 0.6;   // its sweep: shorter, as the line is about half as long
 
+/* Intro: before the pin and the sweeps, the three lines fade in and rise out of their masks,
+   one after another, played rather than scrubbed (the hero name's duration and ease). */
+const INTRO_START = 'top 75%'; // the first line's top enters the bottom 25% of the screen
+const INTRO_DURATION = 1.2;
+const INTRO_STAGGER = 0.15;    // seconds between lines
+const INTRO_EASE = 'hop2';
+
 export function init() {
   const section = document.querySelector('.statement');
   if (!section) return;
@@ -167,6 +174,19 @@ export function init() {
       }, end + FINAL_MOVE);
     }
     tl.to({}, { duration: TAIL });
+
+    // The intro. It plays when the first line reaches the bottom 25% of the screen, and resets
+    // when scrolled back above that point so it plays again on the way down.
+    const intro = gsap.timeline({ paused: true }).fromTo(lineEls,
+      { yPercent: 100, autoAlpha: 0 },
+      { yPercent: 0, autoAlpha: 1, duration: INTRO_DURATION, stagger: INTRO_STAGGER, ease: INTRO_EASE });
+    ScrollTrigger.create({
+      trigger: lineEls[0],
+      pinnedContainer: section, // the line sits inside the pinned section
+      start: INTRO_START,
+      onEnter: () => intro.restart(),
+      onLeaveBack: () => intro.pause(0),
+    });
 
     return () => {
       [...lines, final].forEach((line) => line && gsap.killTweensOf(line.chars));
