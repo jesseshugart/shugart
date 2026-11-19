@@ -17,12 +17,13 @@
   display: flex;
   align-items: center;
   padding: 0 64px; /* lines up with the header */
-  background: #000;
+  /* Transparent: the field shows through every slide; the wipes move only the slides' text. */
 }
 
 /* Testing aid: which slide is on screen. */
 .statement-carousel__label {
   position: absolute;
+  z-index: 1;
   top: 140px;
   left: 64px;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -32,10 +33,10 @@
   color: rgba(255, 255, 255, 0.4);
 }
 
+/* Sits on top of the slide's visual; it may overlap it. */
 .statement-carousel__line {
   position: relative;
   z-index: 1;
-  max-width: 44%;
   font-family: var(--font-titles);
   font-weight: var(--weight-light);
   font-size: clamp(2rem, 3.6vw, 4rem);
@@ -44,17 +45,15 @@
   color: #d6d6d6;
 }
 
-/* The slide's visual, on the right; the text keeps the left. */
-.statement-carousel__visual {
+/* The field: the whole section, behind every slide. Nothing is kept clear for the text. */
+.statement-carousel__field {
   position: absolute;
-  top: 12%;
-  bottom: 18%;
-  right: 64px;
-  width: 50%;
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
 }
 
-.statement-carousel__visual canvas {
+.statement-carousel__field canvas {
   display: block;
   width: 100%;
   height: 100%;
