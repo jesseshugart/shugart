@@ -93,3 +93,20 @@
 .statement__line {
   display: block;
 }
+
+/* The fourth beat: "AI-Ready Design", with a slot to its right for its illustration.
+   statement.js hides it and brings it in; this is how it looks without JS or once it's in. */
+.statement__line--final {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+/* Placeholder outline until the illustration exists; the size is a guess. */
+.statement__line-art {
+  flex: none;
+  width: 2.4em;
+  height: 1em;
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-radius: 0.2em;
+}

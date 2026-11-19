@@ -26,6 +26,11 @@
  *   sweep 0.5             the illustration's before to after change plays; crossing back plays
  *                         it in reverse (played, not scrubbed)
  * For line 1 the gap is the start of the pin. The scenes themselves are in statement-scenes.js.
+ *
+ * Fourth beat: after line 3, the text rises gently as the final line (.statement__line--final,
+ * "AI-Ready Design") comes in beneath it, so all four lines stay centred; then that line
+ * sweeps, the tail holds, and the pin releases. Scene 3 holds behind it. The slot to the
+ * line's right (.statement__line-art) is kept for its illustration.
  */
 
 import { gsap, ScrollTrigger, SplitText, MOTION } from '../core/setup.js';
@@ -39,13 +44,17 @@ const FLASH_HOLD = 0.1;    // seconds a character keeps the flash colour (Arc: a
 const SETTLE = 0.1;        // seconds to settle into the fill colour (Arc: settleDuration)
 const ENTRANCE_END = 0.3;  // share of the sweep over which the illustration comes in
 const CHANGE_AT = 0.5;     // share of the sweep where the illustration changes
+const FINAL_MOVE = 0.6;    // the fourth beat: the text rises as "AI-Ready Design" comes in
+const FINAL_SWEEP = 0.6;   // its sweep: shorter, as the line is about half as long
 
 export function init() {
   const section = document.querySelector('.statement');
   if (!section) return;
 
-  const lineEls = [...section.querySelectorAll('.statement__line')];
-  if (!lineEls.length) return;
+  const text = section.querySelector('.statement__text');
+  const lineEls = [...section.querySelectorAll('.statement__line:not(.statement__line--final)')];
+  const finalEl = section.querySelector('.statement__line--final');
+  if (!text || !lineEls.length) return;
 
   const style = getComputedStyle(section);
   const colors = {
@@ -54,14 +63,20 @@ export function init() {
     fill: style.getPropertyValue('--statement-fill').trim(),
   };
 
-  // Words first, so a line can only wrap between words on narrow screens.
-  const splits = lineEls.map((line) => SplitText.create(line, {
-    type: 'words,chars',
-    wordsClass: 'statement__word',
-    charsClass: 'statement__char',
-    aria: 'none', // the heading carries the full text in aria-label
-  }));
-  const lines = splits.map((split) => ({ chars: split.chars, lit: 0 }));
+  // Words first, so a line can only wrap between words on narrow screens. A line's text can sit in
+  // .statement__line-text, so whatever else the line holds (the illustration slot) isn't split.
+  const split = (el) => ({
+    el,
+    lit: 0,
+    chars: SplitText.create(el.querySelector('.statement__line-text') || el, {
+      type: 'words,chars',
+      wordsClass: 'statement__word',
+      charsClass: 'statement__char',
+      aria: 'none', // the heading carries the full text in aria-label
+    }).chars,
+  });
+  const lines = lineEls.map(split);
+  const final = finalEl ? split(finalEl) : null; // the fourth beat; no scene of its own
 
   const scenes = [...section.querySelectorAll('.statement__scene')].map(createScene);
   const sceneFor = (i) => (i < lines.length ? scenes[i] : undefined);
@@ -74,21 +89,22 @@ export function init() {
   const mm = gsap.matchMedia();
 
   mm.add(MOTION.reduce, () => {
-    lines.forEach((line) => gsap.set(line.chars, { color: colors.fill }));
+    [...lines, final].forEach((line) => line && gsap.set(line.chars, { color: colors.fill }));
     // No pin, so one picture: the last line's scene, in its after state.
     scenes.forEach((scene) => scene.reset());
     sceneFor(lines.length - 1)?.showFinal();
   });
 
   mm.add(MOTION.allow, () => {
-    lines.forEach((line) => {
+    [...lines, final].forEach((line) => {
+      if (!line) return;
       line.lit = 0;
       gsap.set(line.chars, { color: colors.ghost });
     });
     scenes.forEach((scene) => scene.reset());
 
     // Worked out up front: the trigger can measure its end before the tweens below are added.
-    const length = lines.length * (1 + LINE_GAP) + TAIL;
+    const length = lines.length * (1 + LINE_GAP) + (final ? FINAL_MOVE + FINAL_SWEEP : 0) + TAIL;
 
     const tl = gsap.timeline({
       defaults: { ease: 'none', duration: 1 },
@@ -130,10 +146,30 @@ export function init() {
         },
       }, start);
     });
+
+    // The fourth beat. The final line is in the layout from the start, hidden, with the text
+    // lowered by half its height so the visible lines stay centred. The text rises by that half
+    // as the line comes in, so all of it stays centred; then the line sweeps like the others.
+    if (final) {
+      const end = lines.length * (1 + LINE_GAP);
+      tl.fromTo(text,
+        { y: () => final.el.offsetHeight / 2 },
+        { y: 0, duration: FINAL_MOVE, ease: 'sine.inOut' }, end);
+      tl.fromTo(final.el,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: FINAL_MOVE, ease: 'sine.inOut' }, end);
+
+      const sweep = { progress: 0 };
+      tl.to(sweep, {
+        progress: 1,
+        duration: FINAL_SWEEP,
+        onUpdate: () => light(final, sweep.progress),
+      }, end + FINAL_MOVE);
+    }
     tl.to({}, { duration: TAIL });
 
     return () => {
-      lines.forEach((line) => gsap.killTweensOf(line.chars));
+      [...lines, final].forEach((line) => line && gsap.killTweensOf(line.chars));
     };
   });
 
