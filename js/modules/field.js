@@ -11,7 +11,7 @@
  * angle on a spring, and dashes further from the focus respond later, so a change rolls
  * across the field rather than snapping. The pattern itself holds still; what moves on its
  * own is the sheet: slow waves roll through it (the dashes ride and tilt with the surface)
- * and its angle sways, all scaled by one idle intensity.
+ * and it tilts gently forward and back (around X), all scaled by one idle intensity.
  *
  * This module takes a state (the control values) and draws; it knows nothing about scrolling
  * or keyframes.
@@ -144,7 +144,7 @@ export const DEFAULTS = {
 
   // Idle: the sheet moves on its own; the pattern on it holds still
   idleIntensity: 0.5,   // master: 0 still, 1 full
-  swayAmount: 6,        // degrees the plane's angle wanders, at full intensity
+  swayAmount: 6,        // degrees the plane tilts forward and back (around X), at full intensity
   undulation: 0.5,      // height of the waves rolling through the sheet, at full intensity
   waveSize: 6,          // wavelength, in dash lengths
   idleSpeed: 0.25,      // how fast the sheet moves
@@ -683,11 +683,10 @@ export function createField(container, initial = {}) {
     const sway = (reducedMotion ? 0 : state.idleIntensity) * state.swayAmount;
     const s = time * state.idleSpeed * Math.PI * 2 * 0.6; // the sway is slower than the waves
     const deg = THREE.MathUtils.degToRad;
-    plane.rotation.set(
-      deg(state.rotateX + sway * Math.sin(s * 0.71)),
-      deg(state.rotateY + sway * Math.sin(s * 0.53 + 1.3)),
-      deg(state.rotateZ + sway * 0.3 * Math.sin(s * 0.37 + 2.1)),
-    );
+    // The sway only tilts the plane forward and back (around X); turning it around Y or Z read
+    // as rocking. Two slow waves mixed, so the tilt doesn't swing like a pendulum.
+    const tilt = sway * (0.7 * Math.sin(s * 0.71) + 0.3 * Math.sin(s * 0.43 + 0.8));
+    plane.rotation.set(deg(state.rotateX + tilt), deg(state.rotateY), deg(state.rotateZ));
 
     const aspect = viewW / viewH;
     const viewHeight = Math.max(1e-3, height); // world height the view shows at the plane
