@@ -3,7 +3,10 @@
    Pinned and driven by js/modules/statement-carousel.js.
    ========================================================================== */
 
+/* Over the field, no system pointer: the field's disruption (and the site's circle cursor)
+   follow the pointer instead. */
 .statement-carousel {
+  cursor: none;
   position: relative;
   height: 100vh;
   height: 100svh;

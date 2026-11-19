@@ -22,18 +22,80 @@
 
 import * as THREE from 'three';
 import { gsap, reducedMotion } from '../core/setup.js';
+import { createNoise } from '../core/noise.js';
 
-/* Every control, with defaults that reproduce the reference image. Units: one dash length. */
+/* Every control, with defaults that reproduce the Magnetic reference. Units: one dash length. */
 export const DEFAULTS = {
-  // The grid
+  // The grid (counts can change between keyframes: dashes fade in and out at the edges)
   columns: 8,
   rows: 44,
   dashLength: 1,
   dashThickness: 0.04,
   gapX: 0.17,           // between columns
   rowPitch: 0.2,        // between rows
+  dashAngle: 0,         // every dash turned by this many degrees
+  dashRotateX: 0,       // every dash turned in 3D around its own length (thinner, like a blind's slat), degrees
+  dashRotateY: 0,       // and around its middle (shorter), degrees
 
-  // The disruption
+  // Shape (the panel's Shape choice sets these; between keyframes they glide, so shapes morph)
+  shapeRect: 0,         // 0 lines, 1 rectangles: lines thicken to rectHeight of their length
+  rectHeight: 0.3,      // a rectangle's height, as a share of its length
+  dot: 0,               // 1 squares of dotSize
+  dotSize: 0.18,
+
+  // Patterns: how much of each is in effect, 0 to 1. A keyframe usually has one at 1 (the
+  // panel's Pattern choice); between keyframes they blend, so one pattern morphs into another.
+  // Named after Jesse's references in references/alide-one/line patterns/.
+  patFan: 1,            // Magnetic: dashes turn around a focus, rows spread apart (magnetic.webp)
+  patFlow: 0,           // Wave: every dash follows a smooth current (wave.png)
+  patPack: 0,           // Separation: rows cluster at a different height in each column (random-localized-separation.png)
+  patWeight: 0,         // DNA: dashes swell in thickness along waves (dna.png)
+  patStatic: 0,         // Static: each column's rows start a little lower than the last (static-pattern.png)
+  patFace: 0,           // Face: the Wave's current, with regions of checkered squares (face.png)
+  patLand: 0,           // Terrain: the sheet raised into a natural landscape (terrain-map.png)
+
+  // Wave (also turns the dashes in Face)
+  flowAmount: 1,        // how far dashes turn, 1 = a quarter turn
+  flowAngle: 35,        // direction the current runs, degrees
+  flowWavelength: 34,   // in dash lengths
+  flowCurl: 0.3,        // how much the waves bend into S-curves
+  flowPhase: 0,         // slides the waves along (keyframe it to move them)
+
+  // Separation
+  packAmount: 0.45,     // how tightly rows cluster
+  packWidth: 0.42,      // a cluster's height, as a share of the grid's
+  packAngle: 25,        // the clusters' general slope across the columns, degrees
+  packScatter: 0.35,    // each column's cluster moved up or down at random, as a share of the grid's height
+  packJitter: 0.35,     // dashes in a cluster shortened at random
+  packShift: 0,         // and slid along their row at random (off: Jesse wants the columns kept straight)
+
+  // DNA
+  weightAmount: 2.4,    // how much thicker at the crest of a wave (times)
+  weightAngle: -50,     // direction of the waves, degrees
+  weightWavelength: 9,  // in dash lengths
+  weightSharpness: 1.5, // narrower crests above 1
+  weightPhase: 0,
+
+  // Static
+  staticDrift: 0.3,     // each column's rows start this share of a row lower than the last
+  staticSpread: 0.3,    // rows sparser on the left and denser on the right (negative: the other way)
+
+  // Face
+  faceAngle: 30,        // direction of the squares' regions, degrees
+  faceWavelength: 16,   // size of the regions, in dash lengths
+  faceCurl: 0.8,        // how much the regions swirl
+  faceCoverage: 0.5,    // share of the field in squares
+  faceSoftness: 0.15,   // how gradually dashes turn into squares at a region's edge
+  faceSquare: 0.7,      // a square's size, as a share of its cell
+
+  // Terrain
+  landHeight: 2.5,      // height of the landscape, in dash lengths
+  landScale: 7,         // size of its hills, in dash lengths
+  landDetail: 0.5,      // smaller hills on the big ones: 0 smooth, 1 rugged
+  landOffsetX: 0,       // slides the landscape (keyframe it to move across the land)
+  landOffsetY: 0,
+
+  // Magnetic (the disruption around the focus)
   focusX: 0,            // -1 (left edge) to 1 (right edge)
   focusY: -0.12,        // -1 (bottom) to 1 (top)
   strength: 1,          // how far dashes turn: 1 points them along their line to the focus
@@ -43,12 +105,18 @@ export const DEFAULTS = {
   spreadY: 0.6,         // how far rows are pushed apart from the focus row (opens the middle)
   spreadX: 0,           // the same, sideways
   bulge: 0,             // how far the disrupted area lifts out of the plane
-  behavior: 'fan',      // fan | mirror | swirl | flow
+  behavior: 'fan',      // fan | mirror | swirl (how Magnetic turns dashes)
 
-  // The red row
+  // Height
+  terrain: 0,           // tension becomes height (in dash lengths), so every pattern raises its
+                        // heaviest parts into peaks, ridges and dunes
+  drape: 1,             // dashes tilt to lie along the slope under them (0 stay level)
+
+  // The red accent
   redOn: true,
-  redThreshold: 0.6,    // how strong the row's disruption must be before it turns red
-  redExtent: 0,         // rows either side of the most disrupted one that turn red too
+  redThreshold: 0.6,    // how much tension (0 to 1, where the pattern is heaviest) before a dash turns red
+  redExtent: 0,         // softness: how gradually red fades in at that edge
+  redScatter: 0.15,     // random red, where the pattern itself is random (Separation's clusters, Static)
   redStrength: 1,       // how red, at most
 
   // The plane in space
@@ -56,7 +124,10 @@ export const DEFAULTS = {
   rotateY: 0,
   rotateZ: 0,
   perspective: 0,       // 0 flat (like the reference) to 1 deep
-  size: 0.5,            // the field's height as a share of the view's
+  fieldHeight: 0.5,     // the field's height, as a share of the screen's
+  fieldWidth: 0.4,      // its width, as a share of the screen's (used when proportions aren't constrained)
+  constrain: true,      // keep the grid's own proportions: the width follows the height
+  scale: 1,             // multiplies both
   positionX: 0,         // -1 to 1 of the view
   positionY: 0,
 
@@ -81,9 +152,79 @@ export const DEFAULTS = {
   // Colour (the site's background shows through)
   lineColor: '#a19fa0',
   redColor: '#bb3838',
+  opacity: 1,           // the whole field: 0 hidden (an intro can fade it in)
 };
 
-export const BEHAVIORS = ['fan', 'mirror', 'swirl', 'flow'];
+/* Controls that stay the same for the whole scene and aren't part of keyframes: how dashes
+   move, and the cursor. */
+export const GLOBAL_KEYS = ['response', 'bounce', 'ripple', 'cursorOn', 'cursorFollow', 'cursorMomentum', 'cursorBoost'];
+
+export const BEHAVIORS = ['fan', 'mirror', 'swirl'];
+
+export const PATTERNS = ['fan', 'flow', 'pack', 'weight', 'static', 'face', 'land'];
+export const PATTERN_KEYS = {
+  fan: 'patFan', flow: 'patFlow', pack: 'patPack', weight: 'patWeight', static: 'patStatic', face: 'patFace', land: 'patLand',
+};
+export const PATTERN_NAMES = {
+  fan: 'Magnetic', flow: 'Wave', pack: 'Separation', weight: 'DNA', static: 'Static', face: 'Face', land: 'Terrain',
+};
+
+// Shapes: the panel's Shape choice, as the amounts it sets.
+export const SHAPES = { line: { shapeRect: 0, dot: 0 }, rectangle: { shapeRect: 1, dot: 0 }, square: { shapeRect: 0, dot: 1 } };
+
+/* Each pattern alone, set up to look like its reference: the grid, the pattern's own controls,
+   and anything else the image needs (DNA is the grid turned a quarter turn; Terrain is tilted
+   back in perspective). A starting point. */
+const ONLY = (name) => Object.fromEntries(PATTERNS.map((p) => [PATTERN_KEYS[p], p === name ? 1 : 0]));
+const FLAT = {
+  dashAngle: 0, dashRotateX: 0, dashRotateY: 0, shapeRect: 0, dot: 0,
+  rotateX: 0, rotateY: 0, rotateZ: 0, perspective: 0, bulge: 0, terrain: 0, spreadX: 0, spreadY: 0,
+};
+export const REFERENCE_LOOKS = {
+  fan: {
+    ...FLAT, ...ONLY('fan'),
+    columns: 8, rows: 44, dashLength: 1, dashThickness: 0.04, gapX: 0.17, rowPitch: 0.2,
+    focusX: 0, focusY: -0.12, strength: 1, reachX: 2, reachY: 0.62, falloff: 1.5, spreadY: 0.6, behavior: 'fan',
+  },
+  flow: {
+    ...FLAT, ...ONLY('flow'),
+    columns: 20, rows: 21, dashLength: 0.75, dashThickness: 0.06, gapX: 0.5, rowPitch: 1.2,
+    focusX: 0, focusY: 0, flowAmount: 1, flowAngle: 35, flowWavelength: 34, flowCurl: 0.3, flowPhase: 0,
+  },
+  pack: {
+    ...FLAT, ...ONLY('pack'),
+    columns: 9, rows: 64, dashLength: 1, dashThickness: 0.05, gapX: 0.15, rowPitch: 0.16,
+    focusX: 0, focusY: 0, packAmount: 0.45, packWidth: 0.42, packAngle: 25, packScatter: 0.35, packJitter: 0.35, packShift: 0,
+  },
+  weight: {
+    ...FLAT, ...ONLY('weight'),
+    rotateZ: 90,
+    columns: 6, rows: 26, dashLength: 1.4, dashThickness: 0.07, gapX: 0.3, rowPitch: 0.3,
+    focusX: 0, focusY: 0, weightAmount: 2.4, weightAngle: -50, weightWavelength: 9, weightSharpness: 1.5, weightPhase: 0,
+  },
+  static: {
+    ...FLAT, ...ONLY('static'), shapeRect: 1, rectHeight: 0.3,
+    columns: 20, rows: 20, dashLength: 0.95, dashThickness: 0.05, gapX: 0.12, rowPitch: 0.75,
+    focusX: 0, focusY: 0, staticDrift: 0.3, staticSpread: 0.3,
+  },
+  face: {
+    ...FLAT, ...ONLY('face'),
+    columns: 30, rows: 40, dashLength: 0.3, dashThickness: 0.06, gapX: 0.2, rowPitch: 0.5,
+    focusX: 0, focusY: 0, flowAmount: 0.8, flowAngle: 20, flowWavelength: 22, flowCurl: 0.7, flowPhase: 0,
+    faceAngle: 30, faceWavelength: 16, faceCurl: 0.8, faceCoverage: 0.5, faceSoftness: 0.15, faceSquare: 0.7,
+  },
+  land: {
+    ...FLAT, ...ONLY('land'),
+    rotateX: -62, perspective: 0.5, drape: 1, fieldHeight: 0.4, constrain: true, scale: 1,
+    columns: 64, rows: 36, dashLength: 0.3, dashThickness: 0.02, gapX: 0, rowPitch: 0.3,
+    focusX: 0, focusY: 0, landHeight: 2.5, landScale: 7, landDetail: 0.5, landOffsetX: 0, landOffsetY: 0,
+  },
+};
+
+const hash = (c, r, s = 0) => {
+  const v = Math.sin(c * 127.1 + r * 311.7 + s * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+};
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smoothstep = (a, b, v) => {
@@ -110,45 +251,91 @@ export function createField(container, initial = {}) {
   const plane = new THREE.Group(); // the field's sheet: turned and placed as a whole
   scene.add(plane);
 
-  const material = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const material = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true });
   const quad = new THREE.PlaneGeometry(1, 1);
   let mesh = null;
+  /* Red dashes are drawn again in a layer of their own, after everything else and ignoring
+     depth, so red always sits on top: never under a grey dash where dashes overlap (Pack's
+     band) or where the plane is tilted. Dashes that aren't red are scaled to nothing in it. */
+  const redMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffffff, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false,
+  });
+  let redMesh = null;
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   let dashes = []; // per dash: grid place and spring state
 
   const lineColor = new THREE.Color();
   const redColor = new THREE.Color();
   const mixed = new THREE.Color();
   const dummy = new THREE.Object3D();
+  const ownTurn = new THREE.Quaternion();
+  const ownEuler = new THREE.Euler();
 
-  // (Re)build the dashes when the grid's size changes; springs start at rest on the flat grid.
-  function build() {
-    if (mesh) {
-      plane.remove(mesh);
-      mesh.dispose();
+  /* The dashes are built for the largest grid seen so far (it only grows); dashes past the
+     current counts fade to nothing, so the counts can glide between keyframes. Growing keeps
+     every existing dash where it is; new ones start at rest. */
+  let capacity = { columns: 0, rows: 0 };
+  function build(columns, rows) {
+    const old = new Map(dashes.map((d) => [`${d.c},${d.r}`, d]));
+    for (const m of [mesh, redMesh]) {
+      if (!m) continue;
+      plane.remove(m);
+      m.dispose();
     }
-    const count = state.columns * state.rows;
-    mesh = new THREE.InstancedMesh(quad, material, count);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
-    plane.add(mesh);
+    capacity = { columns, rows };
+    const count = columns * rows;
+    const makeMesh = (mat) => {
+      const m = new THREE.InstancedMesh(quad, mat, count);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+      // The dashes move every frame, so the bounds three.js would cull by (measured once) go
+      // stale; the field is always on screen when drawn anyway (drawing stops when it isn't).
+      m.frustumCulled = false;
+      plane.add(m);
+      return m;
+    };
+    mesh = makeMesh(material);
+    redMesh = makeMesh(redMaterial);
+    redMesh.renderOrder = 1; // after the grey layer
     dashes = [];
-    for (let r = 0; r < state.rows; r++) {
-      for (let c = 0; c < state.columns; c++) {
-        dashes.push({ c, r, x: 0, y: 0, z: 0, a: 0, vx: 0, vy: 0, vz: 0, va: 0, red: 0, settled: false });
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < columns; c++) {
+        dashes.push(old.get(`${c},${r}`) || {
+          c, r, x: 0, y: 0, z: 0, a: 0, vx: 0, vy: 0, vz: 0, va: 0, len: 0, th: 0, vis: 0, red: 0, settled: false,
+          h1: hash(c, r, 1), h2: hash(c, r, 2), h3: hash(c, r, 3), hc: hash(c, 0, 9),
+        });
       }
     }
-    built = { columns: state.columns, rows: state.rows };
   }
-  let built = null;
 
   let time = 0;
   let onScreen = true;
 
-  // The grid's flat layout, centred on the plane's origin.
+  /* The field's box on screen. The camera always shows the grid's natural height as the full
+     view, so the box is a scale on the plane: Height (times Scale) of the screen's height, and
+     either the grid's own proportions (Constrain) or Width (times Scale) of the screen's width.
+     A box wider or narrower than the grid spreads the dashes' positions (kx), not the dashes,
+     so turned dashes don't skew. */
+  function fit(grid) {
+    const { width: viewW, height: viewH } = container.getBoundingClientRect();
+    const viewAspect = viewW && viewH ? viewW / viewH : 1;
+    const s = Math.max(0.01, state.fieldHeight * state.scale);
+    const naturalWidth = grid.width / Math.max(1e-3, grid.height); // in view heights, at s = 1
+    const kx = state.constrain
+      ? 1
+      : Math.max(0.01, (state.fieldWidth * state.scale * viewAspect) / (naturalWidth * s));
+    return { s, kx, viewAspect, naturalWidth };
+  }
+  let box = { s: 1, kx: 1, viewAspect: 1, naturalWidth: 1 };
+
+  // The grid's flat layout, centred on the plane's origin. Counts may be fractional mid-glide.
   function layout() {
-    const width = state.columns * (state.dashLength + state.gapX) - state.gapX;
-    const height = (state.rows - 1) * state.rowPitch;
-    return { width, height };
+    const columns = Math.max(1, state.columns);
+    const rows = Math.max(2, state.rows);
+    const pitchX = state.dashLength + state.gapX;
+    const width = columns * pitchX - state.gapX;
+    const height = (rows - 1) * state.rowPitch;
+    return { columns, rows, pitchX, width, height };
   }
 
   /* The cursor. The pointer's last place is kept and turned into a spot on the plane every
@@ -173,24 +360,34 @@ export function createField(container, initial = {}) {
   document.documentElement.addEventListener('pointerleave', onPointerLeave);
 
   // Where the pointer is on the plane, in focus units (-1 to 1 across the grid), or null.
+  const sheetNormal = new THREE.Vector3();
+  const sheetPoint = new THREE.Vector3();
   function pointerOnPlane(width, height) {
     if (!state.cursorOn || !pointer.inside) return null;
-    const box = container.getBoundingClientRect();
-    if (pointer.x < box.left || pointer.x > box.right || pointer.y < box.top || pointer.y > box.bottom) return null;
-    ndc.set(((pointer.x - box.left) / box.width) * 2 - 1, -((pointer.y - box.top) / box.height) * 2 + 1);
+    // (rect, not box: box is the field's fit on screen, used below.)
+    const rect = container.getBoundingClientRect();
+    if (pointer.x < rect.left || pointer.x > rect.right || pointer.y < rect.top || pointer.y > rect.bottom) return null;
+    ndc.set(((pointer.x - rect.left) / rect.width) * 2 - 1, -((pointer.y - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     plane.updateMatrixWorld();
     sheet.setFromNormalAndCoplanarPoint(
-      new THREE.Vector3(0, 0, 1).transformDirection(plane.matrixWorld),
-      new THREE.Vector3().setFromMatrixPosition(plane.matrixWorld),
+      sheetNormal.set(0, 0, 1).transformDirection(plane.matrixWorld),
+      sheetPoint.setFromMatrixPosition(plane.matrixWorld),
     );
     if (!raycaster.ray.intersectPlane(sheet, hit)) return null;
     plane.worldToLocal(hit);
-    return { x: clamp(hit.x / (width / 2), -1.5, 1.5), y: clamp(hit.y / (height / 2), -1.5, 1.5) };
+    const x = hit.x / box.kx / (width / 2);
+    const y = hit.y / (height / 2);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x: clamp(x, -1.5, 1.5), y: clamp(y, -1.5, 1.5) };
   }
 
   function followFocus(dt, width, height) {
     const target = pointerOnPlane(width, height) || { x: state.focusX, y: state.focusY };
+    // Safeguard: a value that isn't a number would spread to every dash and never recover.
+    if (![focus.x, focus.y, focus.vx, focus.vy].every(Number.isFinite)) {
+      Object.assign(focus, { x: state.focusX, y: state.focusY, vx: 0, vy: 0, speed: 0 });
+    }
     if (reducedMotion) {
       Object.assign(focus, { x: target.x, y: target.y, vx: 0, vy: 0, speed: 0 });
       return;
@@ -203,55 +400,185 @@ export function createField(container, initial = {}) {
     focus.speed += (Math.hypot(focus.vx, focus.vy) - focus.speed) * Math.min(1, dt * 6);
   }
 
-  // Targets for every dash from the current state, and the red row.
-  function targets(width, height) {
+  /* Targets for every dash: each pattern's effect, weighted by how much of it is in, added up.
+     Magnetic and Separation move dashes, Static shifts its columns' rows, Magnetic, Wave and Face
+     turn them, Separation shortens them, DNA thickens them, Face turns cells into squares and
+     hides the cells between, Terrain lifts them into a landscape. Also each dash's red. */
+  const stretch = (u, amount) => (Math.abs(u) >= 1 ? u : Math.sign(u) * Math.abs(u) ** (1 / (1 + amount)));
+  const deg = Math.PI / 180;
+  const landNoise = createNoise(11);
+  const fract = (v) => v - Math.floor(v);
+
+  function targets(grid) {
+    const { columns, rows, pitchX, width, height } = grid;
     const strength = state.strength * (1 + state.cursorBoost * Math.min(1, focus.speed / 2));
     const fx = focus.x * width / 2;
     const fy = focus.y * height / 2;
     const rx = Math.max(1e-3, state.reachX * width / 2);
     const ry = Math.max(1e-3, state.reachY * height / 2);
+    const amount = (key) => clamp(state[key], 0, 1);
+    const pF = amount('patFan');
+    const pFl = amount('patFlow');
+    const pP = amount('patPack');
+    const pW = amount('patWeight');
+    const pS = amount('patStatic');
+    const pFa = amount('patFace');
+    const pL = amount('patLand');
 
-    const rowPeak = new Float32Array(state.rows);
+    // Wave (and Face's turning) and DNA: waves across the grid, measured along their direction from the focus.
+    const flowDir = state.flowAngle * deg;
+    const flowK = (Math.PI * 2) / Math.max(0.5, state.flowWavelength);
+    const weightDir = state.weightAngle * deg;
+    const weightK = (Math.PI * 2) / Math.max(0.5, state.weightWavelength);
+    // Separation: a cluster in each column, along a slope through the focus, each moved at random.
+    const packSlope = Math.tan(clamp(state.packAngle, -80, 80) * deg);
+    const packHalf = Math.max(1e-3, state.packWidth * height / 2);
+    const packPower = 1 + 3 * clamp(state.packAmount, 0, 1);
+    // Face: swirling regions where cells become squares.
+    const faceDir = state.faceAngle * deg;
+    const faceK = (Math.PI * 2) / Math.max(0.5, state.faceWavelength);
+    const faceEdge = 1 - clamp(state.faceCoverage, 0, 1);
+    const faceSoft = Math.max(0.005, state.faceSoftness);
+    const faceSize = state.faceSquare * Math.min(pitchX, state.rowPitch);
+    // Terrain: layered noise, normalised to about 0 (valleys) to 1 (peaks).
+    const landScale = Math.max(0.5, state.landScale);
+    const detail = clamp(state.landDetail, 0, 1);
+    const landNorm = 1 + 0.5 * detail + 0.25 * detail * detail;
+
+    // Shape: lines, thickened into rectangles, or squares.
+    const rectTh = THREE.MathUtils.lerp(state.dashThickness, state.dashLength * state.rectHeight, clamp(state.shapeRect, 0, 1));
+    const baseLen = THREE.MathUtils.lerp(state.dashLength, state.dotSize, clamp(state.dot, 0, 1));
+    const baseTh = THREE.MathUtils.lerp(rectTh, state.dotSize, clamp(state.dot, 0, 1));
+    const baseAngle = state.dashAngle * deg;
+
+    // Red marks tension: where the pattern is heaviest. Each dash's tension (0 to 1, more than 1
+    // where Magnetic's strength is above 1) turns it red past the threshold, over a softness.
+    const redSoft = 0.02 + 0.05 * Math.max(0, state.redExtent);
+    const redFrom = state.redThreshold - redSoft;
+    const redTo = state.redThreshold + redSoft;
+
     const out = dashes.map((d) => {
-      const x = -width / 2 + d.c * (state.dashLength + state.gapX) + state.dashLength / 2;
-      const y = height / 2 - d.r * state.rowPitch;
+      // Place on the flat grid, and whether it's within the current counts (fading at the edge).
+      const x = (d.c - (columns - 1) / 2) * pitchX;
+      const y = ((rows - 1) / 2 - d.r) * state.rowPitch;
+      const present = clamp(columns - d.c, 0, 1) * clamp(rows - d.r, 0, 1);
+      let tx = x;
+      let ty = y;
+      let tz = 0;
+      let ta = baseAngle;
+      let len = baseLen;
+      let th = baseTh;
+      let vis = present;
+      let disruption = 0; // the tension here, by pattern
+      let randomness = 0; // how random the pattern is here (for scattered red)
+
+      // Magnetic: the sheet stretches apart from the focus without folding, bulges, and its
+      // dashes turn by the chosen rule, as far as the place is disrupted.
       const nx = (x - fx) / rx;
       const ny = (y - fy) / ry;
       const w = Math.pow(clamp(1 - (nx * nx + ny * ny), 0, 1), state.falloff); // 1 at the focus, 0 outside the reach
-      rowPeak[d.r] = Math.max(rowPeak[d.r], w * strength);
+      if (pF > 0) {
+        const wx = Math.pow(clamp(1 - nx * nx, 0, 1), state.falloff);
+        const wy = Math.pow(clamp(1 - ny * ny, 0, 1), state.falloff);
+        const sx = fx + stretch(nx, state.spreadX * wy) * rx;
+        const sy = fy + stretch(ny, state.spreadY * wx) * ry;
+        tx += pF * (sx - x);
+        ty += pF * (sy - y);
+        tz += pF * state.bulge * w * strength;
+        const radial = Math.atan2(sy - fy, sx - fx);
+        let turn;
+        if (state.behavior === 'mirror') turn = -fold(radial);
+        else if (state.behavior === 'swirl') turn = fold(radial + Math.PI / 2);
+        else turn = fold(radial);
+        ta += pF * turn * clamp(strength * w, 0, 1);
+        disruption += pF * w * strength; // around the focus, where dashes turn most
+      }
 
-      // The sheet stretches apart from the focus: within the reach, rows (and columns) move out
-      // towards its edge and pack together there, never past it or past each other, so the
-      // sheet stays in one piece. How far depends on how disrupted the other direction is.
-      const wx = Math.pow(clamp(1 - nx * nx, 0, 1), state.falloff);
-      const wy = Math.pow(clamp(1 - ny * ny, 0, 1), state.falloff);
-      const stretch = (u, amount) => (Math.abs(u) >= 1 ? u : Math.sign(u) * Math.abs(u) ** (1 / (1 + amount)));
-      const tx = fx + stretch(nx, state.spreadX * wy) * rx;
-      const ty = fy + stretch(ny, state.spreadY * wx) * ry;
-      const tz = state.bulge * w * strength;
+      // Wave (and Face): every dash turns with a smooth current that bends into S-curves.
+      if (pFl > 0 || pFa > 0) {
+        const along = (x - fx) * Math.cos(flowDir) + (y - fy) * Math.sin(flowDir);
+        const across = -(x - fx) * Math.sin(flowDir) + (y - fy) * Math.cos(flowDir);
+        const wave = Math.sin(flowK * along + state.flowCurl * Math.PI * Math.sin(flowK * 0.6 * across) + state.flowPhase * deg);
+        ta += (pFl + pFa) * wave * state.flowAmount * (Math.PI / 2);
+        disruption += pFl * Math.abs(wave); // where the current turns hardest, on its crests
+      }
 
-      // How the dash turns, by the chosen rule, scaled by how disrupted its place is.
-      const radial = Math.atan2(ty - fy, tx - fx);
-      let turn;
-      if (state.behavior === 'mirror') turn = -fold(radial);
-      else if (state.behavior === 'swirl') turn = fold(radial + Math.PI / 2);
-      else if (state.behavior === 'flow') turn = fold(Math.sin(x * 0.6) * 1.2 + Math.cos(y * 0.5) * 0.8);
-      else turn = fold(radial);
-      const ta = turn * clamp(strength * w, 0, 1);
+      // Separation: in each column, rows cluster around a point on a slope through the focus,
+      // moved up or down at random per column; inside a cluster, dashes are shortened at random.
+      if (pP > 0) {
+        const centre = fy + packSlope * (x - fx) + (d.hc - 0.5) * state.packScatter * height;
+        const u = (y - centre) / packHalf;
+        if (Math.abs(u) < 1) {
+          const inside = 1 - Math.abs(u);
+          ty += pP * (Math.sign(u) * Math.abs(u) ** packPower - u) * packHalf;
+          len *= 1 - pP * state.packJitter * d.h1 * inside;
+          tx += pP * state.packShift * (d.h2 - 0.5) * pitchX * inside;
+          disruption += pP * inside; // the densest part, a cluster's centre
+          randomness += pP * inside * clamp(state.packJitter + state.packShift, 0, 1);
+        }
+      }
 
+      // DNA: dashes swell along waves.
+      if (pW > 0) {
+        const along = (x - fx) * Math.cos(weightDir) + (y - fy) * Math.sin(weightDir);
+        const crest = (0.5 + 0.5 * Math.cos(weightK * along + state.weightPhase * deg)) ** Math.max(0.2, state.weightSharpness);
+        th *= 1 + pW * state.weightAmount * crest;
+        disruption += pW * crest; // the thickest bars, on the crests
+      }
+
+      // Static: each column's rows start a little lower than the last (wrapping round), and
+      // rows are sparser on one side than the other. Every column runs the grid's full height:
+      // the densest column has the grid's rows, and sparser ones run past the foot, hidden there.
+      if (pS > 0) {
+        const u = columns > 1 ? d.c / (columns - 1) : 0.5;
+        const side = state.staticSpread >= 0 ? 1 - u : u; // the sparse side
+        const spacing = 1 + Math.abs(state.staticSpread) * 2 * side;
+        const top = ((rows - 1) / 2) * state.rowPitch;
+        const sy = top - (d.r + fract(d.c * state.staticDrift)) * state.rowPitch * spacing;
+        ty += pS * (sy - y);
+        vis *= 1 - pS + pS * (sy >= -top - state.rowPitch * 0.5 ? 1 : 0); // none past the grid's foot
+        randomness += pS * 0.6; // a texture like static: its red is scattered at random
+      }
+
+      // Face: in swirling regions, alternate cells become squares and the cells between them go.
+      if (pFa > 0) {
+        const along = (x - fx) * Math.cos(faceDir) + (y - fy) * Math.sin(faceDir);
+        const across = -(x - fx) * Math.sin(faceDir) + (y - fy) * Math.cos(faceDir);
+        const region = 0.5 + 0.5 * Math.sin(faceK * along + state.faceCurl * Math.PI * Math.sin(faceK * 0.7 * across));
+        const inside = pFa * smoothstep(faceEdge - faceSoft, faceEdge + faceSoft, region);
+        if ((d.c + d.r) % 2 === 0) {
+          len = THREE.MathUtils.lerp(len, faceSize, inside);
+          th = THREE.MathUtils.lerp(th, faceSize, inside);
+        } else {
+          vis *= 1 - inside;
+        }
+        disruption += inside; // the squares carry the weight
+      }
+
+      // Terrain: the sheet raised into a natural landscape; the peaks carry the tension.
+      if (pL > 0) {
+        const px = (x + state.landOffsetX) / landScale;
+        const py = (y + state.landOffsetY) / landScale;
+        const n = landNoise(px, py, 0)
+          + detail * 0.5 * landNoise(px * 2.1, py * 2.1, 3.7)
+          + detail * detail * 0.25 * landNoise(px * 4.3, py * 4.3, 7.9);
+        const h = clamp(0.5 + 0.7 * (n / landNorm), 0, 1);
+        tz += pL * state.landHeight * h;
+        disruption += pL * h; // the peaks
+      }
+
+      // Height: tension raises the sheet. The peaks are where red gathers.
+      tz += state.terrain * disruption;
+
+      // Red: tension past the threshold, plus scattered red on random dashes where the pattern
+      // is random (each dash's draw is fixed, so it fades in and out rather than flickering).
+      const tensionRed = smoothstep(redFrom, redTo, disruption);
+      const scatterRed = d.h3 < state.redScatter * clamp(randomness, 0, 1) ? 1 : 0;
+      const red = state.redOn ? state.redStrength * Math.max(tensionRed, scatterRed) : 0;
       // Further from the focus, slower to respond: the change rolls outward.
-      const dist = Math.hypot(nx, ny);
-      return { x: tx, y: ty, z: tz, a: ta, lag: 1 + state.ripple * dist };
+      return { x: tx, y: ty, z: tz, a: ta, len, th, vis, red, lag: 1 + state.ripple * Math.hypot(nx, ny) };
     });
-
-    // The red row: the most disrupted one (and its neighbours, by extent), once it's strong enough.
-    let peak = 0;
-    for (let r = 1; r < state.rows; r++) if (rowPeak[r] > rowPeak[peak]) peak = r;
-    const redFor = (r) => {
-      if (!state.redOn || Math.abs(r - peak) > state.redExtent) return 0;
-      return state.redStrength * smoothstep(state.redThreshold - 0.08, state.redThreshold + 0.08, rowPeak[r]);
-    };
-    return { out, redFor };
+    return { out };
   }
 
   // The idle sheet: the height of its slow waves at a point. Two overlapping wave trains at
@@ -269,19 +596,29 @@ export function createField(container, initial = {}) {
 
   // Damped springs towards the targets (semi-implicit Euler, stable at frame rates down to 30).
   function step(dt) {
-    if (!built || built.columns !== state.columns || built.rows !== state.rows) build();
-    const { width, height } = layout();
+    const grid = layout();
+    const needColumns = Math.ceil(grid.columns);
+    const needRows = Math.ceil(grid.rows);
+    if (needColumns > capacity.columns || needRows > capacity.rows) {
+      build(Math.max(needColumns, capacity.columns), Math.max(needRows, capacity.rows));
+    }
+    const { width, height } = grid;
+    box = fit(grid);
     followFocus(dt, width, height);
-    const { out, redFor } = targets(width, height);
+    const { out } = targets(grid);
     const k0 = (Math.PI * 2 * state.response) ** 2;
     const zeta = clamp(1 - state.bounce, 0.05, 1);
     const e = 0.05; // for the surface's slope
+    // Every dash's own 3D turn, applied after its angle on the sheet (so around its own axes).
+    ownTurn.setFromEuler(ownEuler.set(state.dashRotateX * deg, state.dashRotateY * deg, 0));
 
     dashes.forEach((d, i) => {
       const t = out[i];
+      // Safeguard: a dash holding a value that isn't a number starts again on its target.
+      if (!Number.isFinite(d.x + d.y + d.z + d.a + d.vx + d.vy + d.vz + d.va + d.len + d.th + d.vis)) d.settled = false;
       if (reducedMotion || !d.settled) {
         // Start (or, under reduced motion, stay) exactly on target.
-        Object.assign(d, { x: t.x, y: t.y, z: t.z, a: t.a, vx: 0, vy: 0, vz: 0, va: 0, settled: true });
+        Object.assign(d, { x: t.x, y: t.y, z: t.z, a: t.a, len: t.len, th: t.th, vis: t.vis, vx: 0, vy: 0, vz: 0, va: 0, settled: true });
       } else {
         const k = k0 / (t.lag * t.lag);
         const c = 2 * zeta * Math.sqrt(k);
@@ -289,27 +626,57 @@ export function createField(container, initial = {}) {
         d.vy += (k * (t.y - d.y) - c * d.vy) * dt; d.y += d.vy * dt;
         d.vz += (k * (t.z - d.z) - c * d.vz) * dt; d.z += d.vz * dt;
         d.va += (k * (t.a - d.a) - c * d.va) * dt; d.a += d.va * dt;
+        // Size and presence ease (no overshoot), on the same clock.
+        const ease = 1 - Math.exp(-dt * Math.PI * 2 * state.response / t.lag);
+        d.len += (t.len - d.len) * ease;
+        d.th += (t.th - d.th) * ease;
+        d.vis += (t.vis - d.vis) * ease;
       }
-      const red = redFor(d.r);
+      const { red } = t;
       d.red += (red - d.red) * Math.min(1, dt * state.response * 3);
+    });
 
-      // The dash rides the idle sheet: lifted by its waves and tilted to lie along its surface.
+    // Second pass, now every dash has moved: place each one, draped along the slopes.
+    const capC = capacity.columns;
+    const capR = capacity.rows;
+    const drape = clamp(state.drape, 0, 1);
+    const slope = (a, b, da) => (Math.abs(da) > 1e-6 ? (b - a) / da : 0);
+    dashes.forEach((d, i) => {
+      // The slope of the land (height from patterns) under the dash, from its neighbours.
+      const left = d.c > 0 ? dashes[i - 1] : d;
+      const right = d.c < capC - 1 ? dashes[i + 1] : d;
+      const above = d.r > 0 ? dashes[i - capC] : d;
+      const below = d.r < capR - 1 ? dashes[i + capC] : d;
+      const landX = drape * slope(left.z, right.z, (right.x - left.x) * box.kx);
+      const landY = drape * slope(below.z, above.z, above.y - below.y);
+
+      // The dash rides the idle sheet too: lifted by its waves and tilted with its surface.
       const h = surface(d.x, d.y);
-      const slopeX = (surface(d.x + e, d.y) - h) / e;
-      const slopeY = (surface(d.x, d.y + e) - h) / e;
-      dummy.position.set(d.x, d.y, d.z + h);
+      const slopeX = (surface(d.x + e, d.y) - h) / e + landX;
+      const slopeY = (surface(d.x, d.y + e) - h) / e + landY;
+      dummy.position.set(d.x * box.kx, d.y, d.z + h);
       dummy.rotation.set(Math.atan(slopeY), -Math.atan(slopeX), d.a);
-      dummy.scale.set(state.dashLength, state.dashThickness, 1);
+      dummy.quaternion.multiply(ownTurn);
+      // A dash switched off (Face's gaps, Static's foot) or past the grid's counts shrinks away rather than vanishing.
+      const vis = clamp(d.vis, 0, 1);
+      dummy.scale.set(Math.max(1e-4, d.len * vis), Math.max(1e-4, d.th * vis), 1);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, mixed.copy(lineColor).lerp(redColor, d.red));
+      mixed.copy(lineColor).lerp(redColor, d.red);
+      mesh.setColorAt(i, mixed);
+      // In the red layer on top: the same dash if it's (fading) red, else nothing.
+      redMesh.setMatrixAt(i, d.red > 0.01 ? dummy.matrix : hidden);
+      redMesh.setColorAt(i, mixed);
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
+    for (const m of [mesh, redMesh]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor.needsUpdate = true;
+    }
     return height;
   }
 
-  // The plane's turn and place, with the idle sway on top; the camera keeps the field at its size.
+  // The plane's turn, size and place, with the idle sway on top. The camera shows the grid's
+  // natural height as the full view; the plane's scale sets the field's size within it.
   function frame(height) {
     const { width: viewW, height: viewH } = container.getBoundingClientRect();
     if (!viewW || !viewH) return;
@@ -323,7 +690,8 @@ export function createField(container, initial = {}) {
     );
 
     const aspect = viewW / viewH;
-    const viewHeight = height / clamp(state.size, 0.05, 4); // world height the view shows at the plane
+    const viewHeight = Math.max(1e-3, height); // world height the view shows at the plane
+    plane.scale.setScalar(box.s);
     const fov = THREE.MathUtils.lerp(1, 60, clamp(state.perspective, 0, 1));
     const distance = viewHeight / 2 / Math.tan(deg(fov) / 2);
     camera.fov = fov;
@@ -347,6 +715,8 @@ export function createField(container, initial = {}) {
     time += dt;
     lineColor.set(state.lineColor);
     redColor.set(state.redColor);
+    material.opacity = clamp(state.opacity, 0, 1);
+    redMaterial.opacity = material.opacity;
     const height = step(dt);
     frame(height);
     renderer.render(scene, camera);
@@ -361,9 +731,25 @@ export function createField(container, initial = {}) {
 
   return {
     state,
-    // Change any controls; the dashes glide to the new shape.
+    // Change any controls; the dashes glide to the new shape. Numbers that aren't finite are
+    // ignored, so a bad value can't blank the field.
     set(values) {
-      Object.assign(state, values);
+      for (const [key, value] of Object.entries(values)) {
+        if (typeof value === 'number' && !Number.isFinite(value)) continue;
+        state[key] = value;
+      }
+    },
+    // Build room for a grid this size ahead of time (the keyframes' largest), so a glide never
+    // has to rebuild partway through.
+    reserve(columns, rows) {
+      const c = Math.ceil(Math.max(columns, capacity.columns));
+      const r = Math.ceil(Math.max(rows, capacity.rows));
+      if (c > capacity.columns || r > capacity.rows) build(c, r);
+    },
+    // The width the field has with its own proportions, as a share of the screen's width (for
+    // the panel's linked Width and Height).
+    naturalWidth() {
+      return (state.fieldHeight * state.scale * box.naturalWidth) / box.viewAspect;
     },
     destroy() {
       gsap.ticker.remove(tick);
@@ -372,6 +758,8 @@ export function createField(container, initial = {}) {
       resizeObserver.disconnect();
       visibility.disconnect();
       mesh?.dispose();
+      redMesh?.dispose();
+      redMaterial.dispose();
       quad.dispose();
       material.dispose();
       renderer.dispose();

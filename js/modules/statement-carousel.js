@@ -25,7 +25,7 @@
 import { gsap, ScrollTrigger, MOTION } from '../core/setup.js';
 
 const PIN_PER_SLIDE = 3;      // viewport heights of scrolling per slide (Arc: pinLength 15 over 5 slides)
-const TRIGGER_AT = 0.5;       // share of a slide's stretch where its animation plays (back: reverses)
+export const TRIGGER_AT = 0.5;       // share of a slide's stretch where its animation plays (back: reverses)
 const WIPE_DURATION = 1;      // seconds (Arc: duration)
 const WIPE_EASE = 'power4.inOut';
 
@@ -33,7 +33,11 @@ const SHOWN = 'inset(0% 0% 0% 0%)';
 const BELOW = 'inset(100% 0% 0% 0%)';  // collapsed onto the bottom edge
 const ABOVE = 'inset(0% 0% 100% 0%)';  // collapsed onto the top edge
 
-export function init({ progress = {}, half = {} } = {}) {
+// onState({ started, index, past }) is called whenever any part changes: whether the carousel
+// has pinned, which slide is on, and whether the scroll is past that slide's halfway mark.
+// onProgress(value) is called on every scroll update with the whole carousel's progress, 0 to 1
+// (the field's keyframes, which can sit anywhere in a slide, use it).
+export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
   const section = document.querySelector('.statement-carousel');
   if (!section) return;
 
@@ -67,6 +71,18 @@ export function init({ progress = {}, half = {} } = {}) {
     });
   }
 
+  let pin = null; // the pinning ScrollTrigger, while it exists
+  let told = '';
+  function tellState(value) {
+    if (!onState) return;
+    const index = Math.min(total - 1, Math.floor(value * total));
+    const state = { started: value > 0, index, past: gsap.utils.clamp(0, 1, value * total - index) >= TRIGGER_AT };
+    const key = `${state.started}|${state.index}|${state.past}`;
+    if (key === told) return;
+    told = key;
+    onState(state);
+  }
+
   // The next slide wipes up from the bottom over the current one, which wipes away upwards;
   // going back, the reverse. A new change mid-wipe takes over from wherever the wipe is.
   function show(index) {
@@ -93,7 +109,7 @@ export function init({ progress = {}, half = {} } = {}) {
     active = 0;
     slides.forEach((slide, i) => gsap.set(slide, { clipPath: i === 0 ? SHOWN : BELOW, zIndex: i === 0 ? 1 : 0 }));
 
-    ScrollTrigger.create({
+    pin = ScrollTrigger.create({
       trigger: section,
       start: 'top top',
       end: () => `+=${window.innerHeight * PIN_PER_SLIDE * total}`,
@@ -102,11 +118,18 @@ export function init({ progress = {}, half = {} } = {}) {
       onUpdate: (self) => {
         report(self.progress);
         show(Math.min(total - 1, Math.floor(self.progress * total)));
+        tellState(self.progress);
+        onProgress?.(self.progress);
       },
     });
     report(0);
+    tellState(0);
+    onProgress?.(0);
 
-    return () => gsap.killTweensOf(slides);
+    return () => {
+      gsap.killTweensOf(slides);
+      pin = null;
+    };
   });
 
   // Reduced motion: no pin and no wipes; the slides stack as plain screens, each complete.
@@ -117,6 +140,16 @@ export function init({ progress = {}, half = {} } = {}) {
       progress[i]?.(1);
       half[i]?.(true);
     });
+    onState?.({ started: true, index: total - 1, past: true });
+    onProgress?.(1);
     return () => section.classList.remove('is-static');
   });
+
+  return {
+    slides: total,
+    triggerAt: TRIGGER_AT,
+    // The page scroll where the pin starts and ends (null while there's no pin), for tools such as
+    // the field panel's timeline.
+    range: () => (pin ? { start: pin.start, end: pin.end } : null),
+  };
 }
