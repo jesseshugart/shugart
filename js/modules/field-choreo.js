@@ -1,9 +1,11 @@
 /**
  * Field choreography (FIELD-BRIEF.md): turns where the scroll is into the field's state
  *
- * Keyframes sit at points along the carousel's scroll. Always there: the intro (above the
- * carousel), and for each slide a Before (where the slide begins) and an After (its halfway
- * mark). Marks are extra keyframes placed anywhere inside a slide (`at`, a share of the
+ * Keyframes sit at points along the scroll, two per scene: A at its start and B at its
+ * halfway mark (keys 'N-before' and 'N-after'; the intro, the screen before the pin, has
+ * 'intro' and 'intro-after'). Progressive: a keyframe that isn't set shows the one before it,
+ * so an unset A carries the previous B across the slide change (a slide's last frame is the
+ * next slide's first) until it's given values of its own. Marks are extra keyframes placed anywhere inside a slide (`at`, a share of the
  * slide's stretch). The field heads for the last keyframe the scroll has passed; whenever
  * that changes it travels there, starting from wherever it is, so nothing jumps.
  *
@@ -42,7 +44,7 @@ export function createChoreo(field, data = {}) {
   const triggerAt = data.triggerAt ?? 0.5;
   let following = true;            // false while the panel is editing a keyframe
   let current = null;              // the keyframe the field is heading for
-  let value = 0;                   // the carousel's progress, 0 to 1
+  let value = -1;                  // the carousel's progress, 0 to 1; -1 to 0 through the intro (as it scrolls into view)
   let seq = null;                  // the sequence playing: { tween, a, b } (the keyframes at its two ends)
 
   const own = (values) => Object.fromEntries(Object.entries(values).filter(([k]) => !GLOBAL_KEYS.includes(k)));
@@ -51,13 +53,27 @@ export function createChoreo(field, data = {}) {
   // Every keyframe in scroll order: { key, label, slide (from 0; -1 for the intro), at, pos, mark }.
   let order = [];
   function sort() {
-    const list = [{ key: 'intro', label: 'Intro', slide: -1, at: 0, pos: -1, mark: false }];
+    // The intro is a scene of its own (the screen before the pin), in two parts like a slide:
+    // Intro A at its start and Intro B at its halfway mark. (Labels: A is a scene's first part,
+    // its Before; B its second, its After. The keys keep the old names.)
+    const list = [
+      { key: 'intro', label: 'Intro A', slide: -1, at: 0, pos: -1, mark: false },
+      { key: 'intro-after', label: 'Intro B', slide: -1, at: triggerAt, pos: triggerAt - 1, mark: false },
+    ];
+    // Every slide has an A (its start) and a B (its halfway mark). Progressive: a keyframe that
+    // isn't set shows the one before it, so an unset A carries the previous B across the slide
+    // change, and nothing changes there until the A is given values of its own.
     for (let s = 0; s < slides; s++) {
-      list.push({ key: `${s + 1}-before`, label: `${s + 1} Before`, slide: s, at: 0, pos: s, mark: false });
-      list.push({ key: `${s + 1}-after`, label: `${s + 1} After`, slide: s, at: triggerAt, pos: s + triggerAt, mark: false });
+      list.push({ key: `${s + 1}-before`, label: `${s + 1}A`, slide: s, at: 0, pos: s, mark: false });
+      list.push({ key: `${s + 1}-after`, label: `${s + 1}B`, slide: s, at: triggerAt, pos: s + triggerAt, mark: false });
     }
     for (const [key, k] of Object.entries(keyframes)) {
       if (!isMark(key)) continue;
+      // Slide 0 is the intro: the screen of scroll before the carousel pins (pos -1 to 0).
+      if (k.slide === 0) {
+        list.push({ key, label: `Intro at ${Math.round(k.at * 100)}%`, slide: -1, at: k.at, pos: k.at - 1, mark: true });
+        continue;
+      }
       const s = Math.min(slides - 1, Math.max(0, (k.slide || 1) - 1));
       list.push({ key, label: `${s + 1} at ${Math.round(k.at * 100)}%`, slide: s, at: k.at, pos: s + k.at, mark: true });
     }
@@ -68,12 +84,12 @@ export function createChoreo(field, data = {}) {
 
   const indexOf = (key) => order.findIndex((stop) => stop.key === key);
 
-  // The keyframe for a carousel progress: the last one whose point the scroll has passed.
+  // The keyframe for a progress: the last one whose point the scroll has passed. Through the
+  // intro (v from -1 to 0) only intro keyframes count; 1 Before needs the carousel started.
   function keyAt(v) {
-    if (v <= 0) return 'intro';
-    const p = v * slides;
+    const p = v > 0 ? v * slides : v;
     let key = 'intro';
-    for (const stop of order) if (stop.pos <= p) key = stop.key;
+    for (const stop of order) if (stop.pos <= p && (v > 0 || stop.pos < 0)) key = stop.key;
     return key;
   }
 
@@ -274,7 +290,7 @@ export function createChoreo(field, data = {}) {
       if (!list.length) delete keyframes[key].steps;
       reserve();
     },
-    // Panel: marks, extra keyframes inside a slide. `slide` counts from 0 here.
+    // Panel: marks, extra keyframes inside a slide. `slide` counts from 0 here; -1 is the intro.
     addMark(slide, at, values) {
       let n = 1;
       while (keyframes[`m${slide + 1}-${n}`]) n++;
@@ -296,9 +312,25 @@ export function createChoreo(field, data = {}) {
     },
     // Where the page is, as a slide (from 0) and a share of it; null above the carousel.
     where() {
-      if (value <= 0) return null;
+      if (value <= 0) return { slide: -1, at: value + 1 }; // in the intro
       const p = Math.min(value * slides, slides - 0.0001);
       return { slide: Math.floor(p), at: p - Math.floor(p) };
+    },
+    // Panel: one control's value into a keyframe ('1-after') or one of its steps ('1-after#0').
+    // A keyframe that wasn't set gets just this value; the rest still come from the ones before.
+    setValue(target, name, value) {
+      if (!target || GLOBAL_KEYS.includes(name)) return;
+      const [key, step] = target.split('#');
+      if (step !== undefined) {
+        const list = steps(key);
+        const i = +step;
+        if (!list[i]) return;
+        list[i] = { ...list[i], values: { ...(list[i].values || {}), [name]: value } };
+      } else {
+        const k = keyframes[key] || {};
+        keyframes[key] = { ...arrival(key), ...k, values: { ...(k.values || {}), [name]: value } };
+      }
+      if (name === 'columns' || name === 'rows') reserve();
     },
     // Panel: replace every keyframe (restoring a working copy).
     load(next = {}) {

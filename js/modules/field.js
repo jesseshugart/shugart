@@ -53,6 +53,7 @@ export const DEFAULTS = {
   patStatic: 0,         // Static: each column's rows start a little lower than the last (static-pattern.png)
   patFace: 0,           // Face: the Wave's current, with regions of checkered squares (face.png)
   patLand: 0,           // Terrain: the sheet raised into a natural landscape (terrain-map.png)
+  patLength: 0,         // Gradient waves: dashes lengthen along waves until they join into lines (vertical gradient-waves.png)
 
   // Wave (also turns the dashes in Face)
   flowAmount: 1,        // how far dashes turn, 1 = a quarter turn
@@ -94,6 +95,17 @@ export const DEFAULTS = {
   landDetail: 0.5,      // smaller hills on the big ones: 0 smooth, 1 rugged
   landOffsetX: 0,       // slides the landscape (keyframe it to move across the land)
   landOffsetY: 0,
+
+  // Gradient waves (a dash's length is the share of its cell it fills: at a crest it fills the
+  // whole cell, so neighbours join into one line)
+  lengthAngle: 30,      // direction of the waves, degrees
+  lengthWavelength: 8,  // in dash lengths
+  lengthCurl: 0.35,     // how much the bands bend into S-curves
+  lengthMin: 0.2,       // the shortest dash, in a trough, as a share of its cell
+  lengthSharpness: 1,   // above 1: narrower joined bands, more broken lines
+  lengthPhase: 0,       // slides the waves along (keyframe it to move them)
+  lengthJitter: 0.4,    // broken dashes shortened at random (none where they join)
+  lengthStagger: 0.5,   // each line slid along at random, so the breaks don't line up across lines
 
   // Magnetic (the disruption around the focus)
   focusX: 0,            // -1 (left edge) to 1 (right edge)
@@ -161,12 +173,14 @@ export const GLOBAL_KEYS = ['response', 'bounce', 'ripple', 'cursorOn', 'cursorF
 
 export const BEHAVIORS = ['fan', 'mirror', 'swirl'];
 
-export const PATTERNS = ['fan', 'flow', 'pack', 'weight', 'static', 'face', 'land'];
+export const PATTERNS = ['fan', 'flow', 'pack', 'weight', 'static', 'face', 'land', 'length'];
 export const PATTERN_KEYS = {
   fan: 'patFan', flow: 'patFlow', pack: 'patPack', weight: 'patWeight', static: 'patStatic', face: 'patFace', land: 'patLand',
+  length: 'patLength',
 };
 export const PATTERN_NAMES = {
   fan: 'Magnetic', flow: 'Wave', pack: 'Separation', weight: 'DNA', static: 'Static', face: 'Face', land: 'Terrain',
+  length: 'Gradient waves',
 };
 
 // Shapes: the panel's Shape choice, as the amounts it sets.
@@ -218,6 +232,14 @@ export const REFERENCE_LOOKS = {
     rotateX: -62, perspective: 0.5, drape: 1, fieldHeight: 0.4, constrain: true, scale: 1,
     columns: 64, rows: 36, dashLength: 0.3, dashThickness: 0.02, gapX: 0, rowPitch: 0.3,
     focusX: 0, focusY: 0, landHeight: 2.5, landScale: 7, landDetail: 0.5, landOffsetX: 0, landOffsetY: 0,
+  },
+  // Turned a quarter turn: each grid row is one vertical line on screen, its dashes end to end.
+  length: {
+    ...FLAT, ...ONLY('length'),
+    rotateZ: 90, fieldHeight: 0.78, constrain: true, scale: 1,
+    columns: 24, rows: 48, dashLength: 0.6, dashThickness: 0.11, gapX: 0, rowPitch: 0.3,
+    focusX: 0, focusY: 0, lengthAngle: 30, lengthWavelength: 8, lengthCurl: 0.35, lengthMin: 0.2, lengthSharpness: 1,
+    lengthPhase: 0, lengthJitter: 0.4, lengthStagger: 0.5,
   },
 };
 
@@ -302,7 +324,7 @@ export function createField(container, initial = {}) {
       for (let c = 0; c < columns; c++) {
         dashes.push(old.get(`${c},${r}`) || {
           c, r, x: 0, y: 0, z: 0, a: 0, vx: 0, vy: 0, vz: 0, va: 0, len: 0, th: 0, vis: 0, red: 0, settled: false,
-          h1: hash(c, r, 1), h2: hash(c, r, 2), h3: hash(c, r, 3), hc: hash(c, 0, 9),
+          h1: hash(c, r, 1), h2: hash(c, r, 2), h3: hash(c, r, 3), hc: hash(c, 0, 9), hr: hash(0, r, 8),
         });
       }
     }
@@ -424,6 +446,7 @@ export function createField(container, initial = {}) {
     const pS = amount('patStatic');
     const pFa = amount('patFace');
     const pL = amount('patLand');
+    const pLe = amount('patLength');
 
     // Wave (and Face's turning) and DNA: waves across the grid, measured along their direction from the focus.
     const flowDir = state.flowAngle * deg;
@@ -444,6 +467,10 @@ export function createField(container, initial = {}) {
     const landScale = Math.max(0.5, state.landScale);
     const detail = clamp(state.landDetail, 0, 1);
     const landNorm = 1 + 0.5 * detail + 0.25 * detail * detail;
+    // Gradient waves.
+    const lengthDir = state.lengthAngle * deg;
+    const lengthK = (Math.PI * 2) / Math.max(0.5, state.lengthWavelength);
+    const lengthMin = clamp(state.lengthMin, 0, 1);
 
     // Shape: lines, thickened into rectangles, or squares.
     const rectTh = THREE.MathUtils.lerp(state.dashThickness, state.dashLength * state.rectHeight, clamp(state.shapeRect, 0, 1));
@@ -565,6 +592,23 @@ export function createField(container, initial = {}) {
         const h = clamp(0.5 + 0.7 * (n / landNorm), 0, 1);
         tz += pL * state.landHeight * h;
         disruption += pL * h; // the peaks
+      }
+
+      // Gradient waves: each dash fills a share of its cell along its row, longest on a wave's
+      // crest, where neighbours touch and join into one line, and shortest in its trough.
+      // Each row is slid along at random, so its breaks don't line up with its neighbours'.
+      if (pLe > 0) {
+        const along = (x - fx) * Math.cos(lengthDir) + (y - fy) * Math.sin(lengthDir);
+        const across = -(x - fx) * Math.sin(lengthDir) + (y - fy) * Math.cos(lengthDir);
+        const bend = state.lengthCurl * Math.PI * Math.sin(lengthK * 0.6 * across);
+        const crest = (0.5 + 0.5 * Math.cos(lengthK * along + bend + state.lengthPhase * deg)) ** Math.max(0.2, state.lengthSharpness);
+        // The top of each wave is fully joined (the dashes touch), so the bands read as solid lines.
+        const joined = smoothstep(0.05, 0.8, crest);
+        const fill = (lengthMin + (1 - lengthMin) * joined) * (1 - clamp(state.lengthJitter, 0, 1) * d.h1 * (1 - joined));
+        len = THREE.MathUtils.lerp(len, pitchX * fill, pLe);
+        tx += pLe * (d.hr - 0.5) * state.lengthStagger * pitchX;
+        disruption += pLe * crest ** 3; // the cores of the joined bands
+        randomness += pLe * (1 - joined) * clamp(state.lengthJitter, 0, 1);
       }
 
       // Height: tension raises the sheet. The peaks are where red gathers.

@@ -35,8 +35,9 @@ const ABOVE = 'inset(0% 0% 100% 0%)';  // collapsed onto the top edge
 
 // onState({ started, index, past }) is called whenever any part changes: whether the carousel
 // has pinned, which slide is on, and whether the scroll is past that slide's halfway mark.
-// onProgress(value) is called on every scroll update with the whole carousel's progress, 0 to 1
-// (the field's keyframes, which can sit anywhere in a slide, use it).
+// onProgress(value) is called on every scroll update with the whole carousel's progress, 0 to 1,
+// and before the pin with -1 to 0 over the last screen of scroll as the carousel comes into view
+// (the field's keyframes, which can sit anywhere in a slide or in that intro, use it).
 export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
   const section = document.querySelector('.statement-carousel');
   if (!section) return;
@@ -72,6 +73,19 @@ export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
   }
 
   let pin = null; // the pinning ScrollTrigger, while it exists
+  let intro = null; // the intro's ScrollTrigger (the screen before the pin)
+  // One progress for onProgress, from wherever the page is: the pin's 0 to 1 once it has
+  // started, else -1 to 0 through the intro.
+  let emitted = null;
+  function emit() {
+    if (!onProgress || !pin) return;
+    const value = pin.progress > 0
+      ? pin.progress
+      : gsap.utils.clamp(0, 1, (window.scrollY - (pin.start - window.innerHeight)) / window.innerHeight) - 1;
+    if (value === emitted) return;
+    emitted = value;
+    onProgress(value);
+  }
   let told = '';
   function tellState(value) {
     if (!onState) return;
@@ -119,16 +133,25 @@ export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
         report(self.progress);
         show(Math.min(total - 1, Math.floor(self.progress * total)));
         tellState(self.progress);
-        onProgress?.(self.progress);
+        emit();
       },
+    });
+    // The intro: the screen of scroll before the pin, as the carousel scrolls up into view.
+    intro = ScrollTrigger.create({
+      start: () => pin.start - window.innerHeight,
+      end: () => pin.start,
+      invalidateOnRefresh: true,
+      onUpdate: emit,
     });
     report(0);
     tellState(0);
-    onProgress?.(0);
+    emit();
 
     return () => {
       gsap.killTweensOf(slides);
+      intro?.kill();
       pin = null;
+      intro = null;
     };
   });
 
