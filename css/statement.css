@@ -1,0 +1,95 @@
+/* ==========================================================================
+   Statement scene (landing page, scene 2)
+   Pinned by js/modules/statement.js while its lines fill on scroll.
+   ========================================================================== */
+
+.statement {
+  /* Read once by statement.js: unfilled, the flash as the sweep arrives, and filled. */
+  --statement-ghost: rgba(255, 255, 255, 0.14);
+  --statement-flash: #bb3838; /* the hero title's red */
+  --statement-fill: #d6d6d6;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start; /* overrides base.css's centred sections; the right side is kept for the illustration */
+  height: 100vh;
+  height: 100svh;
+  padding: 0 64px; /* lines up with the header */
+  background: #0b0b0b;
+  overflow: hidden;
+}
+
+/* The scenes behind the text, one per line. Above the section's data-fx layer (z-index -1),
+   below the text (positioned, later in the markup). */
+.statement__imagery {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.statement__scene,
+.statement__scene-bg {
+  position: absolute;
+  inset: 0;
+}
+
+/* Hidden until statement.js shows them (it sets visibility and opacity inline). */
+.statement__scene,
+.statement__illustration {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* The illustration sits in the right side kept free of text, centred vertically. */
+.statement__illustration {
+  position: absolute;
+  top: 50%;
+  right: 10vw;
+  width: min(18vw, 280px);
+  aspect-ratio: 1;
+  translate: 0 -50%;
+}
+
+/* ---- Placeholders (replaced by the artwork and WebGL backgrounds) ----
+   Each scene: a soft glow on the right that leaves the persistent layer visible, and a plain
+   shape whose change (bigger, round, coloured) is easy to see. --scene-after is read by
+   statement-scenes.js for the change's colour. */
+
+.statement__shape {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8%;
+  background: #2a2a2a;
+}
+
+.statement__scene:nth-child(1) { --scene-after: #bb3838; }
+.statement__scene:nth-child(2) { --scene-after: #3868bb; }
+.statement__scene:nth-child(3) { --scene-after: #c9a227; }
+
+.statement__scene:nth-child(1) .statement__scene-bg {
+  background: radial-gradient(circle at 78% 50%, rgba(187, 56, 56, 0.28), transparent 45%);
+}
+
+.statement__scene:nth-child(2) .statement__scene-bg {
+  background: radial-gradient(circle at 78% 50%, rgba(56, 104, 187, 0.28), transparent 45%);
+}
+
+.statement__scene:nth-child(3) .statement__scene-bg {
+  background: radial-gradient(circle at 78% 50%, rgba(201, 162, 39, 0.24), transparent 45%);
+}
+
+.statement__text {
+  position: relative;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+  font-size: clamp(2rem, 3.6vw, 4rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--statement-ghost); /* before statement.js splits it, and if it never runs */
+}
+
+.statement__line {
+  display: block;
+}

@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="./css/token.css">
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/hero.css">
+    <link rel="stylesheet" href="./css/statement.css">
     <link rel="stylesheet" href="./css/nav.css">
     <link rel="stylesheet" href="./css/preloader.css">
     <link rel="stylesheet" href="./css/cursor.css">
@@ -96,16 +97,29 @@
         </div>
     </div>
 
-    <section class="core-statement" data-fx="field" data-fx-name="statement">
-        <div class="content-band">
-            <div class="container">
-                <div class="logo-ghost"><img src="assets/images/logo.svg" alt=""></div>
-                <h2 class="core-statement">
-                    Make the complex feel simple, the functional feel intuitive, and the ordinary feel exceptional.
-                </h2>
+    <section class="statement" data-fx="field" data-fx-name="statement">
+        <!-- One scene per line, in line order (statement.js, statement-scenes.js). Placeholders until the artwork exists. -->
+        <div class="statement__imagery" aria-hidden="true">
+            <div class="statement__scene">
+                <div class="statement__scene-bg"></div>
+                <div class="statement__illustration"><span class="statement__shape"></span></div>
             </div>
-            <div class="container"></div>
+            <div class="statement__scene">
+                <div class="statement__scene-bg"></div>
+                <div class="statement__illustration"><span class="statement__shape"></span></div>
+            </div>
+            <div class="statement__scene">
+                <div class="statement__scene-bg"></div>
+                <div class="statement__illustration"><span class="statement__shape"></span></div>
+            </div>
         </div>
+        <h2 class="statement__text" aria-label="Make the complex feel simple, the functional feel intuitive, and the ordinary feel exceptional.">
+            <span aria-hidden="true">
+                <span class="statement__line">Make the complex feel simple,</span>
+                <span class="statement__line">the functional feel intuitive,</span>
+                <span class="statement__line">and the ordinary feel exceptional.</span>
+            </span>
+        </h2>
     </section>
 </div>
 

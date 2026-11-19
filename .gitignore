@@ -1,3 +1,7 @@
 # Local-only tuning panel; main.js loads it only if present
 js/modules/hero-debug.js
 css/hero-debug.css
+
+# Arc: the export profile and the import log stay on this machine
+arc.profile.json
+ARC-IMPORTS.md

@@ -47,4 +47,21 @@ if (lenis) {
   gsap.ticker.lagSmoothing(0);
 }
 
+/* Scrollbar changes
+   lenis.stop() hides the page's scrollbar (overflow: clip) and lenis.start() brings it back,
+   which changes the page width by the scrollbar's width without a window resize, so
+   ScrollTrigger doesn't re-measure. A pin measured without the scrollbar (during the
+   preloader) then stays that much too wide and the page scrolls sideways. Refresh when the
+   page width changes but the window's doesn't; real resizes ScrollTrigger handles itself. */
+let pageWidth = document.documentElement.clientWidth;
+let windowWidth = window.innerWidth;
+
+new ResizeObserver(() => {
+  const page = document.documentElement.clientWidth;
+  const changedByScrollbar = page !== pageWidth && window.innerWidth === windowWidth;
+  pageWidth = page;
+  windowWidth = window.innerWidth;
+  if (changedByScrollbar) ScrollTrigger.refresh();
+}).observe(document.documentElement);
+
 export { gsap, ScrollTrigger, SplitText, lenis, reducedMotion, MOTION };

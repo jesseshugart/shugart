@@ -18,6 +18,7 @@ import { init as initNavExpand } from './modules/nav-expand.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initHeroIntro } from './modules/hero-intro.js';
+import { init as initStatement } from './modules/statement.js';
 import { init as initPreloader } from './modules/preloader.js';
 
 initHeroVideo();
@@ -33,6 +34,7 @@ initNavExpand();
 initNavBackdrop();
 initSoundWave();
 initHeroIntro();
+initStatement();
 initPreloader();
 
 /* Local-only tuning panel (gitignored). Where the file doesn't exist, the failed
