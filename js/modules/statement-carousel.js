@@ -1,0 +1,122 @@
+/**
+ * Statement carousel (prototype, slide-one-test.html)
+ *
+ * A full-screen carousel pinned while scrolling: one stretch of scroll per slide, a
+ * segmented progress bar per slide, and a clip-path wipe when the scroll crosses into the
+ * next slide. Rebuilt from the behaviour of Arc's Wide Display Scroll Carousel
+ * (eagency-scroll-carousel): its 3 viewport heights per slide (15 for 5) and its 1 s
+ * power4.inOut wipe. Its images, parallax, marquee titles, tags and nav are left out.
+ *
+ * Each bar shows where the visitor is in its slide's stretch. A slide's animation doesn't
+ * follow the scroll: it is triggered at the stretch's halfway mark, played forward when the
+ * scroll crosses it going down and backward when it crosses it going up. A slide's content
+ * subscribes through the `half` option (called with true past the mark, false before it);
+ * `progress` (0 to 1 through the stretch) is there too, for anything that does need it.
+ * Nothing in a slide has its own ScrollTrigger.
+ *
+ *   init({ half: { 0: (past) => scene.setCalm(past) } })
+ *
+ * Markup:
+ *   <section class="statement-carousel">
+ *     <div class="statement-carousel__slide">…</div>   (one per slide, in order)
+ *     <div class="statement-carousel__progress"></div> (bars are added here)
+ */
+
+import { gsap, ScrollTrigger, MOTION } from '../core/setup.js';
+
+const PIN_PER_SLIDE = 3;      // viewport heights of scrolling per slide (Arc: pinLength 15 over 5 slides)
+const TRIGGER_AT = 0.5;       // share of a slide's stretch where its animation plays (back: reverses)
+const WIPE_DURATION = 1;      // seconds (Arc: duration)
+const WIPE_EASE = 'power4.inOut';
+
+const SHOWN = 'inset(0% 0% 0% 0%)';
+const BELOW = 'inset(100% 0% 0% 0%)';  // collapsed onto the bottom edge
+const ABOVE = 'inset(0% 0% 100% 0%)';  // collapsed onto the top edge
+
+export function init({ progress = {}, half = {} } = {}) {
+  const section = document.querySelector('.statement-carousel');
+  if (!section) return;
+
+  const slides = [...section.querySelectorAll('.statement-carousel__slide')];
+  const track = section.querySelector('.statement-carousel__progress');
+  if (!slides.length || !track) return;
+
+  const bars = slides.map(() => {
+    const bar = document.createElement('div');
+    bar.className = 'statement-carousel__bar';
+    track.append(bar);
+    return bar;
+  });
+
+  const total = slides.length;
+  let active = 0;
+  const past = slides.map(() => false); // per slide: is the scroll past its halfway mark?
+
+  // Hands each slide its own progress (its bar, and its subscriber if any), and tells a slide's
+  // `half` subscriber only when the scroll crosses its halfway mark, in either direction.
+  function report(value) {
+    bars.forEach((bar, i) => {
+      const p = gsap.utils.clamp(0, 1, value * total - i);
+      bar.style.setProperty('--progress', p);
+      progress[i]?.(p);
+      const isPast = p >= TRIGGER_AT;
+      if (isPast !== past[i]) {
+        past[i] = isPast;
+        half[i]?.(isPast);
+      }
+    });
+  }
+
+  // The next slide wipes up from the bottom over the current one, which wipes away upwards;
+  // going back, the reverse. A new change mid-wipe takes over from wherever the wipe is.
+  function show(index) {
+    if (index === active) return;
+    const forward = index > active;
+    const from = slides[active];
+    const to = slides[index];
+
+    gsap.killTweensOf(slides);
+    slides.forEach((slide) => {
+      if (slide !== from && slide !== to) gsap.set(slide, { clipPath: BELOW, zIndex: 0 });
+    });
+    gsap.set(from, { zIndex: 1 });
+    gsap.set(to, { zIndex: 2 });
+
+    gsap.fromTo(to, { clipPath: forward ? BELOW : ABOVE }, { clipPath: SHOWN, duration: WIPE_DURATION, ease: WIPE_EASE });
+    gsap.to(from, { clipPath: forward ? ABOVE : BELOW, duration: WIPE_DURATION, ease: WIPE_EASE });
+    active = index;
+  }
+
+  const mm = gsap.matchMedia();
+
+  mm.add(MOTION.allow, () => {
+    active = 0;
+    slides.forEach((slide, i) => gsap.set(slide, { clipPath: i === 0 ? SHOWN : BELOW, zIndex: i === 0 ? 1 : 0 }));
+
+    ScrollTrigger.create({
+      trigger: section,
+      start: 'top top',
+      end: () => `+=${window.innerHeight * PIN_PER_SLIDE * total}`,
+      pin: true,
+      invalidateOnRefresh: true,
+      onUpdate: (self) => {
+        report(self.progress);
+        show(Math.min(total - 1, Math.floor(self.progress * total)));
+      },
+    });
+    report(0);
+
+    return () => gsap.killTweensOf(slides);
+  });
+
+  // Reduced motion: no pin and no wipes; the slides stack as plain screens, each complete.
+  mm.add(MOTION.reduce, () => {
+    section.classList.add('is-static');
+    bars.forEach((bar) => bar.style.setProperty('--progress', 1));
+    slides.forEach((slide, i) => {
+      progress[i]?.(1);
+      half[i]?.(true);
+    });
+    return () => section.classList.remove('is-static');
+  });
+}

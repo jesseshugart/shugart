@@ -1,0 +1,103 @@
+/* ==========================================================================
+   Statement carousel (prototype, slide-one-test.html)
+   Pinned and driven by js/modules/statement-carousel.js.
+   ========================================================================== */
+
+.statement-carousel {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background: #000;
+}
+
+.statement-carousel__slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 64px; /* lines up with the header */
+  background: #000;
+}
+
+/* Testing aid: which slide is on screen. */
+.statement-carousel__label {
+  position: absolute;
+  top: 140px;
+  left: 64px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.statement-carousel__line {
+  position: relative;
+  z-index: 1;
+  max-width: 44%;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+  font-size: clamp(2rem, 3.6vw, 4rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #d6d6d6;
+}
+
+/* The slide's visual, on the right; the text keeps the left. */
+.statement-carousel__visual {
+  position: absolute;
+  top: 12%;
+  bottom: 18%;
+  right: 64px;
+  width: 50%;
+  pointer-events: none;
+}
+
+.statement-carousel__visual canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* One bar per slide, each filling as its slide is scrolled through. */
+.statement-carousel__progress {
+  position: absolute;
+  z-index: 3;
+  left: 64px;
+  right: 64px;
+  bottom: 48px;
+  display: flex;
+  gap: 16px;
+}
+
+.statement-carousel__bar {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.statement-carousel__bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  transform-origin: left center;
+  transform: scaleX(var(--progress, 0));
+}
+
+/* Reduced motion: no pin or wipes; the slides stack as plain screens. */
+.statement-carousel.is-static {
+  height: auto;
+}
+
+.statement-carousel.is-static .statement-carousel__slide {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+}
+
+.statement-carousel.is-static .statement-carousel__progress {
+  display: none;
+}
