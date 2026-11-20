@@ -1,0 +1,206 @@
+/* ==========================================================================
+   Project menu (slide-one-test.html): the statement carousel's last slide.
+   Driven by js/modules/project-menu.js. The field shows through from behind.
+   ========================================================================== */
+
+/* The carousel hides the system pointer over the field; the menu wants it back. */
+.statement-carousel__slide--menu {
+  cursor: url('../assets/images/cursor-arrow.svg') 2 2, auto;
+}
+
+/* The statement's progress bars aren't the menu's. */
+.statement-carousel__progress {
+  transition: opacity 0.4s;
+}
+.statement-carousel.is-menu .statement-carousel__progress {
+  opacity: 0;
+}
+
+.project-menu {
+  position: relative;
+  z-index: 3;
+  width: 42%;
+  /* Undo the bare nav rules in base.css and nav.css (meant for the header's pill). */
+  display: block;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+}
+
+.project-menu__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-menu__item {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12em 0;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+  font-size: clamp(1.4rem, 2.3vw, 2.6rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #d6d6d6;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.3s, color 0.3s;
+}
+
+/* The number, top left of its title (as the unfolding menu sets it). */
+.project-menu__index {
+  align-self: flex-start;
+  width: 2.6em;
+  flex: none;
+  margin-top: 0.35em;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* The rest of the title, unfolding from zero width (made by the module). */
+.project-menu__body {
+  display: inline-block;
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* The slanted divider after each title, drawn in as it unfolds. */
+.project-menu__divider {
+  flex: none;
+  width: 1px;
+  height: 1.1em;
+  margin: 0 0.6em;
+  background: currentColor;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+/* Pages that don't exist yet. */
+.project-menu__item[data-soon] {
+  cursor: default;
+}
+.project-menu__soon {
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 20px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.project-menu__list.has-active .project-menu__item:not(.is-active) {
+  opacity: 0.35;
+}
+.project-menu__item.is-active {
+  color: #fff;
+}
+.project-menu__item:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.6);
+  outline-offset: 4px;
+}
+
+/* The preview cards: one stage to the right of the list. */
+.project-menu__stage {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 42%;
+  right: 0;
+  pointer-events: none;
+}
+
+.project-menu__card {
+  position: absolute;
+  inset: 0;
+  color: #fff;
+}
+
+.project-menu__img {
+  position: absolute;
+  overflow: hidden;
+  background: #111;
+  will-change: clip-path;
+}
+.project-menu__img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.project-menu__img.is-contain {
+  background: #fff;
+}
+
+/* Entries without artwork yet. */
+.project-menu__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(135deg, #161616 0 10px, #1d1d1d 10px 20px);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.project-menu__title {
+  position: absolute;
+  max-width: 60%;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-extralight);
+  font-size: clamp(2.4rem, 4.6vw, 5rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.project-menu__tags {
+  position: absolute;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.project-menu__desc {
+  position: absolute;
+  width: 250px;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Variant 1: a tall image bottom right, opening upwards. */
+.project-menu__card--v1 .project-menu__img { right: 64px; bottom: 12%; width: clamp(200px, 20vw, 300px); aspect-ratio: 300 / 460; }
+.project-menu__card--v1 .project-menu__title { left: 0; top: 22%; }
+.project-menu__card--v1 .project-menu__tags { left: 0; bottom: 20%; }
+.project-menu__card--v1 .project-menu__desc { left: 18%; top: 42%; }
+
+/* Variant 2: a square image top right, opening leftwards. */
+.project-menu__card--v2 .project-menu__img { right: 64px; top: 14%; width: clamp(240px, 24vw, 400px); aspect-ratio: 1; }
+.project-menu__card--v2 .project-menu__title { left: 0; bottom: 22%; }
+.project-menu__card--v2 .project-menu__tags { left: 0; top: 18%; }
+.project-menu__card--v2 .project-menu__desc { right: 64px; bottom: 12%; }
+
+/* Variant 3: a tall image bottom left, opening rightwards. */
+.project-menu__card--v3 .project-menu__img { left: 4%; bottom: 12%; width: clamp(200px, 19vw, 300px); aspect-ratio: 3 / 4; }
+.project-menu__card--v3 .project-menu__title { right: 64px; top: 22%; text-align: right; }
+.project-menu__card--v3 .project-menu__tags { right: 64px; bottom: 20%; }
+.project-menu__card--v3 .project-menu__desc { right: 64px; top: 48%; }
+
+/* Reduced motion: the carousel's slides stack, so the menu is a plain screen. */
+.statement-carousel.is-static .project-menu__item {
+  transform: none !important;
+}

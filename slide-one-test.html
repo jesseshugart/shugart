@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/hero.css">
     <link rel="stylesheet" href="./css/statement-carousel.css">
+    <link rel="stylesheet" href="./css/project-menu.css">
     <link rel="stylesheet" href="./css/nav.css">
     <link rel="stylesheet" href="./css/preloader.css">
     <link rel="stylesheet" href="./css/cursor.css">
@@ -116,6 +117,46 @@
         <div class="statement-carousel__slide">
             <span class="statement-carousel__label">Slide 4</span>
             <p class="statement-carousel__line">AI-Ready Design</p>
+        </div>
+        <!-- The project menu: the carousel's last slide, so the field carries on behind it (project-menu.js).
+             Each entry's card comes from its data attributes; data-bg is kept for the WebGL background. -->
+        <div class="statement-carousel__slide statement-carousel__slide--menu">
+            <nav class="project-menu" aria-label="Projects">
+                <ol class="project-menu__list">
+                    <li><a class="project-menu__item" href="./ohio-ds.html" data-variant="1"
+                        data-img="./assets/images/projects/ohio-design-system/card.webp"
+                        data-bg="./assets/images/projects/ohio-design-system/bg.webp"
+                        data-tags="Design system, Storybook, WCAG 2.2"
+                        data-desc="The standard that hundreds of state department websites and internal applications follow">State of Ohio Design System</a></li>
+                    <li><a class="project-menu__item" data-soon data-variant="2"
+                        data-tags="Product redesign, Accessibility, Section 508"
+                        data-desc="A year-long redesign of the state's identity platform, for citizens and state staff">OHID</a></li>
+                    <li><a class="project-menu__item" href="./spoek.html" data-variant="3"
+                        data-img="./assets/images/projects/spoek/card.webp"
+                        data-bg="./assets/images/projects/spoek/bg.webp"
+                        data-tags="Component library, Front-end, AI-assisted workflow"
+                        data-desc="The component library for xStreamSoft's identity and access product, designed and built by hand">Spoek</a></li>
+                    <li><a class="project-menu__item" data-soon data-variant="1"
+                        data-tags="To come"
+                        data-desc="Descriptor to come">Arc</a></li>
+                    <li><a class="project-menu__item" href="./xstreamsoft.html" data-variant="2"
+                        data-img="./assets/images/projects/xstreamsoft/card.webp"
+                        data-bg="./assets/images/projects/xstreamsoft/bg.webp"
+                        data-tags="Branding, Logo design, Style guide"
+                        data-desc="Logo, brand strategy and style guide for a software company">xStreamSoft</a></li>
+                    <li><a class="project-menu__item" href="./nationwide.html" data-variant="3" data-fit="contain"
+                        data-img="./assets/images/projects/nationwide/card.webp"
+                        data-bg="./assets/images/projects/nationwide/bg.webp"
+                        data-tags="Visual design, Illustration, Web design"
+                        data-desc="The UX visual designer for Nationwide Financial">Nationwide Financial</a></li>
+                    <li><a class="project-menu__item" data-soon data-variant="1"
+                        data-img="./assets/images/projects/ac-lens/card.webp"
+                        data-bg="./assets/images/projects/ac-lens/bg.webp"
+                        data-tags="eCommerce, UX research, Front-end"
+                        data-desc="UX/UI design and front-end build for five eCommerce storefronts, including Walmart Contacts">AC Lens (National Vision)</a></li>
+                </ol>
+            </nav>
+            <div class="project-menu__stage" aria-hidden="true"></div>
         </div>
         <div class="statement-carousel__progress" aria-hidden="true"></div>
     </section>

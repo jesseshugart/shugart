@@ -26,6 +26,10 @@ import { createNoise } from '../core/noise.js';
 
 /* Every control, with defaults that reproduce the Magnetic reference. Units: one dash length. */
 export const DEFAULTS = {
+  // The dashes on or off everywhere (not keyframed). Off for now: Jesse is judging the glyph
+  // layer on its own and may drop the lines; the layers behind them still draw.
+  linesOn: false,
+
   // The grid (counts can change between keyframes: dashes fade in and out at the edges)
   columns: 8,
   rows: 44,
@@ -54,6 +58,7 @@ export const DEFAULTS = {
   patFace: 0,           // Face: the Wave's current, with regions of checkered squares (face.png)
   patLand: 0,           // Terrain: the sheet raised into a natural landscape (terrain-map.png)
   patLength: 0,         // Gradient waves: dashes lengthen along waves until they join into lines (vertical gradient-waves.png)
+  patImage: 0,          // Image contours: an image redrawn by the dashes (the project menu's backgrounds; setImage)
 
   // Wave (also turns the dashes in Face)
   flowAmount: 1,        // how far dashes turn, 1 = a quarter turn
@@ -106,6 +111,45 @@ export const DEFAULTS = {
   lengthPhase: 0,       // slides the waves along (keyframe it to move them)
   lengthJitter: 0.4,    // broken dashes shortened at random (none where they join)
   lengthStagger: 0.5,   // each line slid along at random, so the breaks don't line up across lines
+
+  // Image contours (the image comes from setImage; with none, this pattern has no effect)
+  imageLift: 1.5,       // each row lifted by the brightness under it, in rows: contour lines, face-on
+  imageHeight: 0,       // the sheet raised by brightness, in dash lengths: a relief, seen when tilted
+  imageWeight: 1.2,     // dashes thicker where it's bright (times)
+  imageFill: 0.4,       // dashes shortened where it's dark, 1 gone in black: the lines break up
+  imageAuto: true,      // each picture's own darkest and brightest parts become black and white first
+  imageDetail: 0.6,     // 0 soft (only the big shapes), 1 every detail of the picture
+  imageBlack: 0.05,     // levels: brightness at or under this counts as black
+  imageWhite: 0.85,     // and at or over this as white
+  imageGamma: 1,        // over 1 darker mid-tones, under 1 lighter
+  imageLevels: 0,       // 0 smooth, else this many steps: terraces, like a contour map's bands
+  imageInvert: false,   // dark lifts instead of bright
+  imageZoom: 1,         // the image scaled within the field (it covers the field at 1)
+  imageX: 0,            // and slid, -1 to 1
+  imageY: 0,
+
+  // Glyphs (a layer behind the dashes: the picture from setImage redrawn as characters, one per
+  // cell, picked by brightness from glyphChars, darkest first; references/ascii/glyph-style.png)
+  glyphAmount: 0,       // the layer's strength, 0 off to 1 (keyframe it to bring the glyphs in)
+  glyphChars: '.=1/0',  // the ramp, darkest to brightest (a space is an empty cell)
+  glyphSize: 14,        // a cell's height, in CSS pixels
+  glyphAspect: 0.62,    // a cell's width, as a share of its height
+  glyphBold: true,
+  glyphAuto: true,      // the picture's own darkest and brightest parts become black and white first
+  glyphBlack: 0.05,     // levels: at or under this counts as black
+  glyphWhite: 0.85,     // and at or over this as white
+  glyphGamma: 1,        // over 1 darker mid-tones
+  glyphInvert: false,
+  glyphCutoff: 0.15,    // cells darker than this stay empty: the background drops out
+  glyphDim: 0.06,       // share of cells drawn dimmer at any moment (changing over time)
+  glyphDimLevel: 0.35,  // how bright a dimmed cell is
+  glyphFlicker: 0.03,   // share of cells switched to a neighbouring glyph at each change
+  glyphRate: 6,         // changes a second (flicker and dimming)
+  glyphSwap: 0.6,       // seconds a new picture takes to replace the last
+  glyphZoom: 1,         // the picture within the screen (it covers the screen at 1)
+  glyphX: 0,            // and slid, -1 to 1
+  glyphY: 0,
+  glyphColor: '#e8e8e8',
 
   // Magnetic (the disruption around the focus)
   focusX: 0,            // -1 (left edge) to 1 (right edge)
@@ -169,18 +213,32 @@ export const DEFAULTS = {
 
 /* Controls that stay the same for the whole scene and aren't part of keyframes: how dashes
    move, and the cursor. */
-export const GLOBAL_KEYS = ['response', 'bounce', 'ripple', 'cursorOn', 'cursorFollow', 'cursorMomentum', 'cursorBoost'];
+export const GLOBAL_KEYS = ['linesOn', 'response', 'bounce', 'ripple', 'cursorOn', 'cursorFollow', 'cursorMomentum', 'cursorBoost'];
 
 export const BEHAVIORS = ['fan', 'mirror', 'swirl'];
 
-export const PATTERNS = ['fan', 'flow', 'pack', 'weight', 'static', 'face', 'land', 'length'];
+export const PATTERNS = ['fan', 'flow', 'pack', 'weight', 'static', 'face', 'land', 'length', 'image'];
 export const PATTERN_KEYS = {
   fan: 'patFan', flow: 'patFlow', pack: 'patPack', weight: 'patWeight', static: 'patStatic', face: 'patFace', land: 'patLand',
-  length: 'patLength',
+  length: 'patLength', image: 'patImage',
 };
 export const PATTERN_NAMES = {
   fan: 'Magnetic', flow: 'Wave', pack: 'Separation', weight: 'DNA', static: 'Static', face: 'Face', land: 'Terrain',
-  length: 'Gradient waves',
+  length: 'Gradient waves', image: 'Image contours',
+};
+
+// Character sets for Glyphs, darkest first (the panel's Glyph set choice; any text works).
+export const GLYPH_SETS = {
+  '.=1/0': 'Shard (glyph-style)',
+  '.:-=+*#%@': 'Classic ASCII',
+  '.,:;irsXA253hMHGS#9B&@': 'Long ASCII ramp',
+  '01': 'Binary',
+  '.0123456789': 'Digits',
+  '.-+x#': 'Plus and cross',
+  '\u00b7\u2219\u2022\u25cf': 'Dots',
+  '\u2591\u2592\u2593\u2588': 'Blocks',
+  '.\u2500\u253c\u2588': 'Box lines',
+  '.:/\\|_-=': 'Slashes',
 };
 
 // Shapes: the panel's Shape choice, as the amounts it sets.
@@ -240,6 +298,16 @@ export const REFERENCE_LOOKS = {
     columns: 24, rows: 48, dashLength: 0.6, dashThickness: 0.11, gapX: 0, rowPitch: 0.3,
     focusX: 0, focusY: 0, lengthAngle: 30, lengthWavelength: 8, lengthCurl: 0.35, lengthMin: 0.2, lengthSharpness: 1,
     lengthPhase: 0, lengthJitter: 0.4, lengthStagger: 0.5,
+  },
+  // Many thin rows of joined dashes across the screen, each lifted by the picture: contour lines.
+  image: {
+    ...FLAT, ...ONLY('image'),
+    fieldHeight: 0.8, fieldWidth: 0.9, constrain: false, scale: 1, positionX: 0, positionY: 0,
+    columns: 120, rows: 64, dashLength: 0.25, dashThickness: 0.025, gapX: 0, rowPitch: 0.25,
+    focusX: 0, focusY: 0, drape: 1,
+    imageLift: 1.5, imageHeight: 0, imageWeight: 1.2, imageFill: 0.4, imageAuto: true, imageDetail: 0.6,
+    imageBlack: 0.05, imageWhite: 0.85,
+    imageGamma: 1, imageLevels: 0, imageInvert: false, imageZoom: 1, imageX: 0, imageY: 0,
   },
 };
 
@@ -332,6 +400,249 @@ export function createField(container, initial = {}) {
 
   let time = 0;
   let onScreen = true;
+
+  /* The glyph layer, drawn before the dashes in the same renderer: one full-screen quad whose
+     shader splits the screen into cells, reads the picture's brightness at each cell (from a
+     mip level about a cell in size, so a cell averages its patch), and draws the glyph that
+     brightness picks from an atlas of the character set. A new picture crossfades in over
+     glyphSwap seconds (the brightness blends, so glyphs step through the ramp). */
+  const glyphScene = new THREE.Scene();
+  const glyphCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const glyphUniforms = {
+    uPrev: { value: null }, uNext: { value: null }, uSwap: { value: 1 },
+    uPrevFit: { value: new THREE.Vector2(1, 1) }, uNextFit: { value: new THREE.Vector2(1, 1) },
+    uPrevRange: { value: new THREE.Vector2(0, 1) }, uNextRange: { value: new THREE.Vector2(0, 1) },
+    uPrevLod: { value: 0 }, uNextLod: { value: 0 },
+    uAtlas: { value: null }, uCount: { value: 1 },
+    uCell: { value: new THREE.Vector2(9, 14) },
+    uRes: { value: new THREE.Vector2(1, 1) },
+    uAuto: { value: 1 }, uBlack: { value: 0 }, uWhite: { value: 1 }, uGamma: { value: 1 }, uInvert: { value: 0 },
+    uCutoff: { value: 0 }, uDim: { value: 0 }, uDimLevel: { value: 0.35 }, uFlicker: { value: 0 },
+    uRate: { value: 6 }, uTime: { value: 0 }, uZoom: { value: 1 }, uShift: { value: new THREE.Vector2() },
+    uInk: { value: new THREE.Color() }, uOpacity: { value: 0 },
+  };
+  const glyphMaterial = new THREE.ShaderMaterial({
+    uniforms: glyphUniforms,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uPrev, uNext, uAtlas;
+      uniform float uSwap, uPrevLod, uNextLod, uCount, uAuto, uBlack, uWhite, uGamma, uInvert;
+      uniform float uCutoff, uDim, uDimLevel, uFlicker, uRate, uTime, uZoom, uOpacity;
+      uniform vec2 uPrevFit, uNextFit, uPrevRange, uNextRange, uCell, uRes, uShift;
+      uniform vec3 uInk;
+
+      float hash(vec2 p, float s) { return fract(sin(dot(p, vec2(127.1, 311.7)) + s * 74.7) * 43758.5453); }
+
+      // A picture's brightness at screen point p (0 to 1), covering the screen; black outside it.
+      float bright(sampler2D tex, vec2 fit, vec2 range, float lod, vec2 p) {
+        vec2 uv = 0.5 + (p - 0.5) * fit / uZoom - uShift;
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+        float l = dot(textureLod(tex, uv, lod).rgb, vec3(0.2126, 0.7152, 0.0722));
+        return uAuto > 0.5 ? clamp((l - range.x) / (range.y - range.x), 0.0, 1.0) : l;
+      }
+
+      void main() {
+        vec2 cell = floor(gl_FragCoord.xy / uCell);
+        vec2 local = fract(gl_FragCoord.xy / uCell);
+        vec2 p = (cell + 0.5) * uCell / uRes;
+        float raw = bright(uNext, uNextFit, uNextRange, uNextLod, p);
+        if (uSwap < 1.0) raw = mix(bright(uPrev, uPrevFit, uPrevRange, uPrevLod, p), raw, uSwap);
+        float l = pow(clamp((raw - uBlack) / max(1e-3, uWhite - uBlack), 0.0, 1.0), uGamma);
+        if (uInvert > 0.5) l = 1.0 - l;
+        if (l < uCutoff) discard;
+
+        // The glyph: brightness through the ramp, sometimes a neighbour (the flicker).
+        float t = (l - uCutoff) / max(1e-3, 1.0 - uCutoff);
+        float index = min(uCount - 1.0, floor(t * uCount));
+        float tick = floor(uTime * uRate + hash(cell, 3.0) * 7.0);
+        if (hash(cell, tick) < uFlicker) index = clamp(index + (hash(cell, tick + 0.5) < 0.5 ? -1.0 : 1.0), 0.0, uCount - 1.0);
+        float slow = floor(uTime * uRate * 0.25 + hash(cell, 5.0) * 7.0);
+        float shade = hash(cell, slow + 20.0) < uDim ? uDimLevel : 1.0;
+
+        float ink = texture2D(uAtlas, vec2((index + local.x) / uCount, local.y)).a;
+        if (ink < 0.01) discard;
+        gl_FragColor = vec4(uInk * shade, ink * uOpacity);
+      }
+    `,
+  });
+  const glyphQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glyphMaterial);
+  glyphQuad.frustumCulled = false;
+  glyphScene.add(glyphQuad);
+  renderer.autoClear = false;
+
+  // The atlas: every character of the set in a row, white, one cell each (cells as tall as
+  // ATLAS_CELL pixels, as wide as glyphAspect of that). Rebuilt when the set, shape or weight changes.
+  const ATLAS_CELL = 64;
+  let atlasKey = '';
+  function updateAtlas() {
+    const chars = Array.from(String(state.glyphChars || ' '));
+    const key = `${chars.join('')}|${state.glyphAspect}|${state.glyphBold}`;
+    if (key === atlasKey) return;
+    atlasKey = key;
+    const cw = Math.max(8, Math.round(ATLAS_CELL * clamp(state.glyphAspect, 0.2, 2)));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw * chars.length;
+    canvas.height = ATLAS_CELL;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${state.glyphBold ? 700 : 400} ${Math.round(ATLAS_CELL * 0.78)}px ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace`;
+    chars.forEach((ch, i) => ctx.fillText(ch, cw * (i + 0.5), ATLAS_CELL * 0.54));
+    glyphUniforms.uAtlas.value?.dispose();
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    glyphUniforms.uAtlas.value = texture;
+    glyphUniforms.uCount.value = chars.length;
+  }
+
+  // Each picture's texture, made with its brightness maps (picture.map.texture).
+  const glyphSwap = { from: null, to: null, t: 1 };
+  function glyphPicture(map) {
+    if (!map || glyphSwap.to === map) return;
+    glyphSwap.from = glyphSwap.to && picture.mix > 0.01 ? glyphSwap.to : map;
+    glyphSwap.to = map;
+    glyphSwap.t = glyphSwap.from === map ? 1 : 0;
+  }
+  // Cover-fit and mip level for one picture on a screen of this aspect and cell size (device px).
+  function fitFor(map, viewW, viewH, cellH, fit, lodKey) {
+    const viewAspect = viewW / viewH;
+    if (map.aspect > viewAspect) fit.set(viewAspect / map.aspect, 1);
+    else fit.set(1, map.aspect / viewAspect);
+    const texelsPerCell = (cellH * map.texture.image.height * fit.y) / viewH / Math.max(0.05, state.glyphZoom);
+    glyphUniforms[lodKey].value = Math.max(0, Math.log2(Math.max(1, texelsPerCell)));
+  }
+  function drawGlyphs(dt) {
+    const strength = clamp(state.glyphAmount, 0, 1) * picture.mix * clamp(state.opacity, 0, 1);
+    if (strength < 0.001 || !glyphSwap.to) return;
+    updateAtlas();
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const ratio = renderer.getPixelRatio();
+    const cellH = Math.max(3, state.glyphSize) * ratio;
+    const u = glyphUniforms;
+    glyphSwap.t = reducedMotion ? 1 : Math.min(1, glyphSwap.t + dt / Math.max(0.01, state.glyphSwap));
+    u.uPrev.value = glyphSwap.from.texture;
+    u.uNext.value = glyphSwap.to.texture;
+    u.uSwap.value = glyphSwap.t * glyphSwap.t * (3 - 2 * glyphSwap.t);
+    fitFor(glyphSwap.from, size.x, size.y, cellH, u.uPrevFit.value, 'uPrevLod');
+    fitFor(glyphSwap.to, size.x, size.y, cellH, u.uNextFit.value, 'uNextLod');
+    u.uPrevRange.value.set(glyphSwap.from.low, glyphSwap.from.high);
+    u.uNextRange.value.set(glyphSwap.to.low, glyphSwap.to.high);
+    u.uCell.value.set(cellH * clamp(state.glyphAspect, 0.2, 2), cellH);
+    u.uRes.value.copy(size);
+    u.uAuto.value = state.glyphAuto ? 1 : 0;
+    u.uBlack.value = state.glyphBlack;
+    u.uWhite.value = state.glyphWhite;
+    u.uGamma.value = Math.max(0.05, state.glyphGamma);
+    u.uInvert.value = state.glyphInvert ? 1 : 0;
+    u.uCutoff.value = clamp(state.glyphCutoff, 0, 0.99);
+    u.uDim.value = reducedMotion ? 0 : clamp(state.glyphDim, 0, 1);
+    u.uDimLevel.value = clamp(state.glyphDimLevel, 0, 1);
+    u.uFlicker.value = reducedMotion ? 0 : clamp(state.glyphFlicker, 0, 1);
+    u.uRate.value = Math.max(0, state.glyphRate);
+    u.uTime.value = time;
+    u.uZoom.value = Math.max(0.05, state.glyphZoom);
+    u.uShift.value.set(state.glyphX * 0.5, state.glyphY * 0.5);
+    u.uInk.value.set(state.glyphColor);
+    u.uOpacity.value = strength;
+    renderer.render(glyphScene, glyphCamera);
+  }
+
+  /* The picture for Image contours: an image's brightness, read once into small maps (their
+     long sides PICTURE_SIZES samples, finest first; Detail blends between them) and sampled
+     smoothly under each dash. Its own darkest and brightest (2nd and 98th percentiles) are
+     kept for Auto levels. setImage swaps it, so
+     the dashes spring from one picture's shape to the next; `mix` eases the picture in when
+     there was none and out when it's cleared (the old map is kept until it's gone). Maps are
+     cached by URL. */
+  const PICTURE_SIZES = [256, 96, 36];
+  const pictures = new Map();
+  const picture = { map: null, mix: 0, target: 0, url: null };
+  function readPicture(url) {
+    if (pictures.has(url)) return pictures.get(url);
+    const job = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        const levels = PICTURE_SIZES.map((size) => {
+          const k = size / Math.max(img.naturalWidth, img.naturalHeight);
+          const w = Math.max(1, Math.round(img.naturalWidth * k));
+          const h = Math.max(1, Math.round(img.naturalHeight * k));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          const rgba = ctx.getImageData(0, 0, w, h).data;
+          const data = new Float32Array(w * h);
+          for (let i = 0; i < data.length; i++) {
+            data[i] = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
+          }
+          return { data, w, h };
+        });
+        const sorted = Float32Array.from(levels[0].data).sort();
+        const low = sorted[Math.floor(sorted.length * 0.02)];
+        const high = sorted[Math.floor(sorted.length * 0.98)];
+        // The image itself as a texture, for the glyph layer (mipmapped: a cell reads a patch's average).
+        const texture = new THREE.Texture(img);
+        texture.colorSpace = THREE.NoColorSpace;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.needsUpdate = true;
+        resolve({ levels, texture, aspect: img.naturalWidth / img.naturalHeight, low, high: Math.max(high, low + 0.02) });
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+    pictures.set(url, job);
+    job.catch(() => pictures.delete(url));
+    return job;
+  }
+  function setImage(url) {
+    picture.url = url || null;
+    if (!url) {
+      picture.target = 0;
+      return Promise.resolve();
+    }
+    return readPicture(url).then((map) => {
+      if (picture.url !== url) return; // another was asked for meanwhile
+      glyphPicture(map);
+      picture.map = map;
+      picture.target = 1;
+    }, () => {});
+  }
+  // Brightness at (u, v), 0 to 1 across the image (v down), bilinear in one of its maps.
+  function sample(level, u, v) {
+    const { data, w, h } = level;
+    const fx = u * (w - 1);
+    const fy = v * (h - 1);
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const x1 = Math.min(w - 1, x0 + 1);
+    const y1 = Math.min(h - 1, y0 + 1);
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const top = data[y0 * w + x0] * (1 - tx) + data[y0 * w + x1] * tx;
+    const bottom = data[y1 * w + x0] * (1 - tx) + data[y1 * w + x1] * tx;
+    return top * (1 - ty) + bottom * ty;
+  }
+  // At a detail (0 softest to 1 finest), blended between the maps; black outside the picture.
+  function brightness(u, v, detail) {
+    if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
+    const { levels } = picture.map;
+    const t = (1 - clamp(detail, 0, 1)) * (levels.length - 1);
+    const i = Math.min(levels.length - 2, Math.floor(t));
+    const f = t - i;
+    return sample(levels[i], u, v) * (1 - f) + sample(levels[i + 1], u, v) * f;
+  }
 
   /* The field's box on screen. The camera always shows the grid's natural height as the full
      view, so the box is a scale on the plane: Height (times Scale) of the screen's height, and
@@ -471,6 +782,34 @@ export function createField(container, initial = {}) {
     const lengthDir = state.lengthAngle * deg;
     const lengthK = (Math.PI * 2) / Math.max(0.5, state.lengthWavelength);
     const lengthMin = clamp(state.lengthMin, 0, 1);
+    // Image contours: the picture covers the field (as CSS's object-fit: cover), then levels.
+    const pI = picture.map ? amount('patImage') * picture.mix : 0;
+    let tone = null;
+    let imageAt = null;
+    if (pI > 0) {
+      const gridAspect = (width * box.kx) / Math.max(1e-3, height);
+      const wide = picture.map.aspect > gridAspect;
+      const cu = wide ? gridAspect / picture.map.aspect : 1; // share of the image across the field
+      const cv = wide ? 1 : picture.map.aspect / gridAspect;
+      const zoom = Math.max(0.05, state.imageZoom);
+      const black = state.imageBlack;
+      const span = Math.max(1e-3, state.imageWhite - black);
+      const gamma = Math.max(0.05, state.imageGamma);
+      const levels = Math.round(state.imageLevels);
+      const { low, high } = picture.map;
+      imageAt = (x, y) => brightness(
+        0.5 + ((x / width) * cu) / zoom + state.imageX * 0.5,
+        0.5 - ((y / Math.max(1e-3, height)) * cv) / zoom - state.imageY * 0.5,
+        state.imageDetail,
+      );
+      tone = (raw) => {
+        const v = state.imageAuto ? clamp((raw - low) / (high - low), 0, 1) : raw;
+        let l = clamp((v - black) / span, 0, 1) ** gamma;
+        if (state.imageInvert) l = 1 - l;
+        if (levels >= 2) l = Math.round(l * (levels - 1)) / (levels - 1);
+        return l;
+      };
+    }
 
     // Shape: lines, thickened into rectangles, or squares.
     const rectTh = THREE.MathUtils.lerp(state.dashThickness, state.dashLength * state.rectHeight, clamp(state.shapeRect, 0, 1));
@@ -609,6 +948,25 @@ export function createField(container, initial = {}) {
         tx += pLe * (d.hr - 0.5) * state.lengthStagger * pitchX;
         disruption += pLe * crest ** 3; // the cores of the joined bands
         randomness += pLe * (1 - joined) * clamp(state.lengthJitter, 0, 1);
+      }
+
+      // Image contours: each row is lifted by the brightness under it, so rows of joined dashes
+      // trace the picture like contour lines; each dash turns to follow its row's rise. The sheet
+      // can also rise in relief, dashes thicken where it's bright and break up where it's dark.
+      if (pI > 0) {
+        const l = tone(imageAt(x, y));
+        const lift = state.imageLift * state.rowPitch;
+        const half = pitchX / 2;
+        const rise = (tone(imageAt(x + half, y)) - tone(imageAt(x - half, y))) * lift;
+        const run = pitchX * box.kx;
+        ty += pI * l * lift;
+        ta += pI * Math.atan2(rise, run);
+        // The turned dash spans its cell's slope, so joined rows stay joined.
+        len *= 1 + pI * (Math.hypot(run, rise) / run - 1);
+        tz += pI * state.imageHeight * l;
+        th *= 1 + pI * state.imageWeight * l;
+        len *= 1 - pI * clamp(state.imageFill, 0, 1) * (1 - l);
+        disruption += pI * l; // the brightest parts
       }
 
       // Height: tension raises the sheet. The peaks are where red gathers.
@@ -760,9 +1118,18 @@ export function createField(container, initial = {}) {
     redColor.set(state.redColor);
     material.opacity = clamp(state.opacity, 0, 1);
     redMaterial.opacity = material.opacity;
-    const height = step(dt);
-    frame(height);
-    renderer.render(scene, camera);
+    picture.mix += (picture.target - picture.mix) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 4));
+    if (picture.target === 0 && picture.mix < 0.001) {
+      picture.mix = 0;
+      picture.map = null;
+    }
+    renderer.clear();
+    if (state.linesOn) {
+      const height = step(dt);
+      frame(height);
+      drawGlyphs(dt);
+      renderer.render(scene, camera);
+    } else drawGlyphs(dt);
   };
   gsap.ticker.add(tick);
 
@@ -782,6 +1149,9 @@ export function createField(container, initial = {}) {
         state[key] = value;
       }
     },
+    // The picture Image contours redraws (a URL), or null for none; resolves once it's in.
+    setImage,
+    get image() { return picture.url; },
     // Build room for a grid this size ahead of time (the keyframes' largest), so a glide never
     // has to rebuild partway through.
     reserve(columns, rows) {
@@ -805,6 +1175,10 @@ export function createField(container, initial = {}) {
       redMaterial.dispose();
       quad.dispose();
       material.dispose();
+      glyphMaterial.dispose();
+      glyphQuad.geometry.dispose();
+      glyphUniforms.uAtlas.value?.dispose();
+      pictures.forEach((job) => job.then((map) => map.texture.dispose(), () => {}));
       renderer.dispose();
       renderer.domElement.remove();
     },

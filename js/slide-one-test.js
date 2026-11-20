@@ -2,13 +2,14 @@
  * Entry for slide-one-test.html (FIELD-BRIEF.md)
  * Runs alongside main.js, which loads the setup and the hero; the statement module finds no
  * .statement on this page and does nothing. This sets up the carousel and the field, one
- * layer behind all four slides, and the choreography that moves the field between its
+ * layer behind all five slides (the fifth is the project menu), and the choreography that moves the field between its
  * keyframes as the carousel is scrolled (field-choreo.js).
  */
 
 import { init as initCarousel, TRIGGER_AT } from './modules/statement-carousel.js';
 import { createField } from './modules/field.js';
 import { createChoreo } from './modules/field-choreo.js';
+import { init as initProjectMenu } from './modules/project-menu.js';
 
 // The saved settings and keyframes (the panel's Save settings writes this file).
 const saved = await fetch(new URL('./modules/field-settings.json', import.meta.url))
@@ -19,7 +20,21 @@ const field = container ? createField(container, saved.settings) : null;
 const slides = document.querySelectorAll('.statement-carousel__slide').length;
 const choreo = field ? createChoreo(field, { keyframes: saved.keyframes, slides, triggerAt: TRIGGER_AT }) : null;
 
-const carousel = initCarousel({ onProgress: (value) => choreo?.update(value) });
+// The project menu is the carousel's last slide: its titles rise in when the carousel arrives
+// there and sink back when it leaves.
+const menu = initProjectMenu();
+// The hovered project's background is redrawn by the field (the Image contours pattern, where a
+// keyframe has it in); leaving the list clears it.
+document.addEventListener('project-menu:hover', ({ detail }) => field?.setImage(detail.bg));
+const section = document.querySelector('.statement-carousel');
+const carousel = initCarousel({
+  onProgress: (value) => choreo?.update(value),
+  onState: ({ started, index }) => {
+    const onMenu = started && index === slides - 1;
+    section?.classList.toggle('is-menu', onMenu);
+    menu?.show(onMenu);
+  },
+});
 
 /* Local-only control panel and timeline (gitignored). Where the file doesn't exist, the failed
    import is ignored and the page has the field and its keyframes alone. */
