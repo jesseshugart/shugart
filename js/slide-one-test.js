@@ -17,6 +17,7 @@ const saved = await fetch(new URL('./modules/field-settings.json', import.meta.u
 
 const container = document.querySelector('.statement-carousel__field');
 const field = container ? createField(container, saved.settings) : null;
+field?.loadPictures(saved.pictures); // glyph settings per project picture
 const slides = document.querySelectorAll('.statement-carousel__slide').length;
 const choreo = field ? createChoreo(field, { keyframes: saved.keyframes, slides, triggerAt: TRIGGER_AT }) : null;
 

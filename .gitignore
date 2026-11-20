@@ -8,3 +8,6 @@ js/modules/field-panel.js
 # Arc: the export profile and the import log stay on this machine
 arc.profile.json
 ARC-IMPORTS.md
+
+# Originals for tools/convert-images.mjs (only the WebP results are committed)
+images-in/

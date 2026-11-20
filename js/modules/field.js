@@ -406,6 +406,30 @@ export function createField(container, initial = {}) {
      mip level about a cell in size, so a cell averages its patch), and draws the glyph that
      brightness picks from an atlas of the character set. A new picture crossfades in over
      glyphSwap seconds (the brightness blends, so glyphs step through the ramp). */
+  /* Per picture: glyph settings for one picture only, over the keyframes' (pictureValues,
+     keyed by the picture's URL; only what's changed for it). g(key) is a glyph setting as
+     drawn: the picture's own value, else the keyframes'; while one picture crossfades into the
+     next, numbers and colours blend between the two pictures' values on the same clock as the
+     picture, and choices (the character set) switch halfway. */
+  const pictureValues = {};
+  const blendFrom = new THREE.Color();
+  const blendTo = new THREE.Color();
+  function g(key) {
+    const own = (map) => {
+      const v = map ? pictureValues[map.url]?.[key] : undefined;
+      return v === undefined ? state[key] : v;
+    };
+    const to = own(glyphSwap.to);
+    if (!glyphSwap.from || glyphSwap.from === glyphSwap.to || glyphSwap.t >= 1) return to;
+    const from = own(glyphSwap.from);
+    const t = glyphSwap.t * glyphSwap.t * (3 - 2 * glyphSwap.t);
+    if (typeof to === 'number' && typeof from === 'number') return from + (to - from) * t;
+    if (typeof to === 'string' && typeof from === 'string' && to.startsWith('#') && from.startsWith('#')) {
+      return `#${blendFrom.set(from).lerp(blendTo.set(to), t).getHexString()}`;
+    }
+    return t < 0.5 ? from : to;
+  }
+
   const glyphScene = new THREE.Scene();
   const glyphCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const glyphUniforms = {
@@ -480,11 +504,11 @@ export function createField(container, initial = {}) {
   const ATLAS_CELL = 64;
   let atlasKey = '';
   function updateAtlas() {
-    const chars = Array.from(String(state.glyphChars || ' '));
-    const key = `${chars.join('')}|${state.glyphAspect}|${state.glyphBold}`;
+    const chars = Array.from(String(g('glyphChars') || ' '));
+    const key = `${chars.join('')}|${g('glyphAspect')}|${g('glyphBold')}`;
     if (key === atlasKey) return;
     atlasKey = key;
-    const cw = Math.max(8, Math.round(ATLAS_CELL * clamp(state.glyphAspect, 0.2, 2)));
+    const cw = Math.max(8, Math.round(ATLAS_CELL * clamp(g('glyphAspect'), 0.2, 2)));
     const canvas = document.createElement('canvas');
     canvas.width = cw * chars.length;
     canvas.height = ATLAS_CELL;
@@ -492,7 +516,7 @@ export function createField(container, initial = {}) {
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `${state.glyphBold ? 700 : 400} ${Math.round(ATLAS_CELL * 0.78)}px ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace`;
+    ctx.font = `${g('glyphBold') ? 700 : 400} ${Math.round(ATLAS_CELL * 0.78)}px ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace`;
     chars.forEach((ch, i) => ctx.fillText(ch, cw * (i + 0.5), ATLAS_CELL * 0.54));
     glyphUniforms.uAtlas.value?.dispose();
     const texture = new THREE.CanvasTexture(canvas);
@@ -516,18 +540,18 @@ export function createField(container, initial = {}) {
     const viewAspect = viewW / viewH;
     if (map.aspect > viewAspect) fit.set(viewAspect / map.aspect, 1);
     else fit.set(1, map.aspect / viewAspect);
-    const texelsPerCell = (cellH * map.texture.image.height * fit.y) / viewH / Math.max(0.05, state.glyphZoom);
+    const texelsPerCell = (cellH * map.texture.image.height * fit.y) / viewH / Math.max(0.05, g('glyphZoom'));
     glyphUniforms[lodKey].value = Math.max(0, Math.log2(Math.max(1, texelsPerCell)));
   }
   function drawGlyphs(dt) {
-    const strength = clamp(state.glyphAmount, 0, 1) * picture.mix * clamp(state.opacity, 0, 1);
+    const strength = clamp(g('glyphAmount'), 0, 1) * picture.mix * clamp(state.opacity, 0, 1);
     if (strength < 0.001 || !glyphSwap.to) return;
     updateAtlas();
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const ratio = renderer.getPixelRatio();
-    const cellH = Math.max(3, state.glyphSize) * ratio;
+    const cellH = Math.max(3, g('glyphSize')) * ratio;
     const u = glyphUniforms;
-    glyphSwap.t = reducedMotion ? 1 : Math.min(1, glyphSwap.t + dt / Math.max(0.01, state.glyphSwap));
+    glyphSwap.t = reducedMotion ? 1 : Math.min(1, glyphSwap.t + dt / Math.max(0.01, g('glyphSwap')));
     u.uPrev.value = glyphSwap.from.texture;
     u.uNext.value = glyphSwap.to.texture;
     u.uSwap.value = glyphSwap.t * glyphSwap.t * (3 - 2 * glyphSwap.t);
@@ -535,22 +559,22 @@ export function createField(container, initial = {}) {
     fitFor(glyphSwap.to, size.x, size.y, cellH, u.uNextFit.value, 'uNextLod');
     u.uPrevRange.value.set(glyphSwap.from.low, glyphSwap.from.high);
     u.uNextRange.value.set(glyphSwap.to.low, glyphSwap.to.high);
-    u.uCell.value.set(cellH * clamp(state.glyphAspect, 0.2, 2), cellH);
+    u.uCell.value.set(cellH * clamp(g('glyphAspect'), 0.2, 2), cellH);
     u.uRes.value.copy(size);
-    u.uAuto.value = state.glyphAuto ? 1 : 0;
-    u.uBlack.value = state.glyphBlack;
-    u.uWhite.value = state.glyphWhite;
-    u.uGamma.value = Math.max(0.05, state.glyphGamma);
-    u.uInvert.value = state.glyphInvert ? 1 : 0;
-    u.uCutoff.value = clamp(state.glyphCutoff, 0, 0.99);
-    u.uDim.value = reducedMotion ? 0 : clamp(state.glyphDim, 0, 1);
-    u.uDimLevel.value = clamp(state.glyphDimLevel, 0, 1);
-    u.uFlicker.value = reducedMotion ? 0 : clamp(state.glyphFlicker, 0, 1);
-    u.uRate.value = Math.max(0, state.glyphRate);
+    u.uAuto.value = g('glyphAuto') ? 1 : 0;
+    u.uBlack.value = g('glyphBlack');
+    u.uWhite.value = g('glyphWhite');
+    u.uGamma.value = Math.max(0.05, g('glyphGamma'));
+    u.uInvert.value = g('glyphInvert') ? 1 : 0;
+    u.uCutoff.value = clamp(g('glyphCutoff'), 0, 0.99);
+    u.uDim.value = reducedMotion ? 0 : clamp(g('glyphDim'), 0, 1);
+    u.uDimLevel.value = clamp(g('glyphDimLevel'), 0, 1);
+    u.uFlicker.value = reducedMotion ? 0 : clamp(g('glyphFlicker'), 0, 1);
+    u.uRate.value = Math.max(0, g('glyphRate'));
     u.uTime.value = time;
-    u.uZoom.value = Math.max(0.05, state.glyphZoom);
-    u.uShift.value.set(state.glyphX * 0.5, state.glyphY * 0.5);
-    u.uInk.value.set(state.glyphColor);
+    u.uZoom.value = Math.max(0.05, g('glyphZoom'));
+    u.uShift.value.set(g('glyphX') * 0.5, g('glyphY') * 0.5);
+    u.uInk.value.set(g('glyphColor'));
     u.uOpacity.value = strength;
     renderer.render(glyphScene, glyphCamera);
   }
@@ -597,7 +621,7 @@ export function createField(container, initial = {}) {
         texture.minFilter = THREE.LinearMipmapLinearFilter;
         texture.magFilter = THREE.LinearFilter;
         texture.needsUpdate = true;
-        resolve({ levels, texture, aspect: img.naturalWidth / img.naturalHeight, low, high: Math.max(high, low + 0.02) });
+        resolve({ url, levels, texture, aspect: img.naturalWidth / img.naturalHeight, low, high: Math.max(high, low + 0.02) });
       };
       img.onerror = reject;
       img.src = url;
@@ -606,7 +630,10 @@ export function createField(container, initial = {}) {
     job.catch(() => pictures.delete(url));
     return job;
   }
-  function setImage(url) {
+  // A pinned picture stays while the hover changes (the panel pins one to tune it).
+  let pinned = false;
+  function setImage(url, force = false) {
+    if (pinned && !force) return Promise.resolve();
     picture.url = url || null;
     if (!url) {
       picture.target = 0;
@@ -1164,6 +1191,36 @@ export function createField(container, initial = {}) {
     },
     // The picture Image contours redraws (a URL), or null for none; resolves once it's in.
     setImage,
+    // Glyph settings for one picture only (by URL): set one (undefined removes it), clear the
+    // picture, read one (undefined where it has none), or all of them (for saving), or load them.
+    setPictureValue(url, key, value) {
+      if (!url) return;
+      const own = { ...(pictureValues[url] || {}) };
+      if (value === undefined) delete own[key];
+      else own[key] = value;
+      if (Object.keys(own).length) pictureValues[url] = own;
+      else delete pictureValues[url];
+    },
+    // Keep this picture whatever else asks (null lets go).
+    pinImage(url) {
+      pinned = Boolean(url);
+      if (url) setImage(url, true);
+    },
+    clearPicture(url) {
+      delete pictureValues[url];
+    },
+    pictureValue(url, key) {
+      return pictureValues[url]?.[key];
+    },
+    get pictureValues() {
+      return JSON.parse(JSON.stringify(pictureValues));
+    },
+    loadPictures(values = {}) {
+      Object.keys(pictureValues).forEach((url) => delete pictureValues[url]);
+      Object.entries(values || {}).forEach(([url, own]) => {
+        if (own && typeof own === 'object' && Object.keys(own).length) pictureValues[url] = { ...own };
+      });
+    },
     get image() { return picture.url; },
     // Build room for a grid this size ahead of time (the keyframes' largest), so a glide never
     // has to rebuild partway through.
