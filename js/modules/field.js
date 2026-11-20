@@ -26,9 +26,9 @@ import { createNoise } from '../core/noise.js';
 
 /* Every control, with defaults that reproduce the Magnetic reference. Units: one dash length. */
 export const DEFAULTS = {
-  // The dashes on or off everywhere (not keyframed). Off for now: Jesse is judging the glyph
-  // layer on its own and may drop the lines; the layers behind them still draw.
-  linesOn: false,
+  // The dashes on or off everywhere (not keyframed); the layers behind them still draw. The
+  // page can also hide them for a while with hideLines (the project menu does).
+  linesOn: true,
 
   // The grid (counts can change between keyframes: dashes fade in and out at the edges)
   columns: 8,
@@ -1110,13 +1110,22 @@ export function createField(container, initial = {}) {
     if (width && height) renderer.setSize(width, height, false);
   }
 
+  // hideLines: the dashes fade out (LINES_FADE seconds, eased) and stop being worked out
+  // once gone; showing them fades them back in from where they are.
+  const LINES_FADE = 0.6;
+  const lines = { shown: 1, target: 1 };
+
   const tick = (_, deltaMs) => {
     if (!onScreen) return;
     const dt = Math.min(deltaMs / 1000, 1 / 30);
     time += dt;
     lineColor.set(state.lineColor);
     redColor.set(state.redColor);
-    material.opacity = clamp(state.opacity, 0, 1);
+    lines.shown = reducedMotion
+      ? lines.target
+      : lines.shown + Math.sign(lines.target - lines.shown) * Math.min(Math.abs(lines.target - lines.shown), dt / LINES_FADE);
+    const linesAlpha = lines.shown * lines.shown * (3 - 2 * lines.shown);
+    material.opacity = clamp(state.opacity, 0, 1) * linesAlpha;
     redMaterial.opacity = material.opacity;
     picture.mix += (picture.target - picture.mix) * (reducedMotion ? 1 : 1 - Math.exp(-dt * 4));
     if (picture.target === 0 && picture.mix < 0.001) {
@@ -1124,7 +1133,7 @@ export function createField(container, initial = {}) {
       picture.map = null;
     }
     renderer.clear();
-    if (state.linesOn) {
+    if (state.linesOn && lines.shown > 0) {
       const height = step(dt);
       frame(height);
       drawGlyphs(dt);
@@ -1148,6 +1157,10 @@ export function createField(container, initial = {}) {
         if (typeof value === 'number' && !Number.isFinite(value)) continue;
         state[key] = value;
       }
+    },
+    // Fade the dashes out (true) or back in (false), whatever the keyframes say.
+    hideLines(hide) {
+      lines.target = hide ? 0 : 1;
     },
     // The picture Image contours redraws (a URL), or null for none; resolves once it's in.
     setImage,

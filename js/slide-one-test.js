@@ -20,8 +20,8 @@ const field = container ? createField(container, saved.settings) : null;
 const slides = document.querySelectorAll('.statement-carousel__slide').length;
 const choreo = field ? createChoreo(field, { keyframes: saved.keyframes, slides, triggerAt: TRIGGER_AT }) : null;
 
-// The project menu is the carousel's last slide: its titles rise in when the carousel arrives
-// there and sink back when it leaves.
+// The project menu is the carousel's last slide: its titles unfold when the carousel arrives
+// there and fold back when it leaves, and the field's lines fade out while it shows.
 const menu = initProjectMenu();
 // The hovered project's background is redrawn by the field (the Image contours pattern, where a
 // keyframe has it in); leaving the list clears it.
@@ -33,6 +33,7 @@ const carousel = initCarousel({
     const onMenu = started && index === slides - 1;
     section?.classList.toggle('is-menu', onMenu);
     menu?.show(onMenu);
+    field?.hideLines(onMenu); // no lines behind the project menu (Jesse); the glyphs can still show
   },
 });
 
