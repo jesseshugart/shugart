@@ -153,6 +153,13 @@ export const DEFAULTS = {
   glyphX: 0,            // and slid, -1 to 1
   glyphY: 0,
   glyphColor: '#e8e8e8',
+  // Dots mode (references/ascii/shape-1-shadows.png): each cell, square, is one dot, on or off
+  // by a dither of the brightness, so brightness reads as how many dots are on.
+  glyphMode: 'glyphs',  // glyphs (characters) | dots
+  glyphDither: 'ordered', // ordered (a regular 8 by 8 pattern) | random (scattered)
+  glyphDotSize: 0.6,    // a dot's size, as a share of its cell
+  glyphDotRound: 0,     // 0 square, 1 round
+  glyphDotScale: 0,     // 0 dots on or off (dither), 1 every dot sized by brightness (halftone)
 
   // Magnetic (the disruption around the focus)
   focusX: 0,            // -1 (left edge) to 1 (right edge)
@@ -231,6 +238,9 @@ export const PATTERN_NAMES = {
 };
 
 // Character sets for Glyphs, darkest first (the panel's Glyph set choice; any text works).
+export const GLYPH_MODES = { glyphs: 'Glyphs (characters)', dots: 'Dots (shape-1-shadows)' };
+export const GLYPH_DITHERS = { ordered: 'Ordered (a regular pattern)', random: 'Random (scattered)' };
+
 export const GLYPH_SETS = {
   '.=1/0': 'Shard (glyph-style)',
   '.:-=+*#%@': 'Classic ASCII',
@@ -447,6 +457,7 @@ export function createField(container, initial = {}) {
     uCutoff: { value: 0 }, uDim: { value: 0 }, uDimLevel: { value: 0.35 }, uFlicker: { value: 0 },
     uRate: { value: 6 }, uTime: { value: 0 }, uZoom: { value: 1 }, uShift: { value: new THREE.Vector2() },
     uInk: { value: new THREE.Color() }, uOpacity: { value: 0 }, uEffect: { value: 1 },
+    uMode: { value: 0 }, uDither: { value: 0 }, uDotSize: { value: 0.6 }, uDotRound: { value: 0 }, uDotScale: { value: 0 },
   };
   const glyphMaterial = new THREE.ShaderMaterial({
     uniforms: glyphUniforms,
@@ -460,10 +471,16 @@ export function createField(container, initial = {}) {
       uniform sampler2D uPrev, uNext, uAtlas;
       uniform float uSwap, uPrevLod, uNextLod, uCount, uAuto, uBlack, uWhite, uGamma, uInvert;
       uniform float uCutoff, uDim, uDimLevel, uFlicker, uRate, uTime, uZoom, uOpacity, uEffect;
+      uniform float uMode, uDither, uDotSize, uDotRound, uDotScale;
       uniform vec2 uPrevFit, uNextFit, uPrevRange, uNextRange, uCell, uRes, uShift;
       uniform vec3 uInk;
 
       float hash(vec2 p, float s) { return fract(sin(dot(p, vec2(127.1, 311.7)) + s * 74.7) * 43758.5453); }
+
+      // An 8 by 8 ordered (Bayer) dither threshold for a cell, 0 to 1.
+      float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+      float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+      float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 
       // A picture's brightness at screen point p (0 to 1), covering the screen; black outside it.
       float bright(sampler2D tex, vec2 fit, vec2 range, float lod, vec2 p) {
@@ -500,14 +517,30 @@ export function createField(container, initial = {}) {
         float glyph = 0.0; // the glyph's coverage here
         float shade = 1.0;
         if (l >= uCutoff && uEffect > 0.0) {
-          // The glyph: brightness through the ramp, sometimes a neighbour (the flicker).
           float t = (l - uCutoff) / max(1e-3, 1.0 - uCutoff);
-          float index = min(uCount - 1.0, floor(t * uCount));
           float tick = floor(uTime * uRate + hash(cell, 3.0) * 7.0);
-          if (hash(cell, tick) < uFlicker) index = clamp(index + (hash(cell, tick + 0.5) < 0.5 ? -1.0 : 1.0), 0.0, uCount - 1.0);
+          bool flick = hash(cell, tick) < uFlicker;
           float slow = floor(uTime * uRate * 0.25 + hash(cell, 5.0) * 7.0);
           shade = hash(cell, slow + 20.0) < uDim ? uDimLevel : 1.0;
-          glyph = texture2D(uAtlas, vec2((index + local.x) / uCount, local.y)).a * uEffect;
+          if (uMode < 0.5) {
+            // Glyphs: brightness through the ramp, sometimes a neighbour (the flicker).
+            float index = min(uCount - 1.0, floor(t * uCount));
+            if (flick) index = clamp(index + (hash(cell, tick + 0.5) < 0.5 ? -1.0 : 1.0), 0.0, uCount - 1.0);
+            glyph = texture2D(uAtlas, vec2((index + local.x) / uCount, local.y)).a * uEffect;
+          } else {
+            // Dots: on where the brightness passes the cell's dither threshold (all on as the
+            // halftone takes over, each then sized by brightness); the flicker toggles a few.
+            float threshold = uDither < 0.5 ? (bayer8(cell) + 0.5 / 64.0) : hash(cell, 11.0);
+            bool on = t > threshold * (1.0 - uDotScale);
+            if (flick) on = !on;
+            if (on) {
+              float r = 0.5 * uDotSize * mix(1.0, sqrt(t), uDotScale);
+              vec2 d = abs(local - 0.5);
+              float dist = mix(max(d.x, d.y), length(d), uDotRound);
+              float aa = 0.75 / uCell.y; // about a pixel, in cell units
+              glyph = (1.0 - smoothstep(r - aa, r + aa, dist)) * uEffect;
+            }
+          }
         }
 
         // The glyph over the original (both may be partly there), then the layer's strength.
@@ -588,7 +621,8 @@ export function createField(container, initial = {}) {
     fitFor(glyphSwap.to, size.x, size.y, cellH, u.uNextFit.value, 'uNextLod');
     u.uPrevRange.value.set(glyphSwap.from.low, glyphSwap.from.high);
     u.uNextRange.value.set(glyphSwap.to.low, glyphSwap.to.high);
-    u.uCell.value.set(cellH * clamp(g('glyphAspect'), 0.2, 2), cellH);
+    const dots = g('glyphMode') === 'dots';
+    u.uCell.value.set(dots ? cellH : cellH * clamp(g('glyphAspect'), 0.2, 2), cellH); // dots sit in square cells
     u.uRes.value.copy(size);
     u.uAuto.value = g('glyphAuto') ? 1 : 0;
     u.uBlack.value = g('glyphBlack');
@@ -606,6 +640,11 @@ export function createField(container, initial = {}) {
     u.uInk.value.set(g('glyphColor'));
     u.uOpacity.value = strength;
     u.uEffect.value = clamp(g('glyphEffect'), 0, 1);
+    u.uMode.value = dots ? 1 : 0;
+    u.uDither.value = g('glyphDither') === 'random' ? 1 : 0;
+    u.uDotSize.value = clamp(g('glyphDotSize'), 0.05, 1.5);
+    u.uDotRound.value = clamp(g('glyphDotRound'), 0, 1);
+    u.uDotScale.value = clamp(g('glyphDotScale'), 0, 1);
     renderer.render(glyphScene, glyphCamera);
   }
 
