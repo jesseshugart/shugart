@@ -131,6 +131,8 @@ export const DEFAULTS = {
   // Glyphs (a layer behind the dashes: the picture from setImage redrawn as characters, one per
   // cell, picked by brightness from glyphChars, darkest first; references/ascii/glyph-style.png)
   glyphAmount: 0,       // the layer's strength, 0 off to 1 (keyframe it to bring the glyphs in)
+  glyphEffect: 1,       // 0 the original picture (or video) untouched, 1 the full glyph treatment;
+                        // between, the glyphs fade in over the picture as it fades down
   glyphChars: '.=1/0',  // the ramp, darkest to brightest (a space is an empty cell)
   glyphSize: 14,        // a cell's height, in CSS pixels
   glyphAspect: 0.62,    // a cell's width, as a share of its height
@@ -146,6 +148,7 @@ export const DEFAULTS = {
   glyphFlicker: 0.03,   // share of cells switched to a neighbouring glyph at each change
   glyphRate: 6,         // changes a second (flicker and dimming)
   glyphSwap: 0.6,       // seconds a new picture takes to replace the last
+  glyphFps: 0,          // a video picture: glyph updates a second (0 every video frame; 8 to 15 steps like a terminal)
   glyphZoom: 1,         // the picture within the screen (it covers the screen at 1)
   glyphX: 0,            // and slid, -1 to 1
   glyphY: 0,
@@ -443,7 +446,7 @@ export function createField(container, initial = {}) {
     uAuto: { value: 1 }, uBlack: { value: 0 }, uWhite: { value: 1 }, uGamma: { value: 1 }, uInvert: { value: 0 },
     uCutoff: { value: 0 }, uDim: { value: 0 }, uDimLevel: { value: 0.35 }, uFlicker: { value: 0 },
     uRate: { value: 6 }, uTime: { value: 0 }, uZoom: { value: 1 }, uShift: { value: new THREE.Vector2() },
-    uInk: { value: new THREE.Color() }, uOpacity: { value: 0 },
+    uInk: { value: new THREE.Color() }, uOpacity: { value: 0 }, uEffect: { value: 1 },
   };
   const glyphMaterial = new THREE.ShaderMaterial({
     uniforms: glyphUniforms,
@@ -456,7 +459,7 @@ export function createField(container, initial = {}) {
     fragmentShader: /* glsl */ `
       uniform sampler2D uPrev, uNext, uAtlas;
       uniform float uSwap, uPrevLod, uNextLod, uCount, uAuto, uBlack, uWhite, uGamma, uInvert;
-      uniform float uCutoff, uDim, uDimLevel, uFlicker, uRate, uTime, uZoom, uOpacity;
+      uniform float uCutoff, uDim, uDimLevel, uFlicker, uRate, uTime, uZoom, uOpacity, uEffect;
       uniform vec2 uPrevFit, uNextFit, uPrevRange, uNextRange, uCell, uRes, uShift;
       uniform vec3 uInk;
 
@@ -470,7 +473,23 @@ export function createField(container, initial = {}) {
         return uAuto > 0.5 ? clamp((l - range.x) / (range.y - range.x), 0.0, 1.0) : l;
       }
 
+      // The picture itself at screen point p, in colour; alpha 0 outside it.
+      vec4 source(sampler2D tex, vec2 fit, vec2 p) {
+        vec2 uv = 0.5 + (p - 0.5) * fit / uZoom - uShift;
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
+        return vec4(textureLod(tex, uv, 0.0).rgb, 1.0);
+      }
+
       void main() {
+        // The original, as much as the effect leaves of it (its own pixel, not the cell's).
+        vec4 orig = vec4(0.0);
+        if (uEffect < 1.0) {
+          vec2 q = gl_FragCoord.xy / uRes;
+          orig = source(uNext, uNextFit, q);
+          if (uSwap < 1.0) orig = mix(source(uPrev, uPrevFit, q), orig, uSwap);
+          orig.a *= 1.0 - uEffect;
+        }
+
         vec2 cell = floor(gl_FragCoord.xy / uCell);
         vec2 local = fract(gl_FragCoord.xy / uCell);
         vec2 p = (cell + 0.5) * uCell / uRes;
@@ -478,19 +497,24 @@ export function createField(container, initial = {}) {
         if (uSwap < 1.0) raw = mix(bright(uPrev, uPrevFit, uPrevRange, uPrevLod, p), raw, uSwap);
         float l = pow(clamp((raw - uBlack) / max(1e-3, uWhite - uBlack), 0.0, 1.0), uGamma);
         if (uInvert > 0.5) l = 1.0 - l;
-        if (l < uCutoff) discard;
+        float glyph = 0.0; // the glyph's coverage here
+        float shade = 1.0;
+        if (l >= uCutoff && uEffect > 0.0) {
+          // The glyph: brightness through the ramp, sometimes a neighbour (the flicker).
+          float t = (l - uCutoff) / max(1e-3, 1.0 - uCutoff);
+          float index = min(uCount - 1.0, floor(t * uCount));
+          float tick = floor(uTime * uRate + hash(cell, 3.0) * 7.0);
+          if (hash(cell, tick) < uFlicker) index = clamp(index + (hash(cell, tick + 0.5) < 0.5 ? -1.0 : 1.0), 0.0, uCount - 1.0);
+          float slow = floor(uTime * uRate * 0.25 + hash(cell, 5.0) * 7.0);
+          shade = hash(cell, slow + 20.0) < uDim ? uDimLevel : 1.0;
+          glyph = texture2D(uAtlas, vec2((index + local.x) / uCount, local.y)).a * uEffect;
+        }
 
-        // The glyph: brightness through the ramp, sometimes a neighbour (the flicker).
-        float t = (l - uCutoff) / max(1e-3, 1.0 - uCutoff);
-        float index = min(uCount - 1.0, floor(t * uCount));
-        float tick = floor(uTime * uRate + hash(cell, 3.0) * 7.0);
-        if (hash(cell, tick) < uFlicker) index = clamp(index + (hash(cell, tick + 0.5) < 0.5 ? -1.0 : 1.0), 0.0, uCount - 1.0);
-        float slow = floor(uTime * uRate * 0.25 + hash(cell, 5.0) * 7.0);
-        float shade = hash(cell, slow + 20.0) < uDim ? uDimLevel : 1.0;
-
-        float ink = texture2D(uAtlas, vec2((index + local.x) / uCount, local.y)).a;
-        if (ink < 0.01) discard;
-        gl_FragColor = vec4(uInk * shade, ink * uOpacity);
+        // The glyph over the original (both may be partly there), then the layer's strength.
+        float a = glyph + orig.a * (1.0 - glyph);
+        if (a < 0.004) discard;
+        vec3 color = (uInk * shade * glyph + orig.rgb * orig.a * (1.0 - glyph)) / a;
+        gl_FragColor = vec4(color, a * uOpacity);
       }
     `,
   });
@@ -540,20 +564,25 @@ export function createField(container, initial = {}) {
     const viewAspect = viewW / viewH;
     if (map.aspect > viewAspect) fit.set(viewAspect / map.aspect, 1);
     else fit.set(1, map.aspect / viewAspect);
-    const texelsPerCell = (cellH * map.texture.image.height * fit.y) / viewH / Math.max(0.05, g('glyphZoom'));
+    const texelsPerCell = (cellH * textureHeight(map) * fit.y) / viewH / Math.max(0.05, g('glyphZoom'));
     glyphUniforms[lodKey].value = Math.max(0, Math.log2(Math.max(1, texelsPerCell)));
   }
+  const noVideos = new Set();
   function drawGlyphs(dt) {
     const strength = clamp(g('glyphAmount'), 0, 1) * picture.mix * clamp(state.opacity, 0, 1);
-    if (strength < 0.001 || !glyphSwap.to) return;
+    if (strength < 0.001 || !glyphSwap.to) {
+      if (videoMaps.size) runVideos(noVideos, dt);
+      return;
+    }
+    if (videoMaps.size) runVideos(new Set(glyphSwap.t < 1 ? [glyphSwap.from, glyphSwap.to] : [glyphSwap.to]), dt);
     updateAtlas();
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const ratio = renderer.getPixelRatio();
     const cellH = Math.max(3, g('glyphSize')) * ratio;
     const u = glyphUniforms;
     glyphSwap.t = reducedMotion ? 1 : Math.min(1, glyphSwap.t + dt / Math.max(0.01, g('glyphSwap')));
-    u.uPrev.value = glyphSwap.from.texture;
-    u.uNext.value = glyphSwap.to.texture;
+    u.uPrev.value = glyphTexture(glyphSwap.from);
+    u.uNext.value = glyphTexture(glyphSwap.to);
     u.uSwap.value = glyphSwap.t * glyphSwap.t * (3 - 2 * glyphSwap.t);
     fitFor(glyphSwap.from, size.x, size.y, cellH, u.uPrevFit.value, 'uPrevLod');
     fitFor(glyphSwap.to, size.x, size.y, cellH, u.uNextFit.value, 'uNextLod');
@@ -576,6 +605,7 @@ export function createField(container, initial = {}) {
     u.uShift.value.set(g('glyphX') * 0.5, g('glyphY') * 0.5);
     u.uInk.value.set(g('glyphColor'));
     u.uOpacity.value = strength;
+    u.uEffect.value = clamp(g('glyphEffect'), 0, 1);
     renderer.render(glyphScene, glyphCamera);
   }
 
@@ -621,7 +651,9 @@ export function createField(container, initial = {}) {
         texture.minFilter = THREE.LinearMipmapLinearFilter;
         texture.magFilter = THREE.LinearFilter;
         texture.needsUpdate = true;
-        resolve({ url, levels, texture, aspect: img.naturalWidth / img.naturalHeight, low, high: Math.max(high, low + 0.02) });
+        const map = { url, levels, texture, aspect: img.naturalWidth / img.naturalHeight, low, high: Math.max(high, low + 0.02) };
+        if (VIDEO_OK && videoUrls.has(url)) attachVideo(map, videoUrls.get(url));
+        resolve(map);
       };
       img.onerror = reject;
       img.src = url;
@@ -630,6 +662,86 @@ export function createField(container, initial = {}) {
     job.catch(() => pictures.delete(url));
     return job;
   }
+  /* Videos. A picture can have a video (setVideo(pictureUrl, videoUrl), before it's shown):
+     the glyph layer then reads the video's frames, while the still stays the poster (shown
+     until the first frame arrives, and used by Image contours). Only on fine pointers and
+     without reduced motion; phones keep the still. A video plays only while its picture is on
+     screen (or crossfading); each new frame is uploaded at most glyphFps times a second; Auto
+     levels follows the footage, re-measured once a second and eased. */
+  const VIDEO_OK = !reducedMotion && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const videoUrls = new Map();
+  const videoMaps = new Set();
+  const levelCanvas = document.createElement('canvas');
+  levelCanvas.width = 64;
+  levelCanvas.height = 36;
+  const levelCtx = levelCanvas.getContext('2d', { willReadFrequently: true });
+  function attachVideo(map, src) {
+    const el = document.createElement('video');
+    Object.assign(el, { src, muted: true, loop: true, playsInline: true, preload: 'auto' });
+    el.setAttribute('muted', '');
+    const texture = new THREE.Texture(el);
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    const video = { el, texture, ready: false, fresh: false, lastUpload: -1, measuredAt: -1, low: map.low, high: map.high };
+    // three.js sizes a texture from the element's width and height, which are 0 on a video
+    // that isn't in the page: give it the footage's size before the first upload.
+    const sized = () => {
+      el.width = el.videoWidth;
+      el.height = el.videoHeight;
+      return el.videoWidth > 0;
+    };
+    const onFrame = () => {
+      if (sized()) {
+        video.ready = true;
+        video.fresh = true;
+      }
+      el.requestVideoFrameCallback(onFrame);
+    };
+    if (el.requestVideoFrameCallback) el.requestVideoFrameCallback(onFrame);
+    else el.addEventListener('loadeddata', () => { video.ready = sized(); });
+    map.video = video;
+    videoMaps.add(map);
+  }
+  // The texture the glyph layer reads for a picture: its video once a frame is in, else the still.
+  const glyphTexture = (map) => (map.video?.ready ? map.video.texture : map.texture);
+  const textureHeight = (map) => (map.video?.ready ? map.video.el.videoHeight : map.texture.image.height) || 1;
+  // Play the videos of the pictures on screen, pause the rest; upload new frames; follow levels.
+  function runVideos(active, dt) {
+    for (const map of videoMaps) {
+      const { el } = map.video;
+      if (active.has(map)) {
+        if (el.paused) el.play().catch(() => {});
+      } else if (!el.paused) el.pause();
+    }
+    for (const map of active) {
+      const v = map.video;
+      if (!v?.ready) continue;
+      if (!v.el.requestVideoFrameCallback && !v.el.paused) v.fresh = true;
+      const fps = g('glyphFps');
+      if (v.fresh && (fps <= 0 || time - v.lastUpload >= 1 / fps)) {
+        v.texture.needsUpdate = true;
+        v.fresh = false;
+        v.lastUpload = time;
+      }
+      if (time - v.measuredAt >= 1) {
+        v.measuredAt = time;
+        try {
+          levelCtx.drawImage(v.el, 0, 0, levelCanvas.width, levelCanvas.height);
+          const rgba = levelCtx.getImageData(0, 0, levelCanvas.width, levelCanvas.height).data;
+          const lum = new Float32Array(rgba.length / 4);
+          for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255;
+          lum.sort();
+          v.low = lum[Math.floor(lum.length * 0.02)];
+          v.high = Math.max(lum[Math.floor(lum.length * 0.98)], v.low + 0.02);
+        } catch {}
+      }
+      const ease = 1 - Math.exp(-dt * 2);
+      map.low += (v.low - map.low) * ease;
+      map.high += (v.high - map.high) * ease;
+    }
+  }
+
   // A pinned picture stays while the hover changes (the panel pins one to tune it).
   let pinned = false;
   function setImage(url, force = false) {
@@ -1201,6 +1313,11 @@ export function createField(container, initial = {}) {
       if (Object.keys(own).length) pictureValues[url] = own;
       else delete pictureValues[url];
     },
+    // A video for a picture (by the picture's URL; call before it's first shown). The picture
+    // stays its poster and the key for its settings.
+    setVideo(url, videoUrl) {
+      if (url && videoUrl) videoUrls.set(url, videoUrl);
+    },
     // Keep this picture whatever else asks (null lets go).
     pinImage(url) {
       pinned = Boolean(url);
@@ -1249,6 +1366,11 @@ export function createField(container, initial = {}) {
       glyphQuad.geometry.dispose();
       glyphUniforms.uAtlas.value?.dispose();
       pictures.forEach((job) => job.then((map) => map.texture.dispose(), () => {}));
+      videoMaps.forEach((map) => {
+        map.video.el.pause();
+        map.video.el.removeAttribute('src');
+        map.video.texture.dispose();
+      });
       renderer.dispose();
       renderer.domElement.remove();
     },

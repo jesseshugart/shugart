@@ -18,6 +18,8 @@ const saved = await fetch(new URL('./modules/field-settings.json', import.meta.u
 const container = document.querySelector('.statement-carousel__field');
 const field = container ? createField(container, saved.settings) : null;
 field?.loadPictures(saved.pictures); // glyph settings per project picture
+// Projects with a video background (data-video; data-bg stays its poster and its key).
+document.querySelectorAll('[data-video][data-bg]').forEach((el) => field?.setVideo(el.dataset.bg, el.dataset.video));
 const slides = document.querySelectorAll('.statement-carousel__slide').length;
 const choreo = field ? createChoreo(field, { keyframes: saved.keyframes, slides, triggerAt: TRIGGER_AT }) : null;
 

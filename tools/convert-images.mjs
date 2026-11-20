@@ -1,15 +1,20 @@
 /**
- * Convert project images to WebP, sized for the site.
+ * Convert project images (and background videos) for the site.
  *
- * Drop JPEGs or PNGs into images-in/<project>/ (that folder is gitignored), named for what
- * they are: card.jpg (the hover card) and bg.png (the background the glyphs redraw); any other
- * name is converted too, at the general size. Then, from the repo root:
+ * Drop files into images-in/<project>/ (that folder is gitignored), named for what they are:
+ *   card.jpg / card.png   the hover card
+ *   bg.jpg / bg.png       the background the glyphs redraw
+ *   bg.mp4 / bg.mov       a video background instead (the glyphs redraw its frames)
+ * Any other name is converted too, at the general size. Then, from the repo root:
  *
  *   node tools/convert-images.mjs            convert everything in images-in/
  *   node tools/convert-images.mjs spoek      just one project
  *
- * Each image becomes assets/images/projects/<project>/<name>.webp, replacing the old one, never
- * enlarged, transparency kept. The originals stay in images-in/ (delete them when you like).
+ * Images become assets/images/projects/<project>/<name>.webp, never enlarged, transparency kept.
+ * A video becomes <name>.mp4 (small, silent, H.264, starts playing before it has fully loaded)
+ * plus <name>.webp, its first frame, as the poster; a still of the same name, if you give one,
+ * is used as the poster instead. Old files are replaced. The originals stay in images-in/.
+ * A project with a video needs data-video on its menu entry (see the end of the output).
  * Needs ffmpeg on the PATH (winget install ffmpeg).
  */
 
@@ -22,13 +27,20 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const IN = join(ROOT, 'images-in');
 const OUT = join(ROOT, 'assets', 'images', 'projects');
 
-// Longest width and WebP quality (0 to 100) by name.
+// Images: longest width and WebP quality (0 to 100) by name.
 const SIZES = {
   card: { width: 640, quality: 82 },   // shows at up to about 400px: double for sharp screens
   bg: { width: 1920, quality: 78 },    // full screen; the glyphs only read brightness
   other: { width: 1600, quality: 80 },
 };
-const SOURCES = new Set(['.jpg', '.jpeg', '.png']);
+// Videos: width and quality (CRF: lower is better and bigger). The glyphs need little detail,
+// but with the Effect dial down the footage shows plain, so backgrounds keep enough for that.
+const VIDEO = {
+  bg: { width: 1280, crf: 27 },
+  other: { width: 960, crf: 26 },
+};
+const STILLS = new Set(['.jpg', '.jpeg', '.png']);
+const VIDEOS = new Set(['.mp4', '.mov', '.webm', '.m4v']);
 
 try {
   execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
@@ -38,7 +50,7 @@ try {
 }
 if (!existsSync(IN)) {
   mkdirSync(IN, { recursive: true });
-  console.log(`Made ${IN}. Put each project's images in a folder of its own there (images-in/spoek/card.jpg), then run this again.`);
+  console.log(`Made ${IN}. Put each project's files in a folder of its own there (images-in/spoek/card.jpg), then run this again.`);
   process.exit(0);
 }
 
@@ -50,24 +62,52 @@ if (!projects.length) {
 }
 
 const kb = (file) => `${Math.round(statSync(file).size / 1024)} KB`;
+const ffmpeg = (args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args]);
+const still = (from, to, { width, quality }, firstFrame = false) => ffmpeg([
+  '-i', from,
+  ...(firstFrame ? ['-frames:v', '1'] : []),
+  '-vf', `scale='min(${width},iw)':-2`, // never enlarged
+  '-c:v', 'libwebp', '-quality', String(quality),
+  to,
+]);
+
 let count = 0;
+const withVideo = [];
 for (const project of projects) {
-  const files = readdirSync(join(IN, project)).filter((f) => SOURCES.has(extname(f).toLowerCase()));
-  for (const file of files) {
+  const dir = join(OUT, project);
+  mkdirSync(dir, { recursive: true });
+  const files = readdirSync(join(IN, project));
+  const kind = (f) => (VIDEOS.has(extname(f).toLowerCase()) ? 'video' : STILLS.has(extname(f).toLowerCase()) ? 'still' : null);
+  // Videos first, so a still of the same name replaces the poster taken from the video.
+  const ordered = [...files.filter((f) => kind(f) === 'video'), ...files.filter((f) => kind(f) === 'still')];
+  for (const file of ordered) {
     const name = basename(file, extname(file)).toLowerCase();
-    const { width, quality } = SIZES[name] || SIZES.other;
     const from = join(IN, project, file);
-    const dir = join(OUT, project);
-    const to = join(dir, `${name}.webp`);
-    mkdirSync(dir, { recursive: true });
-    execFileSync('ffmpeg', [
-      '-loglevel', 'error', '-y', '-i', from,
-      '-vf', `scale='min(${width},iw)':-2`,        // never enlarged
-      '-c:v', 'libwebp', '-quality', String(quality),
-      to,
-    ]);
-    count += 1;
-    console.log(`${project}/${file} (${kb(from)})  ->  assets/images/projects/${project}/${name}.webp (${kb(to)})`);
+    if (kind(file) === 'video') {
+      const { width, crf } = VIDEO[name] || VIDEO.other;
+      const to = join(dir, `${name}.mp4`);
+      ffmpeg([
+        '-i', from, '-an',
+        '-vf', `scale='min(${width},iw)':-2,fps=30`,
+        '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p',
+        '-movflags', '+faststart',
+        to,
+      ]);
+      const poster = join(dir, `${name}.webp`);
+      still(from, poster, SIZES[name] || SIZES.other, true);
+      withVideo.push({ project, name });
+      count += 1;
+      console.log(`${project}/${file} (${kb(from)})  ->  ${name}.mp4 (${kb(to)}) + poster ${name}.webp (${kb(poster)})`);
+    } else {
+      const to = join(dir, `${name}.webp`);
+      still(from, to, SIZES[name] || SIZES.other);
+      count += 1;
+      console.log(`${project}/${file} (${kb(from)})  ->  assets/images/projects/${project}/${name}.webp (${kb(to)})`);
+    }
   }
 }
-console.log(count ? `Done: ${count} image${count === 1 ? '' : 's'}. Hard-refresh the page (Ctrl+Shift+R).` : 'No JPEGs or PNGs found.');
+console.log(count ? `Done: ${count} file${count === 1 ? '' : 's'}. Hard-refresh the page (Ctrl+Shift+R).` : 'No images or videos found.');
+for (const { project, name } of withVideo) {
+  if (name !== 'bg') continue;
+  console.log(`For the menu: ${project}'s entry needs data-video="./assets/images/projects/${project}/bg.mp4" (data-bg stays the poster).`);
+}
