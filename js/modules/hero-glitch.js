@@ -9,14 +9,15 @@
  * for comparing them.
  *
  * Effects are built one at a time. RENDERING NOW: RGB time split, interlace, tearing and tracking,
- * RGB displacement. The rest are controls only, laid out in the tuning panel so they can be
- * designed first.
+ * RGB displacement, shape lens blur. The rest are controls only, laid out in the tuning panel so
+ * they can be designed first.
  * Each frame passes through the stages in this order, and the panel lists them the same way:
  *  1. Frames: which video frames are read (time split, interlace).
  *  2. Shape: where each pixel is read from (tearing and tracking, noise displacement,
  *     RGB displacement).
  *  3. Feedback: blending with the previous output (datamosh).
  *  4. Color: what the result looks like (color bleed, line screen, tint).
+ *     Lens: a shape that blurs everything above it (WebGL 2 only; adds two passes while it shows).
  *  5. Overlay: the existing grain, scanlines and interference from hero-noise.js, on top.
  *
  * Every effect is off by default and has a `<group>Drive` setting: what sets its strength.
@@ -61,6 +62,7 @@ export const EFFECTS = [
   { value: 'bleed', label: 'Color bleed' },
   { value: 'line', label: 'Line screen' },
   { value: 'tint', label: 'Tint' },
+  { value: 'lens', label: 'Shape lens blur' }, // last WebGL stage: blurs everything above it
   { value: 'field', label: 'Glitch field' }, // the layer in glitch-field.js, over the picture
   { value: 'bitmap', label: 'Bitmap layer' }, // the layer in bitmap-layer.js, over the field
 ];
@@ -68,8 +70,13 @@ export const EFFECTS = [
 /* The RGB displacement patterns. */
 export const RGB_MODES = ['lens', 'directional', 'banded', 'noise'];
 
+/* Shape lens blur choices. */
+export const LENS_SHAPES = ['circle', 'rounded rectangle', 'hexagon', 'star'];
+export const LENS_DIRECTIONS = ['blur inside', 'blur at the edge'];
+export const LENS_VIEWS = ['composite', 'falloff mask', 'blur only', 'grain only'];
+
 export const params = {
-  webglOn: true, // false shows the plain <video> instead of the WebGL canvas
+  webglOn: false, // false shows the plain <video> instead of the WebGL canvas
   edgeFrames: 8, // video frames the Start frame and End frame drives cover at each end of a move
   cleanFrames: 6, // video frames around a pose over which its "No glitch" effects fade out
   awakenClean: '', // effects kept off through the awaken scene (comma-separated EFFECTS values)
@@ -152,6 +159,29 @@ export const params = {
   tintHue: 0, // hue of the tint, in degrees (0 red, 120 green, 240 blue)
   tintAmount: 1, // 0 to 1; how much of the original color gives way to the tint
   tintDrive: 'always',
+
+  // 5. Lens (needs WebGL 2; off without it)
+  lensOn: false, // a shape over the picture: blurred inside, sharpening across a falloff band, grain on top
+  lensShape: 'rounded rectangle', // one of LENS_SHAPES
+  lensSize: 40, // lens height, % of the hero's height
+  lensAspect: 1.55, // width over height (rounded rectangle only)
+  lensRound: 7, // corner rounding, % of the hero's height (not used by the circle)
+  lensBlur: 3.5, // largest blur (Gaussian sigma), % of the hero's height
+  lensMagnify: 0, // 0 to 0.5; enlarges the picture inside the lens
+  lensFalloff: 15, // width of the band where the blur thins out, % of the hero's height
+  lensCurve: 1, // falloff exponent: under 1 blurs sooner, over 1 keeps the edge sharp longer
+  lensDirection: 'blur inside', // or 'blur at the edge' (sharp in the middle)
+  lensGrain: 0.12, // grain amount inside the lens
+  lensGrainSize: 1.5, // grain cell, css px
+  lensGrainAnimate: true, // grain changes 24 times a second
+  lensFrost: 0.06, // 0 to 0.5; white veil inside the lens
+  lensRim: 0.3, // 0 to 1; highlight along the lens edge
+  lensX: 0.5, // lens center, 0 left to 1 right
+  lensY: 0.5, // lens center, 0 top to 1 bottom
+  lensFollow: false, // trails the cursor (fine pointers only); back to X and Y when the pointer leaves
+  lensLag: 0.6, // seconds the lens takes to catch up with its target
+  lensView: 'composite', // one of LENS_VIEWS; the others are for tuning
+  lensDrive: 'always',
 };
 
 /* A pose's "No glitch" setting as a list of effect names. Older saves held true (every effect)
@@ -407,6 +437,162 @@ const fragmentSource = `
   }
 `;
 
+/* Shape lens blur (WebGL 2 only; from references/lens-blur/Shape Lens Blur Study.html).
+   With the lens on, the main pass above draws into a texture instead of the screen. Then a
+   horizontal blur pass (only inside the lens's box, via scissor) and a final pass to the
+   screen: vertical blur, frost, edge highlight and grain inside the lens, the plain picture
+   outside it. Each pixel's blur is the largest blur times the falloff mask, so the picture
+   sharpens gradually toward the edge. Wide blurs read smaller mip levels so the taps never
+   skip detail. All lengths here are device px; the origin is bottom left. */
+const lensVertexSource = `#version 300 es
+  in vec2 position;
+  void main() { gl_Position = vec4(position, 0.0, 1.0); }
+`;
+
+const lensCommon = `
+  uniform vec2 uRes;
+  uniform float uPx; // device px per css px, for antialiasing
+  uniform vec2 uCenter;
+  uniform int uShape; // index in LENS_SHAPES
+  uniform float uSize; // half height
+  uniform float uAspect;
+  uniform float uRound;
+  uniform float uSigma; // largest blur
+  uniform float uFalloff;
+  uniform float uCurve;
+  uniform int uDir; // 0 blur inside, 1 blur at the edge
+
+  float sdBox(vec2 p, vec2 b) {
+    vec2 q = abs(p) - b;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  }
+  float sdHex(vec2 p, float r) {
+    const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+    p = abs(p);
+    p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
+    p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+    return length(p) * sign(p.y);
+  }
+  float sdStar(vec2 p, float r, float rf) {
+    const vec2 k1 = vec2(0.809016994375, -0.587785252292);
+    const vec2 k2 = vec2(-k1.x, k1.y);
+    p.x = abs(p.x);
+    p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+    p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+    p.x = abs(p.x);
+    p.y -= r;
+    vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+    float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+    return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+  }
+
+  // Distance to the lens edge, negative inside.
+  float lensSDF(vec2 frag) {
+    vec2 p = frag - uCenter;
+    if (uShape == 0) return length(p) - uSize;
+    if (uShape == 1) {
+      vec2 b = vec2(uSize * uAspect, uSize);
+      float r = min(uRound, min(b.x, b.y));
+      return sdBox(p, b - r) - r;
+    }
+    if (uShape == 2) {
+      float r = min(uRound, uSize * 0.9);
+      return sdHex(p, uSize - r) - r;
+    }
+    float r = min(uRound, uSize * 0.35);
+    return sdStar(p, uSize * 1.2 - r, 0.5) - r;
+  }
+
+  // 0 to 1: how much of the largest blur this pixel gets.
+  float lensMask(float d) {
+    float t = clamp(-d / max(uFalloff, uPx), 0.0, 1.0);
+    t = pow(t * t * (3.0 - 2.0 * t), uCurve);
+    if (uDir == 1) return (1.0 - t) * clamp(0.5 - d / uPx, 0.0, 1.0);
+    return t;
+  }
+
+  const int TAPS = 20;
+  vec3 gaussian(sampler2D tex, vec2 px, vec2 dir, float sigma) {
+    if (sigma < 0.3) return textureLod(tex, px / uRes, 0.0).rgb;
+    float stepPx = max(1.0, sigma * 3.0 / float(TAPS));
+    float lod = log2(stepPx);
+    vec3 sum = vec3(0.0);
+    float weights = 0.0;
+    for (int i = -TAPS; i <= TAPS; i++) {
+      float x = float(i) * stepPx;
+      float w = exp(-0.5 * x * x / (sigma * sigma));
+      sum += w * textureLod(tex, (px + dir * x) / uRes, lod).rgb;
+      weights += w;
+    }
+    return sum / weights;
+  }
+`;
+
+const lensHorizontalSource = `#version 300 es
+  precision highp float;
+  uniform sampler2D uScene;
+  uniform float uMagnify;
+  ${lensCommon}
+  out vec4 outColor;
+  void main() {
+    vec2 frag = gl_FragCoord.xy;
+    float m = lensMask(lensSDF(frag));
+    vec2 source = uCenter + (frag - uCenter) * (1.0 - uMagnify * m);
+    outColor = vec4(gaussian(uScene, source, vec2(1.0, 0.0), uSigma * m), 1.0);
+  }
+`;
+
+const lensFinalSource = `#version 300 es
+  precision highp float;
+  uniform sampler2D uScene; // the picture, unblurred
+  uniform sampler2D uBlurH; // after the horizontal pass (valid inside the lens's box only)
+  uniform int uView; // index in LENS_VIEWS
+  uniform float uGrain;
+  uniform float uGrainSize;
+  uniform vec2 uSeed;
+  uniform float uFrost;
+  uniform float uRim;
+  ${lensCommon}
+  out vec4 outColor;
+
+  float hash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec2 frag = gl_FragCoord.xy;
+    float d = lensSDF(frag);
+    float m = lensMask(d);
+    float edge = 1.0 - smoothstep(0.0, 1.5 * uPx, abs(d + uPx));
+
+    if (uView == 1) {
+      // Falloff mask: white is full blur, with the lens outline drawn in cyan.
+      outColor = vec4(mix(vec3(m), vec3(0.39, 0.78, 0.88), 1.0 - smoothstep(0.0, 1.5 * uPx, abs(d))), 1.0);
+      return;
+    }
+    vec2 cell = floor(frag / uGrainSize) + uSeed;
+    float n = hash(cell) + hash(cell + vec2(17.3, 41.7)) - 1.0; // triangular, -1 to 1
+    if (uView == 3) {
+      outColor = vec4(vec3(0.5 + n * uGrain * m), 1.0);
+      return;
+    }
+    // Outside the lens: the plain picture (the blur texture is stale out there).
+    if (m <= 0.0 && (uView == 2 || edge <= 0.0)) {
+      outColor = vec4(textureLod(uScene, frag / uRes, 0.0).rgb, 1.0);
+      return;
+    }
+    vec3 color = gaussian(uBlurH, frag, vec2(0.0, 1.0), uSigma * m);
+    if (uView == 0) {
+      color = mix(color, vec3(1.0), uFrost * m);
+      color = mix(color, vec3(1.0), edge * uRim * 0.6);
+      color += n * uGrain * m;
+    }
+    outColor = vec4(color, 1.0);
+  }
+`;
+
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
@@ -436,26 +622,66 @@ export function init() {
   if (!container || !video) return;
 
   const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  // WebGL 2 where available (the lens needs its mipmaps on video-sized textures); the main
+  // shader is GLSL 1.00, which runs in either.
+  const contextOptions = { alpha: false, antialias: false };
+  const gl = canvas.getContext('webgl2', contextOptions) || canvas.getContext('webgl', contextOptions);
   if (!gl) return;
+  const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  if (!vertex || !fragment) return;
+  // Every program reads the triangle from attribute 0, so one buffer setup serves them all.
+  const link = (vertexText, fragmentText) => {
+    const vertex = compile(gl, gl.VERTEX_SHADER, vertexText);
+    const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentText);
+    if (!vertex || !fragment) return null;
+    const linked = gl.createProgram();
+    gl.attachShader(linked, vertex);
+    gl.attachShader(linked, fragment);
+    gl.bindAttribLocation(linked, 0, 'position');
+    gl.linkProgram(linked);
+    return gl.getProgramParameter(linked, gl.LINK_STATUS) ? linked : null;
+  };
 
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+  const program = link(vertexSource, fragmentSource);
+  if (!program) return;
   gl.useProgram(program);
 
   // One oversized triangle covers the whole canvas.
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, 'position');
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  // Shape lens blur: its two programs and two render targets (the main pass's output and the
+  // horizontal blur), each mipmapped. Without WebGL 2, or if a shader fails, the lens stays off.
+  const lens = (() => {
+    if (!isWebGL2) return null;
+    const horizontal = link(lensVertexSource, lensHorizontalSource);
+    const final = link(lensVertexSource, lensFinalSource);
+    if (!horizontal || !final) return null;
+    const locations = new Map([[horizontal, new Map()], [final, new Map()]]);
+    const at = (target, name) => {
+      const known = locations.get(target);
+      if (!known.has(name)) known.set(name, gl.getUniformLocation(target, name));
+      return known.get(name);
+    };
+    const makeTarget = () => ({ texture: gl.createTexture(), buffer: gl.createFramebuffer(), width: 0, height: 0 });
+    return { horizontal, final, at, scene: makeTarget(), blurH: makeTarget() };
+  })();
+
+  const sizeTarget = (target, width, height) => {
+    if (target.width === width && target.height === height) return;
+    Object.assign(target, { width, height });
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
 
   // Video frames. Their size is rarely a power of two, which WebGL 1 only allows without
   // mipmaps and with edges clamped. There is a small pool of them (see Frame history below).
@@ -568,6 +794,46 @@ export function init() {
   let cursorInside = false;
   let cursorPresence = 0;
 
+  // Lens position, 0 to 1 from the top left of the canvas. It glides to its target (the X and Y
+  // settings, or the pointer while following) on a quickTo, remade when the lag changes.
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+  let pointerClient = null; // the pointer's last position in the window, outside ignored elements
+  const lensPos = { x: params.lensX, y: params.lensY };
+  let lensTarget = { x: lensPos.x, y: lensPos.y };
+  let lensMove = null;
+  let lensMoveLag = null;
+  const steerLens = () => {
+    let x = Number(params.lensX);
+    let y = Number(params.lensY);
+    if (params.lensFollow === true && finePointer.matches && cursorInside && pointerClient) {
+      const box = canvas.getBoundingClientRect();
+      if (box.width && box.height) {
+        x = (pointerClient.x - box.left) / box.width;
+        y = (pointerClient.y - box.top) / box.height;
+      }
+    }
+    x = Math.max(0, Math.min(1, x));
+    y = Math.max(0, Math.min(1, y));
+    const lag = Math.max(0, Number(params.lensLag) || 0);
+    if (lag !== lensMoveLag) {
+      lensMoveLag = lag;
+      lensMove = lag > 0 ? {
+        x: gsap.quickTo(lensPos, 'x', { duration: lag, ease: 'power3.out' }),
+        y: gsap.quickTo(lensPos, 'y', { duration: lag, ease: 'power3.out' }),
+      } : null;
+      lensTarget = { x: NaN, y: NaN }; // send the target again through the new tweens
+    }
+    if (x === lensTarget.x && y === lensTarget.y) return;
+    lensTarget = { x, y };
+    if (lensMove) {
+      lensMove.x(x);
+      lensMove.y(y);
+    } else {
+      gsap.killTweensOf(lensPos);
+      Object.assign(lensPos, lensTarget);
+    }
+  };
+
   window.addEventListener('pointermove', (event) => {
     // Over an element marked data-hero-ignore (the tuning panel), the pointer counts as gone,
     // and its next move outside starts a fresh reading rather than a jump.
@@ -578,6 +844,7 @@ export function init() {
     }
     if (lastPointer) cursorTravel += Math.hypot(event.clientX - lastPointer.x, event.clientY - lastPointer.y);
     lastPointer = { x: event.clientX, y: event.clientY };
+    pointerClient = lastPointer;
     const box = canvas.getBoundingClientRect();
     if (box.height) cursorY = 1 - (event.clientY - box.top) / box.height;
     cursorInside = true;
@@ -715,8 +982,91 @@ export function init() {
     };
   };
 
+  // The lens draws while it is on and has strength, or always in its tuning views.
+  const lensActive = () => lens !== null && params.lensOn === true
+    && (strength('lens') > 0.001 || (params.lensView !== 'composite' && !reducedMotion));
+
+  // The two lens passes, reading the main pass from lens.scene. Lengths go to device px.
+  const drawLens = () => {
+    const s = strength('lens');
+    const width = canvas.width;
+    const height = canvas.height;
+    const percent = height / 100;
+    const shape = Math.max(0, LENS_SHAPES.indexOf(params.lensShape));
+    const size = Math.max(params.lensSize, 1) * percent * 0.5;
+    const aspect = shape === 1 ? Math.max(params.lensAspect, 0.1) : 1;
+    const sigma = Math.max(params.lensBlur, 0) * percent * s;
+    const center = { x: lensPos.x * width, y: (1 - lensPos.y) * height };
+    const setShared = (target) => {
+      const at = (name) => lens.at(target, name);
+      gl.uniform2f(at('uRes'), width, height);
+      gl.uniform1f(at('uPx'), pixelRatio);
+      gl.uniform2f(at('uCenter'), center.x, center.y);
+      gl.uniform1i(at('uShape'), shape);
+      gl.uniform1f(at('uSize'), size);
+      gl.uniform1f(at('uAspect'), aspect);
+      gl.uniform1f(at('uRound'), Math.max(params.lensRound, 0) * percent);
+      gl.uniform1f(at('uSigma'), sigma);
+      gl.uniform1f(at('uFalloff'), Math.max(params.lensFalloff, 0) * percent);
+      gl.uniform1f(at('uCurve'), Math.max(params.lensCurve, 0.05));
+      gl.uniform1i(at('uDir'), params.lensDirection === 'blur at the edge' ? 1 : 0);
+    };
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, lens.scene.texture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+
+    // Horizontal pass, only over the lens's box: the shape, plus the vertical blur's reach and a
+    // margin for the mip levels it reads.
+    const reachX = shape === 1 ? size * aspect : size * 1.25;
+    const reachY = size * 1.25;
+    const margin = Math.max(1, (sigma * 3) / 20) * 2 + 4 * pixelRatio;
+    const left = Math.max(0, Math.floor(center.x - reachX - margin));
+    const bottom = Math.max(0, Math.floor(center.y - reachY - sigma * 3 - margin));
+    const right = Math.min(width, Math.ceil(center.x + reachX + margin));
+    const top = Math.min(height, Math.ceil(center.y + reachY + sigma * 3 + margin));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, lens.blurH.buffer);
+    gl.useProgram(lens.horizontal);
+    setShared(lens.horizontal);
+    gl.uniform1i(lens.at(lens.horizontal, 'uScene'), 0);
+    gl.uniform1f(lens.at(lens.horizontal, 'uMagnify'), Math.max(params.lensMagnify, 0) * s);
+    if (right > left && top > bottom) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(left, bottom, right - left, top - bottom);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, lens.blurH.texture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+
+    // Final pass to the screen.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(lens.final);
+    setShared(lens.final);
+    const at = (name) => lens.at(lens.final, name);
+    gl.uniform1i(at('uScene'), 0);
+    gl.uniform1i(at('uBlurH'), 1);
+    gl.uniform1i(at('uView'), Math.max(0, LENS_VIEWS.indexOf(params.lensView)));
+    gl.uniform1f(at('uGrain'), Math.max(params.lensGrain, 0) * s);
+    gl.uniform1f(at('uGrainSize'), Math.max(params.lensGrainSize, 0.5) * pixelRatio);
+    const k = params.lensGrainAnimate === true ? Math.floor(gsap.ticker.time * 24) : 0;
+    gl.uniform2f(at('uSeed'), (k * 37) % 1000, (k * 91) % 1000);
+    gl.uniform1f(at('uFrost'), Math.max(params.lensFrost, 0) * s);
+    gl.uniform1f(at('uRim'), Math.max(params.lensRim, 0) * s);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.useProgram(program);
+  };
+
   const draw = () => {
     if (!video.videoWidth || !canvas.width) return;
+    const withLens = lensActive();
+    if (withLens) {
+      sizeTarget(lens.scene, canvas.width, canvas.height);
+      sizeTarget(lens.blurH, canvas.width, canvas.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lens.scene.buffer);
+    }
+    gl.useProgram(program);
     const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
     gl.uniform2f(uniform.uCover, canvas.width / (video.videoWidth * scale), canvas.height / (video.videoHeight * scale));
     gl.uniform2f(uniform.uResolution, canvas.width, canvas.height);
@@ -752,6 +1102,7 @@ export function init() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, frames[latest]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (withLens) drawLens();
   };
 
   // The split and interlace show only while they still read an older frame than the current one.
@@ -817,13 +1168,14 @@ export function init() {
     randomize(time);
     readDrivers(dt);
     sampleHistory(dt);
+    steerLens();
     if (ready() && (dirty || video.currentTime !== uploadedTime)) {
       upload();
       return;
     }
     if (!hasFrame || lost || !visible || params.webglOn === false) return;
     const tear = tearUniforms();
-    const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible()
+    const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     if (effectOn || effectWasOn) draw();
     effectWasOn = effectOn;

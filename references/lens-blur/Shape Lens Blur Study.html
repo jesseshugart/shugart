@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shape Lens Blur Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the live canvas is the page; a narrow control rail sits beside it, the four-stage anatomy runs underneath. */
+:root{
+  --bg:#edf0f3; --surface:#f8f9fb; --ink:#141a22; --muted:#5a6573; --line:#d3d9e0; --accent:#0b6b84;
+  --display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151b; --surface:#182028; --ink:#e8edf2; --muted:#93a0ae; --line:#2a3540; --accent:#63c7e0;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151b; --surface:#182028; --ink:#e8edf2; --muted:#93a0ae; --line:#2a3540; --accent:#63c7e0;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body);}
+.page{max-width:1240px;margin:0 auto;padding:28px 20px 56px;display:flex;flex-direction:column;gap:24px}
+header{display:flex;flex-direction:column;gap:6px}
+h1{font:600 30px/1.1 var(--display);margin:0;letter-spacing:-0.01em;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:65ch}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.stage{display:flex;flex-direction:column;gap:12px;min-width:0}
+.frame{position:relative;aspect-ratio:16/10;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0d1118}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.nogl{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;color:#e8edf2}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.seg span{display:block;padding:6px 12px;font-size:13px;font-weight:500;color:var(--muted);border-right:1px solid var(--line)}
+.seg label:last-child span{border-right:0}
+.seg input:checked + span{background:var(--accent);color:var(--bg)}
+.seg input:focus-visible + span{outline:2px solid var(--accent);outline-offset:-2px}
+.hint{font-size:13px;color:var(--muted)}
+.rail{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px 16px 16px;display:flex;flex-direction:column}
+fieldset{border:0;margin:0;padding:14px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px;min-width:0}
+fieldset:last-of-type{border-bottom:0}
+legend{padding:0;font:600 12px/1 var(--body);letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);float:left;width:100%;margin-bottom:10px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.row label{font-size:13.5px}
+.row output{font:400 12.5px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.row input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--accent)}
+.row select{grid-column:1/-1;width:100%;font:inherit;font-size:13.5px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.row.off{opacity:.45}
+.check{display:flex;gap:8px;align-items:center;font-size:13.5px}
+.check input{accent-color:var(--accent);margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;padding-top:14px}
+button,.filebtn{font:500 13px var(--body);padding:7px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover,.filebtn:hover{border-color:var(--accent)}
+button:focus-visible,.filebtn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+h2{font:600 20px/1.2 var(--display);margin:0 0 12px}
+.stages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stages li{background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:6px}
+.stages .n{font:500 12px var(--mono);color:var(--accent)}
+.stages h3{margin:0;font:600 15px/1.3 var(--body)}
+.stages p{margin:0;font-size:13.5px;color:var(--muted)}
+.stages code{font:400 12px var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.notes{margin:14px 0 0;color:var(--muted);font-size:13.5px;max-width:75ch}
+@media (max-width:900px){
+  .work{grid-template-columns:1fr}
+  .stages{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:480px){
+  .frame{aspect-ratio:4/3}
+  .stages{grid-template-columns:1fr}
+  h1{font-size:25px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Shape Lens Blur Study</h1>
+    <p>A shape acts as a lens over the backdrop. Inside it the image is Gaussian blurred, the blur thins out across a falloff band, and film grain sits on top. Drag the lens to move it.</p>
+  </header>
+
+  <div class="work">
+    <div class="stage">
+      <div class="frame">
+        <canvas id="gl" tabindex="0" aria-label="Live preview. Drag or use arrow keys to move the lens."></canvas>
+        <div class="nogl" id="nogl">This preview needs WebGL 2. Open it in a current version of Chrome, Edge, Firefox or Safari.</div>
+      </div>
+      <div class="bar">
+        <div class="seg" role="radiogroup" aria-label="Preview stage">
+          <label><input type="radio" name="view" id="view-0" value="0" checked><span>Composite</span></label>
+          <label><input type="radio" name="view" id="view-1" value="1"><span>Falloff mask</span></label>
+          <label><input type="radio" name="view" id="view-2" value="2"><span>Blur only</span></label>
+          <label><input type="radio" name="view" id="view-3" value="3"><span>Grain only</span></label>
+        </div>
+        <span class="hint">Lengths are in CSS pixels at a 520 px tall preview.</span>
+      </div>
+    </div>
+
+    <form class="rail" id="rail" autocomplete="off">
+      <fieldset><legend>Shape</legend>
+        <div class="row"><label for="shape">Lens shape</label>
+          <select id="shape"><option value="0">Circle</option><option value="1" selected>Rounded rectangle</option><option value="2">Hexagon</option><option value="3">Star</option></select></div>
+        <div class="row"><label for="size">Size</label><output for="size"></output><input type="range" id="size" min="50" max="240" step="1" value="150"></div>
+        <div class="row"><label for="aspect">Width ratio</label><output for="aspect"></output><input type="range" id="aspect" min="0.6" max="2.4" step="0.05" value="1.55"></div>
+        <div class="row"><label for="round">Corner rounding</label><output for="round"></output><input type="range" id="round" min="0" max="120" step="1" value="36"></div>
+      </fieldset>
+      <fieldset><legend>Blur</legend>
+        <div class="row"><label for="sigma">Blur sigma</label><output for="sigma"></output><input type="range" id="sigma" min="0" max="48" step="0.5" value="20"></div>
+        <div class="row"><label for="refract">Magnification</label><output for="refract"></output><input type="range" id="refract" min="0" max="0.5" step="0.01" value="0"></div>
+      </fieldset>
+      <fieldset><legend>Falloff</legend>
+        <div class="row"><label for="falloff">Falloff width</label><output for="falloff"></output><input type="range" id="falloff" min="0" max="200" step="1" value="80"></div>
+        <div class="row"><label for="curve">Falloff curve</label><output for="curve"></output><input type="range" id="curve" min="0.4" max="3" step="0.05" value="1"></div>
+        <div class="row"><label for="dir">Direction</label>
+          <select id="dir"><option value="0" selected>Sharp at the edge, blurred inside</option><option value="1">Blurred at the edge, sharp inside</option></select></div>
+      </fieldset>
+      <fieldset><legend>Grain</legend>
+        <div class="row"><label for="grain">Grain amount</label><output for="grain"></output><input type="range" id="grain" min="0" max="0.4" step="0.005" value="0.12"></div>
+        <div class="row"><label for="gsize">Grain size</label><output for="gsize"></output><input type="range" id="gsize" min="1" max="4" step="0.25" value="1.5"></div>
+        <div class="row"><label for="cover">Coverage</label>
+          <select id="cover"><option value="0" selected>Follows the falloff mask</option><option value="1">Whole frame</option></select></div>
+        <label class="check" for="ganim"><input type="checkbox" id="ganim">Animate grain</label>
+      </fieldset>
+      <fieldset><legend>Finish</legend>
+        <div class="row"><label for="frost">Frost tint</label><output for="frost"></output><input type="range" id="frost" min="0" max="0.5" step="0.01" value="0.06"></div>
+        <div class="row"><label for="rim">Edge highlight</label><output for="rim"></output><input type="range" id="rim" min="0" max="1" step="0.01" value="0.3"></div>
+        <label class="check" for="drift"><input type="checkbox" id="drift">Drift the backdrop</label>
+      </fieldset>
+      <div class="btns">
+        <label class="filebtn">Use my image<input type="file" id="img" accept="image/*"></label>
+        <button type="button" id="reset">Reset</button>
+        <button type="button" id="copy" class="primary">Copy shaders and values</button>
+      </div>
+    </form>
+  </div>
+
+  <section>
+    <h2>How the effect is built</h2>
+    <ol class="stages">
+      <li><span class="n">Stage 1</span><h3>Shape as a distance field</h3>
+        <p>A signed distance function returns each pixel's distance to the shape's edge, negative inside. Swapping the shape means swapping one function; every later stage reads only this number.</p>
+        <code>d = lensSDF(fragCoord)</code></li>
+      <li><span class="n">Stage 2</span><h3>Falloff mask</h3>
+        <p>The distance is remapped to a 0 to 1 mask across the falloff width, then shaped by the curve exponent. The mask scales the blur radius per pixel, so sharpness returns gradually toward the edge.</p>
+        <code>m = pow(smoothstep(0, falloff, -d), curve)</code></li>
+      <li><span class="n">Stage 3</span><h3>Gaussian blur</h3>
+        <p>Two passes, horizontal then vertical, 41 taps each, with sigma multiplied by the mask. Wide radii sample lower mip levels so the taps never skip detail.</p>
+        <code>sigma = maxSigma * m</code></li>
+      <li><span class="n">Stage 4</span><h3>Noise grain</h3>
+        <p>Hash noise with a triangular distribution is added after the blur, so it stays crisp on top of the soft image. It also hides gradient banding.</p>
+        <code>col += noise * amount * m</code></li>
+    </ol>
+    <p class="notes">Passes per frame: backdrop to texture, horizontal blur to texture, vertical blur plus tint, edge highlight and grain to screen. The blur runs in display (gamma) space; moving it to linear light with a float render target is the first upgrade to consider for saturated backdrops.</p>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+const canvas=document.getElementById('gl');
+const gl=canvas.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl){document.getElementById('nogl').style.display='flex';return;}
+
+const VERT=`#version 300 es
+void main(){
+  vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+  gl_Position=vec4(p*2.0-1.0,0.0,1.0);
+}`;
+
+/* Shared by both blur passes: shape SDF, falloff mask, variable Gaussian. */
+const LENS=`
+uniform vec2 uRes;        // drawing buffer size, px
+uniform float uPx;        // device px per reference px
+uniform vec2 uCenter;     // lens centre, px, origin bottom left
+uniform int uShape;       // 0 circle, 1 rounded rect, 2 hexagon, 3 star
+uniform float uSize;      // half height, px
+uniform float uAspect;    // rect width / height
+uniform float uRound;     // corner rounding, px
+uniform float uSigma;     // max Gaussian sigma, px
+uniform float uFalloff;   // falloff band width, px
+uniform float uCurve;     // falloff exponent
+uniform int uDir;         // 0 blur inside, 1 blur at edge
+
+float sdBox(vec2 p,vec2 b){vec2 q=abs(p)-b;return length(max(q,0.0))+min(max(q.x,q.y),0.0);}
+float sdHex(vec2 p,float r){
+  const vec3 k=vec3(-0.866025404,0.5,0.577350269);
+  p=abs(p);p-=2.0*min(dot(k.xy,p),0.0)*k.xy;
+  p-=vec2(clamp(p.x,-k.z*r,k.z*r),r);
+  return length(p)*sign(p.y);
+}
+float sdStar(vec2 p,float r,float rf){
+  const vec2 k1=vec2(0.809016994375,-0.587785252292);
+  const vec2 k2=vec2(-k1.x,k1.y);
+  p.x=abs(p.x);
+  p-=2.0*max(dot(k1,p),0.0)*k1;
+  p-=2.0*max(dot(k2,p),0.0)*k2;
+  p.x=abs(p.x);p.y-=r;
+  vec2 ba=rf*vec2(-k1.y,k1.x)-vec2(0.0,1.0);
+  float h=clamp(dot(p,ba)/dot(ba,ba),0.0,r);
+  return length(p-ba*h)*sign(p.y*ba.x-p.x*ba.y);
+}
+float lensSDF(vec2 frag){
+  vec2 p=frag-uCenter;
+  if(uShape==0) return length(p)-uSize;
+  if(uShape==1){vec2 b=vec2(uSize*uAspect,uSize);float r=min(uRound,min(b.x,b.y));return sdBox(p,b-r)-r;}
+  if(uShape==2){float r=min(uRound,uSize*0.9);return sdHex(p,uSize-r)-r;}
+  float r=min(uRound,uSize*0.35);
+  return sdStar(p,uSize*1.2-r,0.5)-r;
+}
+float lensMask(float d){
+  float t=clamp(-d/max(uFalloff,uPx),0.0,1.0);
+  t=t*t*(3.0-2.0*t);
+  t=pow(t,uCurve);
+  if(uDir==1) return (1.0-t)*clamp(0.5-d/uPx,0.0,1.0);
+  return t;
+}
+const int TAPS=20;
+vec3 gaussian(sampler2D tex,vec2 px,vec2 dir,float sigma){
+  if(sigma<0.3) return textureLod(tex,px/uRes,0.0).rgb;
+  float stepPx=max(1.0,sigma*3.0/float(TAPS));
+  float lod=log2(stepPx);
+  vec3 acc=vec3(0.0);float wsum=0.0;
+  for(int i=-TAPS;i<=TAPS;i++){
+    float x=float(i)*stepPx;
+    float w=exp(-0.5*x*x/(sigma*sigma));
+    acc+=w*textureLod(tex,(px+dir*x)/uRes,lod).rgb;
+    wsum+=w;
+  }
+  return acc/wsum;
+}`;
+
+const FRAG_SCENE=`#version 300 es
+precision highp float;
+uniform vec2 uRes;uniform float uPx;uniform float uTime;
+uniform bool uUseImg;uniform sampler2D uImg;uniform vec2 uImgRes;
+out vec4 o;
+const vec3 PAL[5]=vec3[5](vec3(0.98,0.42,0.35),vec3(0.99,0.76,0.28),vec3(0.35,0.86,0.70),vec3(0.36,0.62,0.98),vec3(0.95,0.93,0.88));
+void main(){
+  vec2 frag=gl_FragCoord.xy;
+  vec2 uv=frag/uRes;
+  if(uUseImg){
+    float ra=uRes.x/uRes.y,ia=uImgRes.x/uImgRes.y;
+    vec2 s=ra>ia?vec2(1.0,ia/ra):vec2(ra/ia,1.0);
+    o=vec4(texture(uImg,(uv-0.5)*s+0.5).rgb,1.0);return;
+  }
+  float asp=uRes.x/uRes.y;
+  vec2 p=vec2((uv.x-0.5)*asp,uv.y-0.5);
+  float aa=1.5/uRes.y;
+  vec3 col=mix(vec3(0.06,0.08,0.15),vec3(0.17,0.10,0.24),clamp(uv.y+0.25*sin(uv.x*3.0+uTime*0.1),0.0,1.0));
+  // fine grid, gives the blur something sharp to eat
+  float G=40.0*uPx;
+  vec2 gq=abs(mod(frag+0.5*G,G)-0.5*G);
+  col+=0.10*(1.0-smoothstep(0.0,1.2*uPx,min(gq.x,gq.y)));
+  // diagonal stripe band
+  float band=smoothstep(aa,-aa,abs(p.y+0.2-0.28*p.x)-0.07);
+  float stripes=smoothstep(-0.2,0.2,sin((p.x+p.y)*90.0-uTime*0.6));
+  col=mix(col,mix(vec3(0.95,0.93,0.88),vec3(0.10,0.12,0.20),stripes),band);
+  // discs and rings
+  for(int i=0;i<7;i++){
+    float f=float(i);
+    vec2 c=vec2(sin(f*2.4+1.0+uTime*0.06*(1.0+f*0.15))*0.42*asp,cos(f*1.7+0.5+uTime*0.05)*0.36);
+    float r=0.06+0.07*fract(f*0.618+0.2);
+    float dd=length(p-c)-r;
+    vec3 pc=PAL[i%5];
+    if(i%3==2) col=mix(col,pc,smoothstep(aa,-aa,abs(dd)-0.012));
+    else col=mix(col,pc,smoothstep(aa,-aa,dd));
+  }
+  o=vec4(col,1.0);
+}`;
+
+const FRAG_H=`#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform float uRefract;   // magnification inside the lens
+${LENS}
+out vec4 o;
+void main(){
+  vec2 frag=gl_FragCoord.xy;
+  float m=lensMask(lensSDF(frag));
+  vec2 src=uCenter+(frag-uCenter)*(1.0-uRefract*m);
+  o=vec4(gaussian(uTex,src,vec2(1.0,0.0),uSigma*m),1.0);
+}`;
+
+const FRAG_FINAL=`#version 300 es
+precision highp float;
+uniform sampler2D uTex;   // horizontally blurred backdrop
+uniform int uView;        // 0 composite, 1 mask, 2 blur only, 3 grain only
+uniform float uGrain;     // grain amplitude
+uniform float uGrainSize; // grain cell, px
+uniform int uCover;       // 0 follows mask, 1 whole frame
+uniform vec2 uSeed;       // changes per frame when grain is animated
+uniform float uFrost;     // white veil inside the lens
+uniform float uRim;       // edge highlight strength
+${LENS}
+out vec4 o;
+float hash(vec2 p){
+  vec3 p3=fract(vec3(p.xyx)*0.1031);
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+}
+void main(){
+  vec2 frag=gl_FragCoord.xy;
+  float d=lensSDF(frag);
+  float m=lensMask(d);
+  vec3 col=gaussian(uTex,frag,vec2(0.0,1.0),uSigma*m);
+  float gm=uCover==1?1.0:m;
+  vec2 g=floor(frag/uGrainSize)+uSeed;
+  float n=hash(g)+hash(g+vec2(17.3,41.7))-1.0;   // triangular, -1..1
+  float edge=1.0-smoothstep(0.0,1.5*uPx,abs(d+uPx));
+  if(uView==1){
+    col=mix(vec3(m),vec3(0.39,0.78,0.88),1.0-smoothstep(0.0,1.5*uPx,abs(d)));
+  }else if(uView==3){
+    col=vec3(0.5)+n*uGrain*gm;
+  }else if(uView==0){
+    col=mix(col,vec3(1.0),uFrost*m);
+    col=mix(col,vec3(1.0),edge*uRim*0.6);
+    col+=n*uGrain*gm;
+  }
+  o=vec4(col,1.0);
+}`;
+
+function compile(type,src){
+  const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(frag){
+  const p=gl.createProgram();
+  gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));
+  gl.attachShader(p,compile(gl.FRAGMENT_SHADER,frag));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return {prog:p,loc:{}};
+}
+let pScene,pH,pFinal;
+try{pScene=program(FRAG_SCENE);pH=program(FRAG_H);pFinal=program(FRAG_FINAL);}
+catch(e){const n=document.getElementById('nogl');n.textContent='The shaders failed to compile on this device: '+e.message;n.style.display='flex';return;}
+
+function L(p,name){if(!(name in p.loc))p.loc[name]=gl.getUniformLocation(p.prog,name);return p.loc[name];}
+const f1=(p,n,v)=>gl.uniform1f(L(p,n),v), i1=(p,n,v)=>gl.uniform1i(L(p,n),v), f2=(p,n,a,b)=>gl.uniform2f(L(p,n),a,b);
+
+function makeTarget(){
+  const tex=gl.createTexture(),fbo=gl.createFramebuffer();
+  return {tex,fbo};
+}
+function sizeTarget(t,w,h){
+  gl.bindTexture(gl.TEXTURE_2D,t.tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.tex,0);
+}
+const tScene=makeTarget(),tH=makeTarget();
+const imgTex=gl.createTexture();
+let imgRes=null;
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ids=['shape','size','aspect','round','sigma','refract','falloff','curve','dir','grain','gsize','cover','frost','rim'];
+const el={};ids.concat(['ganim','drift','img','reset','copy']).forEach(id=>el[id]=document.getElementById(id));
+const defaults={};ids.forEach(id=>defaults[id]=el[id].value);
+el.ganim.checked=!reduce;el.drift.checked=!reduce;
+const fmt={size:v=>v+' px',aspect:v=>(+v).toFixed(2),round:v=>v+' px',sigma:v=>(+v).toFixed(1)+' px',refract:v=>(+v).toFixed(2),
+  falloff:v=>v+' px',curve:v=>(+v).toFixed(2),grain:v=>(+v).toFixed(3),gsize:v=>(+v).toFixed(2)+' px',frost:v=>(+v).toFixed(2),rim:v=>(+v).toFixed(2)};
+function syncLabels(){
+  for(const id in fmt){const out=document.querySelector('output[for="'+id+'"]');if(out)out.textContent=fmt[id](el[id].value);}
+  const rect=el.shape.value==='1';
+  el.aspect.disabled=!rect;el.aspect.closest('.row').classList.toggle('off',!rect);
+  const circle=el.shape.value==='0';
+  el.round.disabled=circle;el.round.closest('.row').classList.toggle('off',circle);
+}
+const num=id=>parseFloat(el[id].value);
+let view=0,center=[0.5,0.5],time=0,last=0,raf=0;
+
+function request(){if(!raf)raf=requestAnimationFrame(frame);}
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.max(2,Math.round(canvas.clientWidth*dpr)),h=Math.max(2,Math.round(canvas.clientHeight*dpr));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;sizeTarget(tScene,w,h);sizeTarget(tH,w,h);}
+  request();
+}
+function lensUniforms(p,W,H,px){
+  f2(p,'uRes',W,H);f1(p,'uPx',px);f2(p,'uCenter',center[0]*W,center[1]*H);
+  i1(p,'uShape',parseInt(el.shape.value,10));f1(p,'uSize',num('size')*px);f1(p,'uAspect',num('aspect'));f1(p,'uRound',num('round')*px);
+  f1(p,'uSigma',num('sigma')*px);f1(p,'uFalloff',num('falloff')*px);f1(p,'uCurve',num('curve'));i1(p,'uDir',parseInt(el.dir.value,10));
+}
+function frame(now){
+  raf=0;
+  const dt=last?Math.min(0.1,(now-last)/1000):0;last=now;
+  if(el.drift.checked)time+=dt;
+  const W=canvas.width,H=canvas.height,px=H/520;
+  gl.viewport(0,0,W,H);
+  gl.activeTexture(gl.TEXTURE0);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER,tScene.fbo);
+  gl.useProgram(pScene.prog);
+  f2(pScene,'uRes',W,H);f1(pScene,'uPx',px);f1(pScene,'uTime',time);
+  i1(pScene,'uUseImg',imgRes?1:0);i1(pScene,'uImg',0);
+  gl.bindTexture(gl.TEXTURE_2D,imgTex);
+  if(imgRes)f2(pScene,'uImgRes',imgRes[0],imgRes[1]);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindTexture(gl.TEXTURE_2D,tScene.tex);gl.generateMipmap(gl.TEXTURE_2D);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER,tH.fbo);
+  gl.useProgram(pH.prog);
+  lensUniforms(pH,W,H,px);i1(pH,'uTex',0);f1(pH,'uRefract',num('refract'));
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindTexture(gl.TEXTURE_2D,tH.tex);gl.generateMipmap(gl.TEXTURE_2D);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.useProgram(pFinal.prog);
+  lensUniforms(pFinal,W,H,px);i1(pFinal,'uTex',0);i1(pFinal,'uView',view);
+  f1(pFinal,'uGrain',num('grain'));f1(pFinal,'uGrainSize',Math.max(1,num('gsize')*px));i1(pFinal,'uCover',parseInt(el.cover.value,10));
+  const k=el.ganim.checked?Math.floor(now/1000*24):0;
+  f2(pFinal,'uSeed',(k*37)%1000,(k*91)%1000);
+  f1(pFinal,'uFrost',num('frost'));f1(pFinal,'uRim',num('rim'));
+  gl.drawArrays(gl.TRIANGLES,0,3);
+
+  if(el.ganim.checked||(el.drift.checked&&!imgRes))request();else last=0;
+}
+
+/* controls */
+document.getElementById('rail').addEventListener('input',()=>{syncLabels();request();});
+document.querySelectorAll('input[name=view]').forEach(r=>r.addEventListener('change',()=>{view=parseInt(r.value,10);request();}));
+el.reset.addEventListener('click',()=>{ids.forEach(id=>el[id].value=defaults[id]);center=[0.5,0.5];imgRes=null;el.img.value='';syncLabels();request();});
+
+/* move the lens */
+function place(e){
+  const r=canvas.getBoundingClientRect();
+  center=[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,1-(e.clientY-r.top)/r.height))];
+  request();
+}
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);place(e);});
+canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch'&&canvas.hasPointerCapture(e.pointerId))place(e);});
+canvas.addEventListener('keydown',e=>{
+  const s=e.shiftKey?0.05:0.015,m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,s],ArrowDown:[0,-s]}[e.key];
+  if(!m)return;e.preventDefault();
+  center=[Math.min(1,Math.max(0,center[0]+m[0])),Math.min(1,Math.max(0,center[1]+m[1]))];request();
+});
+
+/* own image as backdrop */
+el.img.addEventListener('change',()=>{
+  const file=el.img.files&&el.img.files[0];if(!file)return;
+  const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{
+    const max=2048,sc=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*sc));c.height=Math.max(1,Math.round(im.naturalHeight*sc));
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    gl.bindTexture(gl.TEXTURE_2D,imgTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    imgRes=[c.width,c.height];URL.revokeObjectURL(url);request();
+  };
+  im.onerror=()=>URL.revokeObjectURL(url);
+  im.src=url;
+});
+
+/* copy shaders with the current values */
+el.copy.addEventListener('click',()=>{
+  const vals={};ids.forEach(id=>vals[id]=parseFloat(el[id].value));
+  vals.center=center.map(v=>+v.toFixed(3));vals.animateGrain=el.ganim.checked;
+  const text='// Shape lens blur. Values below are reference px at a 520 px tall canvas; multiply lengths by uPx.\n// '+JSON.stringify(vals)+
+    '\n\n// ---- vertex (fullscreen triangle, drawArrays(TRIANGLES,0,3)) ----\n'+VERT+
+    '\n\n// ---- pass 1: backdrop to texture A (replace with your own scene) ----\n'+FRAG_SCENE+
+    '\n\n// ---- pass 2: horizontal blur, A to texture B (generate mipmaps on A first) ----\n'+FRAG_H+
+    '\n\n// ---- pass 3: vertical blur, finish and grain, B to screen (generate mipmaps on B first) ----\n'+FRAG_FINAL+'\n';
+  const done=ok=>{el.copy.textContent=ok?'Copied':'Copy was blocked';setTimeout(()=>el.copy.textContent='Copy shaders and values',1600);};
+  try{navigator.clipboard.writeText(text).then(()=>done(true),()=>done(false));}catch(_){done(false);}
+});
+
+gl.bindTexture(gl.TEXTURE_2D,imgTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+syncLabels();
+new ResizeObserver(resize).observe(canvas);
+resize();
+})();
+</script>
+</body>
+</html>
