@@ -163,7 +163,8 @@ nav {
     width: 46px;
     height: 46px;
     border-radius: 20px;
-    background: rgb(128 128 128 / .2);
+    background: rgb(49 49 49 / 88%);
+    backdrop-filter: blur(12px);
     display: grid;
     place-items: center;
 }

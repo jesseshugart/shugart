@@ -31,7 +31,7 @@ import { BLENDS } from './glitch-field.js';
 export { BLENDS };
 
 export const params = {
-  on: true, // show the layer over the hero video
+  on: false, // show the layer over the hero video
   drive: 'always', // what sets its strength, as for the glitch effects (comma-separated DRIVES)
   opacity: 0.29, // 0 to 1; the layer's opacity at full strength
   blend: 'darken', // CSS mix-blend-mode against the video; normal replaces it with the 1-bit picture

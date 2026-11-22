@@ -129,7 +129,7 @@ export const params = {
   settleTime: 3, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
   lag: 0.55, // roughly how long a short move takes to glide to rest; higher settles softer and later
   maxSpeed: 1.6, // fastest the head may turn, in seconds of video per second
-  idleLag: 1.1, // the same two, used while the idle drift is steering: slower and softer
+  idleLag: 1.65, // the same two, used while the idle drift is steering: slower and softer
   idleMaxSpeed: 0.75,
 };
 

@@ -49,7 +49,7 @@ export const POSES = [
 
 export const params = {
   sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
-  idleAfter: 0.5, // seconds the mouse must be still before the idle drift takes the lead back
+  idleAfter: 1.5, // seconds the mouse must be still before the idle drift takes the lead back
   dwellMin: 2.5, // idle: shortest time the subject holds a look before choosing the next
   dwellMax: 6, // idle: longest
   wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
