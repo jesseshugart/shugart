@@ -182,16 +182,34 @@ export function init() {
     gsap.set(divider, { rotation: UNFOLD.dividerAngle, scaleY: 0 });
     if (soon) gsap.set(soon, { opacity: 0 });
   });
+  // Every step has fixed start values (fromTo), so the timeline can be re-measured
+  // (invalidate) at any point without losing where it folds back to.
   const entrance = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } });
   parts.forEach(({ rise, rest, body, divider, soon }, i) => {
     const start = UNFOLD.delay + i * UNFOLD.itemStagger;
     entrance
-      .to(rise, { yPercent: 0, duration: UNFOLD.rise }, start)
-      .to(divider, { scaleY: 1, duration: UNFOLD.unfold }, start + 0.05)
-      .to(body, { width: () => body.scrollWidth, duration: UNFOLD.unfold, ease: 'power4.inOut' }, start + 0.25)
-      .to(rest, { xPercent: 0, duration: UNFOLD.rise, stagger: UNFOLD.charStagger }, start + 0.5);
-    if (soon) entrance.to(soon, { opacity: 1, duration: 0.4 }, start + 0.25 + UNFOLD.unfold);
+      .fromTo(rise, { yPercent: 100 }, { yPercent: 0, duration: UNFOLD.rise }, start)
+      .fromTo(divider, { rotation: UNFOLD.dividerAngle, scaleY: 0 }, { rotation: UNFOLD.dividerAngle, scaleY: 1, duration: UNFOLD.unfold }, start + 0.05)
+      .fromTo(body, { width: 0 }, { width: () => body.scrollWidth, duration: UNFOLD.unfold, ease: 'power4.inOut' }, start + 0.25)
+      .fromTo(rest, { xPercent: 125 }, { xPercent: 0, duration: UNFOLD.rise, stagger: UNFOLD.charStagger }, start + 0.5);
+    if (soon) entrance.fromTo(soon, { opacity: 0 }, { opacity: 1, duration: 0.4 }, start + 0.25 + UNFOLD.unfold);
   });
+
+  /* The titles are sized with the window (vw), but the unfold animates each title's width to a
+     number of pixels. Once the list is fully open the widths go back to automatic, so the
+     titles follow any resize; the timeline is re-measured, so folding back starts from the
+     widths they have then. A resize mid-unfold is caught when the unfold completes. */
+  function refit() {
+    if (entrance.progress() < 1) return;
+    parts.forEach(({ body }) => gsap.set(body, { width: 'auto' }));
+    entrance.invalidate();
+  }
+  let refitQueued = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(refitQueued);
+    refitQueued = requestAnimationFrame(refit);
+  });
+  entrance.eventCallback('onComplete', refit);
   let shown = false;
 
   return {
