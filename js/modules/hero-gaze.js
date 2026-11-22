@@ -2,7 +2,9 @@
  * Hero gaze
  * Decides where the subject looks, and hands hero-video.js a target time to follow.
  *
- * Two things can steer, and the cursor wins:
+ * Two things can steer, and the cursor wins. `cursorGazeOn` (off by default, VISOR-BRIEF.md:
+ * she never follows the cursor with her gaze) switches the cursor out, so the idle drift always
+ * leads; the poses beyond `idleMax` are then only reached by the scroll indicator hover:
  *  - Idle drift ("consciousness random"): from the moment the awaken segment ends, the
  *    subject keeps glancing around at random: sometimes at a pose (with a few frames of
  *    random offset), sometimes at a free time in between. The look picker (see
@@ -48,6 +50,7 @@ export const POSES = [
 ];
 
 export const params = {
+  cursorGazeOn: false, // false: the cursor never steers her gaze and the idle drift always leads (the follow code and pose positions are kept)
   sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
   idleAfter: 1.5, // seconds the mouse must be still before the idle drift takes the lead back
   dwellMin: 2.5, // idle: shortest time the subject holds a look before choosing the next
@@ -116,9 +119,9 @@ export function init() {
     let quietCall = null; // delayed call: the mouse has been still long enough
     const history = []; // the last few idle looks, oldest first, for the look picker
 
-    // The cursor wins while it is active; otherwise the idle drift steers.
+    // The cursor wins while it is active (and cursor gaze is on); otherwise the idle drift steers.
     const steer = () => {
-      if (cursorActive && cursorTarget !== null) {
+      if (params.cursorGazeOn && cursorActive && cursorTarget !== null) {
         state.mode = 'cursor';
         state.target = cursorTarget;
         setGazeTarget(cursorTarget, false);
@@ -213,6 +216,16 @@ export function init() {
       // The cursor only counts once following has begun: during the awaken scene (or while
       // the menu holds the video) moving the mouse changes nothing, now or at the handover.
       if (!following) return;
+
+      // With cursor gaze off the position is still tracked (the panel's readout, the hover
+      // trigger), but the cursor never takes the lead from the idle drift.
+      if (!params.cursorGazeOn) {
+        if (cursorActive) {
+          cursorActive = false;
+          steer();
+        }
+        return;
+      }
 
       cursorActive = true;
       refresh();

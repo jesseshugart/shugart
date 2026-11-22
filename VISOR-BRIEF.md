@@ -1,6 +1,6 @@
 # Visor brief: the hero's visor display and light
 
-As of 2026-11-21. Replaces `VISOR-CONTEXT-RECAP.md` (a planning thread's recap); everything still relevant from it is here.
+As of 2026-11-22 (first assets delivered; see Assets delivered). Replaces `VISOR-CONTEXT-RECAP.md` (a planning thread's recap); everything still relevant from it is here.
 
 Read with `CLAUDE.md` (Background video and Hero video glitch rows) and `LANDING-PAGE-BRIEF.md`.
 
@@ -13,6 +13,10 @@ The hero video plays in black and white; color exists only where the visor's lig
 - **Black and white from a color source.** The source video is color; the page shows it in black and white, and effects bring color back.
 - **The visor is her display.** Information, data, patterns, numbers and imagery are projected across the glass.
 - **Ambient light on her face.** The face and eyes under and behind the visor show diffused light and highlights from the display, so it feels real.
+- **The face light is built in the shader,** derived from the visor matte: cast downward from the glass, blurred, limited to the subject matte, and scaled by the footage's brightness, with controls for direction, reach, softness and strength. No skin light matte; a skin gate matte is added later only if light lands where it shouldn't.
+- **Noise and grain are part of the look,** generated live (never baked into the video), including to break up the falloff of the face light.
+- **The tether stays in the shot,** and is part of the subject matte.
+- **The live video and its code stay in place.** The stacked file is added beside it, not in its place.
 - **The cursor is a light on her face.** Jesse's own effect: a depth map infers shadow, and the light following the cursor changes the light's direction, so shadows move across every surface the depth map defines. It works in a code demo; it comes into the project through Arc when we reach that step.
 - **She never follows the cursor with her gaze.** Gaze following felt robotic because not every angle exists in the footage. She keeps idling through the behavioral matrix (the poses and the idle drift).
 - **Displays are what she reacts to.** Sending a display through the visor triggers a reaction from the matrix.
@@ -50,18 +54,18 @@ Build notes:
 1. **Cursor gaze toggle.** A new switch in `hero-gaze.js` (like `hoverTriggerOn`), off by default; the follow code stays. With it off, the two left poses (8:20, 8:24) are past `idleMax` (5:27), so only reactions or the hover trigger reach them.
 2. **Displays steer through `setGazeTarget()`,** as the idle drift does, with their own toggle. Each pose's stored screen position tells a burst where she is about to look.
 3. **Visor stage in `hero-glitch.js`,** after Shape, so the matte is read at the same displaced position as the picture: black and white, color reveal, display, face spill. Each part has an On switch and a drive. The Lens comes later in the chain, so it would blur the display; that is a choice to make when we see it.
-4. **One stacked scrub file** (color plus mattes in one frame), so mattes can't drift from the picture, the Shape effects bend them along with it, and the frame history (time split, interlace) carries them automatically. Proposal: pack the three mattes into one pane's red, green and blue, so the file is two panes, not four (half the decode work on a video sought every frame). H.264 color compression bleeds channels slightly; soft mattes will tolerate it, the visor edge needs a test.
-5. **The visor's position** comes from the corner-pin track: a per-frame quad, mapped in the shader with a homography. The same quad hit-tests the cursor for the triggers.
-6. **Face spill reuses the lens approach:** sample the display at a high mip level for a cheap heavy blur.
+4. **One stacked scrub file** (color plus mattes in one frame), so mattes can't drift from the picture, the Shape effects bend them along with it, and the frame history (time split, interlace) carries them automatically. Built and tested: two panes, color on top, mattes below in red (subject) and green (visor), blue spare. Compression error is small (see Assets delivered); 4:2:0 subsampling softens the visor edge slightly.
+5. **The visor's position** comes from `visor-track.json`: a per-frame quad, mapped in the shader with a homography. The same quad hit-tests the cursor for the triggers. The track is approximate (four points on the matte's outline marking its extent, not fixed points on the glass), so a display mapped through it may slide on the glass during the head turn; where that shows, the visor matte (exact per frame) can clip the display, and the quad only orients it.
+6. **Face light from the visor matte:** sample the matte (and the display) at a high mip level for a cheap heavy blur, as the lens does, offset downward along a direction, multiplied by the subject matte and the footage's brightness. Controls: direction, reach, softness, strength. Live noise breaks up the falloff.
 7. **Grade.** The new color master is ungraded on a light backdrop, so the dark grade moves into the shader (Levels-style controls). Visitors without WebGL must not see a bright, flat color picture; see Open decisions.
 8. **Layers above.** The glitch field and bitmap layers would cover the display and face light; switch them off on the hero or move them under when the visor arrives.
 9. **Safety.** Boot flicker and face flicker stay under 3 flashes a second (WCAG 2.3.1). Reduced motion shows a clean still frame. (`RESPECT_REDUCED_MOTION` in `core/setup.js` is still `false` for testing.)
 
 ## Build order (proposed)
 
-1. **Cursor gaze toggle.** Small, and it sets the behavior everything else assumes.
+1. **Cursor gaze toggle.** Done: `cursorGazeOn` in `hero-gaze.js`, off by default (panel: Idle drift > Looks, "Cursor gaze").
 2. **Display effects, unmapped.** From Jesse's designs, each as a general WebGL effect in the hero pipeline (full frame or in a test rectangle), with its own panel group. One at a time.
-3. **Assets.** After Effects passes (below), then the stacked file; the grade rebuilt in the shader; the fallback.
+3. **Assets.** After Effects passes and the stacked file are done (first version); still to do: the grade rebuilt in the shader, the fallback, and a check of pose timecodes against the 310-frame clip.
 4. **Visor stage.** Black and white with the color reveal; then the display mapped to the tracked glass, with reflections on top, fringe, grid, bloom, edge fade, boot and decay.
 5. **Triggers.** Hover, intersect and click on the tracked glass.
 6. **Face spill and eye reflection.**
@@ -69,28 +73,30 @@ Build notes:
 8. **Cursor light.** Jesse's depth-map effect, through Arc.
 9. **Menu moment.** Later.
 
-## Asset plan
+## Assets delivered
 
-Rendered in After Effects, then assembled into one stacked scrub file. Assumes the clip stays at 312 frames.
+In `assets/video/gaze-final/`. Only the two JSON files and the MP4 are for the site; the ProRes `.mov` passes (`color-master.mov` and `color-master-old.mov` are about 200 MB each) must never be committed.
 
-**Every render:** comp 30 fps, 312 frames (0:00:10:12), 2400 x 1080, the same framing as the live video. ProRes 422, one file per pass, all the same size and length. Mattes white on black, soft natural edges.
+- **`gaze-stack-1600.mp4`:** the stacked scrub file. 1600 x 1440: top pane (0, 0, 1600 x 720) the color master, full color, ungraded, on the light gradient backdrop; bottom pane (0, 720, 1600 x 720) the mattes, red = subject (tether included), green = visor, blue empty. 310 frames, every frame a keyframe, H.264 High, yuv420p, CRF 18, no audio, stamped 30000/1001 to match `FPS` in `hero-video.js` (source frames are 30 fps). 22.7 MB, against 4.1 MB for the live file: worth a size pass before launch.
+- **`gaze-stack.json`:** the layout above, plus measurements after compression: mean error 0.87 of 255 (subject) and 0.46 (visor), 15.3 at the visor's edge; pixels on the wrong side of the edge 0.064% (subject) and 0.008% (visor).
+- **`visor-track.json`:** four corners per frame (top left, top right, bottom right, bottom left), 310 frames, in 2400 x 1080 pixels, origin top left (divide x by 2400 and y by 1080 for a pane's 0 to 1 coordinates). Derived from the visor matte's outline, smoothed (median of 5 frames, then mean of 5), because Mocha's planar track failed on the glass. Approximate; see How it fits the code, note 5.
+- **Source passes:** `color-master.mov`, `subject-matte.mov`, `visor-matte.mov` (ProRes, 2400 x 1080).
 
-1. **Color master.** The upscaled footage in full color: no black and white, no dark grade, on the gradient backdrop.
-2. **Subject matte.** White where she is (helmet, face, neck, collar). Duplicate the comp, turn off the backdrop, render the alpha white on black.
-3. **Visor matte.** White on the glass only, all 312 frames, including where the glass covers her face. Start from `visor-mask.mov`, check it holds through the head turn, soften the edge 2 to 4 px.
-4. **Skin light matte.** Skin the visor's light could reach: brow, eye area, nose, cheek; not the helmet, lips or neck. Feather 40 px or more, brightest nearest the glass.
-5. **Visor track.** Four corner points of the glass on every frame, from Mocha AE's planar tracker as corner pin data, pasted into a text file. The pass most likely to need a second try, since her head turns so far.
-6. **Eye track.** One point per visible pupil (point tracker), pasted into a text file, with the frame ranges where an eye is hidden.
-7. **Hand-off.** Four renders and two text files; Claude assembles the stacked file (all keyframes) and returns it to place.
+**Not made:**
+- **Skin light matte:** no longer needed; the face light is derived in the shader (Decisions).
+- **Eye track:** deferred to the eye reflection step. When made: one point per visible pupil, with the frame ranges where an eye is hidden.
+- **Depth map** for the cursor light, if Jesse's effect needs one; see Open decisions.
 
-A depth map of her face may also be needed for the cursor light; see Open decisions.
+**How the passes were made** (for a re-render): comp 30 fps, 2400 x 1080, the live video's framing, ProRes 422. Color master: no black and white, no dark grade, on the gradient backdrop. Subject matte: the comp's alpha with the backdrop off, white on black. Visor matte: the glass only, every frame, including where it covers her face, edge softened 2 to 4 px.
 
 ## Live video facts
 
-`assets/video/Futuristic-Gaze-1600-scrub.mp4`: 1600 x 720, 312 frames (all unique, evenly spaced), stamped 29.97 fps (30000/1001, the `FPS` constant in `hero-video.js`), 10.41 s, H.264 High with every frame a keyframe, 4.1 MB. Black and white with the dark grade baked in.
+**The two clips differ by two frames.** The stacked file has 310 frames: three repeated frames at the segment join (a freeze at 5.1 s) were removed from the 313-frame upscale. The live file has 312. Pose timecodes (`hero-gaze.js`), `idleMax`, `still`, `rest`, `hoverTo` and the rest were tuned on the live file; those before the 5 second mark carry over, those after may sit a few frames off and need a check once the stacked file drives the hero.
+
+The live file, `assets/video/Futuristic-Gaze-1600-scrub.mp4`: 1600 x 720, 312 frames (all unique, evenly spaced), stamped 29.97 fps (30000/1001, the `FPS` constant in `hero-video.js`), 10.41 s, H.264 High with every frame a keyframe, 4.1 MB. Black and white with the dark grade baked in.
 
 - The upscaled source is 30 fps, so the comp stays at 30. The live file holds the same 312 frames stamped at 29.97; the stamp drifts about a third of a frame by the end, which is harmless.
-- **Motion hiccups** (a step about half or one and a half times its neighbors): frame 79 (2.6 s, oversized), 93 (3.1 s, undersized), 157 to 159 (5.2 s, short, normal, short: a visible stutter where the two generated segments join), 245 (8.2 s, oversized), 287 (9.6 s, undersized). If they're in the upscaled clip too, frame blending or a small retime fixes them before the passes are rendered.
+- **Motion hiccups** in the live file (a step about half or one and a half times its neighbors; the stutter at the join is gone from the stacked file, the others are unchecked there): frame 79 (2.6 s, oversized), 93 (3.1 s, undersized), 157 to 159 (5.2 s, short, normal, short: a visible stutter where the two generated segments join), 245 (8.2 s, oversized), 287 (9.6 s, undersized). If they're in the upscaled clip too, frame blending or a small retime fixes them before the passes are rendered.
 - **Steppy idle:** idle moves slower than real time, so frames are held longer. Interpolating to 60 fps would smooth it but doubles the frames, the file and every pose timecode, and changes the feel of frame stepping. Recommendation: stay at 312 and fix the hiccups first.
 
 ## Later
@@ -100,12 +106,10 @@ A depth map of her face may also be needed for the cursor light; see Open decisi
 ## Open decisions
 
 - **Fallback without WebGL:** rebuild the grade with a CSS filter approximation, or keep the current black and white scrub file as the fallback source.
-- **Tether:** keep it in the shot or remove it.
-- **Hiccup frames:** whether they appear in the upscaled clip.
-- **Frame rate at export:** stamp the new file at 29.97, or leave it at 30 and change `FPS`.
+- **Hiccup frames:** whether the remaining ones (2.6, 3.1, 8.2, 9.6 s) appear in the stacked file.
+- **Stacked file size:** 22.7 MB at CRF 18; how far to lower the quality or the resolution for the site.
 - **Glitch and the visor:** whether the glitch effects distort the display or leave it clean (the pose No-glitch lists could also cover it).
 - **Lens over the visor:** blur the display or not.
-- **Matte packing:** two panes (mattes in RGB) or separate panes, after a test.
 - **Depth map for the cursor light:** what Jesse's effect needs as input, and whether it's a new After Effects pass.
 - **Cursor while gaze is off:** which cursor-driven effects stay (the glitch cursor drive, the cursor tear band), decided effect by effect.
 
