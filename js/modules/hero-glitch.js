@@ -75,8 +75,61 @@ export const LENS_SHAPES = ['circle', 'rounded rectangle', 'hexagon', 'star'];
 export const LENS_DIRECTIONS = ['blur inside', 'blur at the edge'];
 export const LENS_VIEWS = ['composite', 'falloff mask', 'blur only', 'grain only'];
 
+/* The visor's stacked scrub file (VISOR-BRIEF.md, Assets delivered): 1600 x 1440, the color
+   master in the top pane, the mattes in the bottom (red subject, green visor, blue spare).
+   It is only ever shown through this canvas, which grades it; without WebGL, or with the
+   canvas off, the live black and white file plays instead. */
+export const STACK_FILE = 'gaze-stack-1600.mp4';
+const STACK_SRC = `./assets/video/gaze-final/${STACK_FILE}`;
+
+/* Visor stage tuning views: the finished picture, or one of the stacked file's layers. */
+export const VISOR_VIEWS = ['composite', 'color master', 'subject matte', 'visor matte', 'mattes over picture'];
+
+/* How the glass gets its color. layer: the footage's own color as a layer of its own, cut out by
+   the visor matte and laid over the black and white picture with its own exposure, contrast,
+   saturation, blend mode and opacity, untouched by the grade. natural: the footage's hue and
+   saturation laid onto the graded black and white brightness, so the glass stays exactly as
+   bright as the grade made it. levels: the grade's Levels run on each channel (the first
+   version; its gamma multiplies the differences between channels, so colors come out
+   overdriven). */
+export const REVEAL_MODES = ['layer', 'natural', 'levels'];
+
+/* Blend modes for the glass layer against the black and white picture under it. */
+export const GLASS_BLENDS = ['normal', 'screen', 'add', 'lighten', 'overlay', 'soft light', 'multiply', 'color'];
+
+/* The effects in the main WebGL pass, which the glass layer can take or leave (glassEffects). The
+   lens, the field and the bitmap layer come after the glass, so they always cover it. */
+export const GLASS_EFFECTS = [
+  { value: 'timeSplit', label: 'RGB time split' },
+  { value: 'interlace', label: 'Interlace' },
+  { value: 'tear', label: 'Tearing and tracking' },
+  { value: 'rgb', label: 'RGB displacement' },
+];
+
 export const params = {
   webglOn: true, // false shows the plain <video> instead of the WebGL canvas
+  stackOn: true, // play the visor's stacked file (color plus mattes) through the canvas; false plays the live black and white file
+
+  // Visor stage (stacked file only): the color master graded to black and white in the shader,
+  // with color returned through the visor matte.
+  // The grade defaults were fitted to the live file (within about 2 of 255 on her).
+  gradeBlack: 0.025, // Levels input black point, 0 to 1
+  gradeWhite: 0.91, // Levels input white point
+  gradeGamma: 0.4, // under 1 darkens the mid tones
+  gradeOut: 0.353, // Levels output white: the brightest the picture gets
+  backdrop: 0.72, // brightness of everything outside the subject matte, against the graded value (1 unchanged)
+  visorView: 'composite', // one of VISOR_VIEWS; the others are for tuning
+  revealOn: true, // the footage's own color returns on the glass (the visor matte)
+  revealAmount: 1, // 0 to 1; how much color returns there
+  revealSaturation: 0.76, // 0 gray, 1 the footage's color, up to 2 for more
+  revealMode: 'layer', // one of REVEAL_MODES
+  // The glass layer (revealMode 'layer'). revealAmount is its opacity, revealSaturation its saturation.
+  glassExposure: -1, // stops: -1 halves the brightness, 1 doubles it
+  glassContrast: 1, // around the mid tone; 1 unchanged
+  glassBlend: 'normal', // one of GLASS_BLENDS
+  glassEffects: 'timeSplit, interlace, tear, rgb', // the GLASS_EFFECTS that reach the glass; the rest leave it intact
+  glassAboveDarken: true, // the glass shows at full strength over the page's darken overlay (.overlay.intro-video)
+  revealDrive: 'always',
   edgeFrames: 8, // video frames the Start frame and End frame drives cover at each end of a move
   cleanFrames: 6, // video frames around a pose over which its "No glitch" effects fade out
   awakenClean: '', // effects kept off through the awaken scene (comma-separated EFFECTS values)
@@ -108,7 +161,7 @@ export const params = {
   displaceSpeed: 0.5, // how fast the pattern moves
   displaceCoverage: 0.3, // 0 to 1; how much of the picture is affected
   displaceDrive: 'always',
-  rgbOn: true, // red, green and blue are each read from a slightly different place
+  rgbOn: false, // red, green and blue are each read from a slightly different place
   rgbMode: 'banded', // lens: grows toward the edges; directional: follows the head's motion, so it
   // is zero at rest and flips as the head turns back; banded: only some strips split, changing
   // several times a second; noise: the offset drifts and shimmers
@@ -319,6 +372,19 @@ const fragmentSource = `
   uniform float uTearBend; // 0 to 1
   uniform float uTearCursor; // 0 to 1, already faded out while the cursor is away
   uniform float uCursorY; // cursor height, 0 bottom to 1 top
+  uniform float uStack; // 1 when the frames are the stacked file: picture in the top half, mattes below
+  uniform float uPaneEdge; // one texel of the frame's height, kept clear of the seam between panes
+  uniform vec4 uGrade; // Levels: input black, input white, gamma, output white
+  uniform float uBackdrop; // brightness outside the subject matte
+  uniform float uReveal; // 0 to 1, color returned through the visor matte
+  uniform float uRevealSat;
+  uniform float uRevealMode; // index in REVEAL_MODES
+  uniform vec3 uGlassGrade; // exposure (a multiplier), contrast, unused
+  uniform float uGlassBlend; // index in GLASS_BLENDS
+  uniform vec4 uGlassUse; // which effects reach the glass: time split, interlace, tear, rgb (1 or 0)
+  uniform float uGlassOwn; // 1 when the glass leaves out some effect, so it is sampled again on its own
+  uniform vec2 uDarken; // the page's darken overlay above this canvas: its gray level and opacity; 0 opacity skips
+  uniform float uVisorView; // index in VISOR_VIEWS
   varying vec2 vUv;
 
   float hash(vec2 p) {
@@ -336,10 +402,99 @@ const fragmentSource = `
                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
   }
 
-  // Off the left or right of the screen is black, as where a torn row slides away.
+  // Off the left or right of the screen is black, as where a torn row slides away. In the
+  // stacked file the picture is the top half of the frame (the top of the texture, as frames
+  // are uploaded flipped).
   vec3 sampleFrom(sampler2D frame, vec2 screen) {
     if (screen.x < 0.0 || screen.x > 1.0) return vec3(0.0);
-    return texture2D(frame, (screen - 0.5) * uCover + 0.5).rgb;
+    vec2 uv = (screen - 0.5) * uCover + 0.5;
+    if (uStack > 0.5) uv.y = clamp(0.5 + uv.y * 0.5, 0.5 + uPaneEdge, 1.0);
+    return texture2D(frame, uv).rgb;
+  }
+
+  // The stacked file's mattes at a point on screen, from the current frame: subject (x) and
+  // visor (y), 0 to 1.
+  vec2 mattesAt(vec2 screen) {
+    if (screen.x < 0.0 || screen.x > 1.0) return vec2(0.0);
+    vec2 uv = (screen - 0.5) * uCover + 0.5;
+    uv.y = clamp(uv.y * 0.5, 0.0, 0.5 - uPaneEdge);
+    return texture2D(uVideo, uv).rg;
+  }
+
+  float levels(float x) {
+    float t = clamp((x - uGrade.x) / max(uGrade.y - uGrade.x, 0.001), 0.0, 1.0);
+    return pow(t, 1.0 / max(uGrade.z, 0.01)) * uGrade.w;
+  }
+
+  float lumaOf(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+  // The glass layer's blend against the picture under it (b), GLASS_BLENDS order.
+  vec3 blendGlass(vec3 b, vec3 g) {
+    if (uGlassBlend < 0.5) return g;
+    if (uGlassBlend < 1.5) return 1.0 - (1.0 - b) * (1.0 - g);
+    if (uGlassBlend < 2.5) return min(b + g, 1.0);
+    if (uGlassBlend < 3.5) return max(b, g);
+    if (uGlassBlend < 4.5) return mix(2.0 * b * g, 1.0 - 2.0 * (1.0 - b) * (1.0 - g), step(0.5, b));
+    if (uGlassBlend < 5.5) return mix(b - (1.0 - 2.0 * g) * b * (1.0 - b), b + (2.0 * g - 1.0) * (sqrt(b) - b), step(0.5, g));
+    if (uGlassBlend < 6.5) return b * g;
+    // Color: the glass's hue and saturation at the picture's brightness.
+    return clamp(g - lumaOf(g) + lumaOf(b), 0.0, 1.0);
+  }
+
+  // The page's darken overlay, which sits above this canvas, and its inverse: drawing undoDarken(x)
+  // here shows as x on screen, so the glass can look as if it sat above the overlay.
+  vec3 darkenOverlay(vec3 c) { return min(c, mix(c, vec3(uDarken.x), uDarken.y)); }
+  vec3 undoDarken(vec3 c) {
+    vec3 lifted = (c - uDarken.x * uDarken.y) / max(1.0 - uDarken.y, 0.001);
+    return mix(c, lifted, step(vec3(uDarken.x), c));
+  }
+
+  // Visor stage: the color master graded to black and white (Levels, then the backdrop dimmed
+  // through the subject matte), with color returned on the glass. glass and glassUv are the
+  // glass's own sample and where it was read, which differ from the picture's when the glass
+  // leaves out some effect.
+  vec3 visor(vec3 color, vec2 uv, vec3 glass, vec2 glassUv) {
+    vec2 matte = mattesAt(uv);
+    if (uVisorView > 0.5 && uVisorView < 1.5) return color;
+    if (uVisorView > 1.5 && uVisorView < 2.5) return vec3(matte.x);
+    if (uVisorView > 2.5 && uVisorView < 3.5) return vec3(matte.y);
+
+    float luma = lumaOf(color);
+    float gray = levels(luma);
+    vec3 base = vec3(gray) * mix(uBackdrop, 1.0, matte.x);
+    vec3 result;
+    if (uRevealMode < 0.5) {
+      // Layer: the glass's own color, graded on its own and blended over the picture.
+      float cover = mattesAt(glassUv).y * uReveal;
+      vec3 g = glass * uGlassGrade.x;
+      g = mix(vec3(lumaOf(g)), g, uRevealSat);
+      g = clamp((g - 0.5) * uGlassGrade.y + 0.5, 0.0, 1.0);
+      if (uDarken.y > 0.0) {
+        vec3 under = darkenOverlay(base);
+        result = undoDarken(mix(under, blendGlass(under, g), cover));
+      } else {
+        result = mix(base, blendGlass(base, g), cover);
+      }
+    } else {
+      vec3 tinted;
+      if (uRevealMode < 1.5) {
+        // Natural: each channel's ratio to the footage's brightness, scaled onto the graded
+        // brightness, so hue and saturation carry over without the grade's curve.
+        vec3 ratio = color / max(luma, 0.004);
+        tinted = clamp(gray * mix(vec3(1.0), ratio, uRevealSat), 0.0, 1.0);
+      } else {
+        vec3 graded = vec3(levels(color.r), levels(color.g), levels(color.b));
+        tinted = max(mix(vec3(gray), graded, uRevealSat), 0.0);
+      }
+      result = mix(vec3(gray), tinted, matte.y * uReveal) * mix(uBackdrop, 1.0, matte.x);
+    }
+
+    if (uVisorView > 3.5) {
+      // Mattes over the picture: subject in blue, visor in green.
+      result = mix(result, vec3(0.1, 0.35, 1.0), matte.x * 0.35);
+      result = mix(result, vec3(0.1, 1.0, 0.4), matte.y * 0.6);
+    }
+    return result;
   }
 
   vec3 sampleAt(vec2 screen) {
@@ -405,14 +560,15 @@ const fragmentSource = `
     return vec2(cos(angle), sin(angle)) * noise(p + 17.0) * uRgbAmount;
   }
 
-  void main() {
-    vec2 uv = vUv;
-    float dim = 1.0;
-    if (uTearShift > 0.0 || uRoll > 0.0 || uRollPos > 0.0) uv = tear(uv, dim);
+  // The picture at this pixel with the main pass's effects; use switches each on (1) or off (0):
+  // tear, rgb, time split, interlace. uv returns where it was read, after tearing.
+  vec3 picture(vec4 use, out vec2 uv, inout float dim) {
+    uv = vUv;
+    if (use.x > 0.5 && (uTearShift > 0.0 || uRoll > 0.0 || uRollPos > 0.0)) uv = tear(uv, dim);
 
     vec3 color;
     vec2 shift = vec2(0.0);
-    if (uRgbAmount <= 0.0) {
+    if (use.y < 0.5 || uRgbAmount <= 0.0) {
       color = sampleAt(uv);
     } else {
       shift = rgbOffset() / uResolution;
@@ -421,17 +577,36 @@ const fragmentSource = `
 
     // RGB time split: red and blue from earlier frames, so motion leaves colored ghosts. Green
     // stays current and keeps the picture sharp. Any RGB displacement offsets still apply.
-    if (uSplit > 0.0) {
+    if (use.z > 0.5 && uSplit > 0.0) {
       color.r = mix(color.r, sampleFrom(uRedFrame, uv + shift).r, uSplit);
       color.b = mix(color.b, sampleFrom(uBlueFrame, uv - shift).b, uSplit);
     }
 
     // Interlace: every other row, fixed to the screen, shows an earlier frame, so moving edges
     // comb apart and close up once the head stops.
-    if (uInterlace > 0.0 && mod(floor(gl_FragCoord.y / uInterlaceRows), 2.0) > 0.5) {
+    if (use.w > 0.5 && uInterlace > 0.0 && mod(floor(gl_FragCoord.y / uInterlaceRows), 2.0) > 0.5) {
       vec3 earlier = vec3(sampleFrom(uInterlaceFrame, uv + shift).r, sampleFrom(uInterlaceFrame, uv).g,
         sampleFrom(uInterlaceFrame, uv - shift).b);
       color = mix(color, earlier, uInterlace);
+    }
+    return color;
+  }
+
+  void main() {
+    vec2 uv;
+    float dim = 1.0;
+    vec3 color = picture(vec4(1.0), uv, dim);
+
+    // Visor stage, after Shape, so the mattes are read where the picture was (torn rows and all).
+    // A glass layer that leaves out some effect reads the picture again without them.
+    if (uStack > 0.5) {
+      vec3 glass = color;
+      vec2 glassUv = uv;
+      if (uGlassOwn > 0.5 && uReveal > 0.0 && uRevealMode < 0.5) {
+        float glassDim = 1.0;
+        glass = picture(vec4(uGlassUse.z, uGlassUse.w, uGlassUse.x, uGlassUse.y), glassUv, glassDim);
+      }
+      color = visor(color, uv, glass, glassUv);
     }
     gl_FragColor = vec4(color * dim, 1.0);
   }
@@ -699,7 +874,9 @@ export function init() {
   const uniform = {};
   ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
-    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows'].forEach((name) => {
+    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uReveal',
+    'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
+    'uDarken'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   // Texture units: 0 the current frame, 1 and 2 the earlier frames for the time split, 3 the
@@ -767,6 +944,26 @@ export function init() {
   let dirty = true; // the video is showing a frame the texture doesn't have yet
   let uploadedTime = -1;
   let pixelRatio = 1;
+  let frameStacked = false; // the newest uploaded frame came from the stacked file
+
+  // Source: the stacked file only plays while this canvas can grade it. Otherwise (WebGL off in
+  // the panel, the context lost, or `stackOn` false) the live black and white file plays, as it
+  // did before, so nobody sees the bright, ungraded color master. A switch keeps the playhead's
+  // time; hero-video.js keeps steering it.
+  const liveSrc = video.getAttribute('src');
+  const isStacked = () => video.currentSrc.includes(STACK_FILE);
+  const chooseSource = () => {
+    const url = params.stackOn === true && params.webglOn !== false && !lost ? STACK_SRC : liveSrc;
+    if (!url || video.getAttribute('src') === url) return;
+    const time = video.currentTime;
+    video.src = url;
+    if (time > 0) {
+      video.addEventListener('loadedmetadata', () => {
+        video.currentTime = Math.min(time, video.duration - 1 / FPS);
+      }, { once: true });
+    }
+  };
+  chooseSource();
 
   // Driver readings, 0 to 1 (head velocity keeps its sign, -1 to 1), eased toward the latest
   // measurement each tick. See `strength()`.
@@ -1058,6 +1255,48 @@ export function init() {
     gl.useProgram(program);
   };
 
+  // Color returned on the glass: under reduced motion an 'always' drive still counts, since the
+  // color is part of the still frame, not motion.
+  const revealLevel = () => {
+    if (params.revealOn !== true) return 0;
+    if (reducedMotion) return String(params.revealDrive).includes('always') ? 1 : 0;
+    return levelOf(params.revealDrive, 'reveal');
+  };
+
+  // The page's darken overlay over the hero (.overlay.intro-video: a flat color at some opacity,
+  // mix-blend-mode darken), read from its computed style: its gray level and opacity. [0, 0]
+  // when it's missing, hidden or not a darken blend.
+  const overlayEl = document.querySelector('.overlay.intro-video');
+  const darkenLevel = () => {
+    if (!overlayEl) return [0, 0];
+    const style = getComputedStyle(overlayEl);
+    if (style.mixBlendMode !== 'darken' || style.display === 'none') return [0, 0];
+    const rgb = (style.backgroundColor.match(/[\d.]+/g) || []).map(Number);
+    if (rgb.length < 3) return [0, 0];
+    const alpha = rgb.length > 3 ? rgb[3] : 1;
+    return [Math.max(rgb[0], rgb[1], rgb[2]) / 255, Number(style.opacity) * alpha];
+  };
+
+  const visorUniforms = () => {
+    gl.uniform1f(uniform.uStack, frameStacked ? 1 : 0);
+    gl.uniform1f(uniform.uPaneEdge, 1 / Math.max(video.videoHeight, 1));
+    gl.uniform4f(uniform.uGrade, Number(params.gradeBlack), Number(params.gradeWhite), Number(params.gradeGamma),
+      Number(params.gradeOut));
+    gl.uniform1f(uniform.uBackdrop, Number(params.backdrop));
+    gl.uniform1f(uniform.uReveal, Math.max(0, Math.min(1, Number(params.revealAmount))) * revealLevel());
+    gl.uniform1f(uniform.uRevealSat, Math.max(0, Number(params.revealSaturation)));
+    gl.uniform1f(uniform.uVisorView, Math.max(0, VISOR_VIEWS.indexOf(params.visorView)));
+    gl.uniform1f(uniform.uRevealMode, Math.max(0, REVEAL_MODES.indexOf(params.revealMode)));
+    gl.uniform3f(uniform.uGlassGrade, 2 ** Number(params.glassExposure), Math.max(0, Number(params.glassContrast)), 0);
+    gl.uniform1f(uniform.uGlassBlend, Math.max(0, GLASS_BLENDS.indexOf(params.glassBlend)));
+    const reaching = String(params.glassEffects).split(',').map((name) => name.trim());
+    const use = GLASS_EFFECTS.map(({ value }) => (reaching.includes(value) ? 1 : 0));
+    gl.uniform4f(uniform.uGlassUse, ...use);
+    gl.uniform1f(uniform.uGlassOwn, use.includes(0) ? 1 : 0);
+    const darken = params.glassAboveDarken === true ? darkenLevel() : [0, 0];
+    gl.uniform2f(uniform.uDarken, darken[0], darken[1]);
+  };
+
   const draw = () => {
     if (!video.videoWidth || !canvas.width) return;
     const withLens = lensActive();
@@ -1067,8 +1306,11 @@ export function init() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, lens.scene.buffer);
     }
     gl.useProgram(program);
-    const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
-    gl.uniform2f(uniform.uCover, canvas.width / (video.videoWidth * scale), canvas.height / (video.videoHeight * scale));
+    // The picture's size: in the stacked file, one pane (half the frame's height).
+    const paneHeight = video.videoHeight / (frameStacked ? 2 : 1);
+    const scale = Math.max(canvas.width / video.videoWidth, canvas.height / paneHeight);
+    gl.uniform2f(uniform.uCover, canvas.width / (video.videoWidth * scale), canvas.height / (paneHeight * scale));
+    visorUniforms();
     gl.uniform2f(uniform.uResolution, canvas.width, canvas.height);
     gl.uniform1f(uniform.uPixelRatio, pixelRatio);
     gl.uniform1f(uniform.uTime, gsap.ticker.time);
@@ -1122,6 +1364,7 @@ export function init() {
     gl.bindTexture(gl.TEXTURE_2D, frames[index]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
     latest = index;
+    frameStacked = isStacked();
     if (!history.length) history.push(index);
     uploadedTime = video.currentTime;
     dirty = false;
@@ -1163,6 +1406,7 @@ export function init() {
   // Each tick: read the drivers, catch any missed frame, and redraw while an effect is running
   // (and once more as it fades to nothing, so its last trace is cleared).
   let effectWasOn = false;
+  let lastReveal = -1;
   gsap.ticker.add((time, deltaTime) => {
     const dt = Math.min(Math.max(deltaTime / 1000, 0.001), 0.1);
     randomize(time);
@@ -1177,18 +1421,24 @@ export function init() {
     const tear = tearUniforms();
     const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
-    if (effectOn || effectWasOn) draw();
+    // A driven color reveal fades in and out, so redraw while it changes.
+    const reveal = frameStacked ? revealLevel() : 0;
+    const revealChanged = Math.abs(reveal - lastReveal) > 0.001;
+    lastReveal = reveal;
+    if (effectOn || effectWasOn || revealChanged) draw();
     effectWasOn = effectOn;
   });
 
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     lost = true;
+    chooseSource();
     show();
   });
 
   refresh = () => {
     if (params.webglOn !== false) dirty = true;
+    chooseSource();
     show();
   };
 }

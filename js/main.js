@@ -21,9 +21,9 @@ import { init as initHeroIntro } from './modules/hero-intro.js';
 import { init as initStatement } from './modules/statement.js';
 import { init as initPreloader } from './modules/preloader.js';
 
+initHeroGlitch(); // first: it picks the hero's video file (stacked or live) before the others wait on it
 initHeroVideo();
 initHeroGaze();
-initHeroGlitch();
 initGlitchField(); // after hero-glitch: it reads that module's drives each tick
 initBitmapLayer(); // likewise, and after the field so its canvas stacks above it
 initFxTargets(); // effects on any element marked data-fx; after hero-glitch, whose drives it reads

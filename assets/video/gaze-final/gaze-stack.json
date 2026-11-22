@@ -1,0 +1,41 @@
+{
+  "about": "Layout of gaze-stack-1600.mp4, a first test of the stacked scrub file for the visor hero. Built from color-master.mov, subject-matte.mov and visor-matte.mov.",
+  "file": "gaze-stack-1600.mp4",
+  "width": 1600,
+  "height": 1440,
+  "frames": 310,
+  "frame_rate": "30000/1001 (stamped to match the FPS constant in hero-video.js; the source frames are 30 fps)",
+  "encoding": "H.264 High, yuv420p, every frame a keyframe, CRF 18, no audio",
+  "panes": {
+    "color": {
+      "x": 0,
+      "y": 0,
+      "width": 1600,
+      "height": 720,
+      "content": "color master: full color, ungraded, on the light gradient backdrop"
+    },
+    "mattes": {
+      "x": 0,
+      "y": 720,
+      "width": 1600,
+      "height": 720,
+      "channels": {
+        "red": "subject matte (her silhouette incl. tether)",
+        "green": "visor matte (the glass)",
+        "blue": "empty, spare"
+      }
+    }
+  },
+  "measured_after_compression": {
+    "subject_mean_error_of_255": 0.87,
+    "visor_mean_error_of_255": 0.46,
+    "visor_error_at_its_edge_mean_of_255": 15.3,
+    "pixels_on_wrong_side_of_edge_percent": {
+      "subject": 0.064,
+      "visor": 0.008
+    },
+    "note": "4:2:0 color subsampling softens the visor edge slightly; soft mattes tolerate it."
+  },
+  "visor_track": "visor-track.json holds four corners per frame in 2400x1080 pixel coordinates; divide x by 2400 and y by 1080 for normalized coordinates within a pane.",
+  "frames_note": "310 frames: three repeated frames at the segment join were removed from the 313-frame upscale. Pose timecodes tuned on the 312-frame live file may sit a few frames off after the 5 second mark."
+}

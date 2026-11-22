@@ -119,8 +119,8 @@ export const params = {
   stepCursorOn: false, // step when the playhead comes to rest while following the cursor
   stepIdleOn: false, // step when it comes to rest on an idle drift look
   stepHoverOn: false, // step once the scroll indicator hover reaches its frame
-  stepCount: 6, // frames to step ahead of the frame it stopped on, then back again
-  stepDelay: 0.25, // seconds before the first step
+  stepCount: 8, // frames to step ahead of the frame it stopped on, then back again
+  stepDelay: 0.5, // seconds before the first step
   stepGrow: 0, // seconds added to the wait before each further step; stepping back mirrors it
   rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
@@ -129,8 +129,8 @@ export const params = {
   settleTime: 3, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
   lag: 0.55, // roughly how long a short move takes to glide to rest; higher settles softer and later
   maxSpeed: 1.6, // fastest the head may turn, in seconds of video per second
-  idleLag: 1.65, // the same two, used while the idle drift is steering: slower and softer
-  idleMaxSpeed: 0.75,
+  idleLag: 3, // the same two, used while the idle drift is steering: slower and softer
+  idleMaxSpeed: 3,
 };
 
 let rebuild = () => {};
@@ -191,7 +191,7 @@ export function init() {
     let menuOpen = false;
     let mode = 'idle'; // what drives the playhead: 'awaken', 'follow' or 'held'
 
-    const seek = () => { video.currentTime = playhead.time; };
+    const seek = () => { if (Number.isFinite(playhead.time)) video.currentTime = playhead.time; };
 
     // Follow: a critically damped spring (the "smooth damp" used for game cameras). It
     // keeps its speed from one frame to the next, so it eases out of a start and glides
@@ -233,12 +233,15 @@ export function init() {
       steps = stepTimeline((n) => {
         stepShown = n;
         shownFrame = Math.min(frame + n, lastFrame());
-        video.currentTime = (shownFrame + 0.5) / FPS;
+        if (Number.isFinite(shownFrame)) video.currentTime = (shownFrame + 0.5) / FPS;
       }, () => { steps = null; });
     };
 
     const followTick = (time, deltaTime) => {
       if (gazeTarget === null) return;
+      // While hero-glitch.js switches files (stacked or live) the video has no length for a
+      // moment; hold until the new file's metadata arrives.
+      if (!Number.isFinite(video.duration)) return;
 
       const dt = Math.min(deltaTime / 1000, 0.1);
       if (dt <= 0) return;

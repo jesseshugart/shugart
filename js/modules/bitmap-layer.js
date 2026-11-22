@@ -25,7 +25,7 @@
  */
 
 import { gsap } from '../core/setup.js';
-import { driveLevel } from './hero-glitch.js';
+import { driveLevel, STACK_FILE } from './hero-glitch.js';
 import { BLENDS } from './glitch-field.js';
 
 export { BLENDS };
@@ -88,11 +88,13 @@ vec4 blockOf(vec2 c){
 const stateSource = `${common}
 uniform sampler2D uPrev, uVideo;
 uniform vec2 uGrid, uCover;
+uniform vec2 uPane; // vertical scale and offset into the source: (1, 0) whole, (.5, .5) the stacked file's top pane
 uniform float uTick, uDt, uRefresh, uMotion, uScanFrom, uScanTo, uFlashFade, uHasVideo, uTime, uNoiseLo, uNoiseHi;
 
 float lumaAt(vec2 cell){
   vec2 uv = (cell + .5) / uGrid;
   vec2 v = (uv - .5) * uCover + .5;
+  v.y = v.y * uPane.x + uPane.y;
   return dot(texture2D(uVideo, v).rgb, vec3(.299, .587, .114));
 }
 
@@ -218,7 +220,7 @@ export function createBitmapRenderer(canvas, source = null) {
   if (!stateProgram || !screenProgram) return null;
 
   const shared = ['uSeed', 'uEpoch', 'uBlock', 'uSplit', 'uBoost'];
-  const stateUniform = locate(gl, stateProgram, [...shared, 'uPrev', 'uVideo', 'uGrid', 'uCover', 'uTick', 'uDt',
+  const stateUniform = locate(gl, stateProgram, [...shared, 'uPrev', 'uVideo', 'uGrid', 'uCover', 'uPane', 'uTick', 'uDt',
     'uRefresh', 'uMotion', 'uScanFrom', 'uScanTo', 'uFlashFade', 'uHasVideo', 'uTime', 'uNoiseLo', 'uNoiseHi']);
   const screenUniform = locate(gl, screenProgram, [...shared, 'uState', 'uCells', 'uCellPx', 'uLine', 'uLineGray',
     'uBlack', 'uWhite', 'uGamma', 'uInvert', 'uFlash']);
@@ -252,9 +254,12 @@ export function createBitmapRenderer(canvas, source = null) {
     renderer.lost = true;
   });
 
+  // The hero's stacked file (see STACK_FILE in hero-glitch.js) holds the picture in its top
+  // half; only that pane is read.
+  const stacked = () => source instanceof HTMLVideoElement && source.currentSrc.includes(STACK_FILE);
   const sourceSize = () => ({
     width: source?.videoWidth || source?.naturalWidth || 1,
-    height: source?.videoHeight || source?.naturalHeight || 1,
+    height: (source?.videoHeight || source?.naturalHeight || 1) / (stacked() ? 2 : 1),
   });
   const ready = () => source && (source instanceof HTMLVideoElement
     ? source.readyState >= 2 && !source.seeking
@@ -339,6 +344,8 @@ export function createBitmapRenderer(canvas, source = null) {
     const { width, height } = sourceSize();
     const scale = Math.max(canvas.width / width, canvas.height / height);
     gl.uniform2f(stateUniform.uCover, canvas.width / (width * scale), canvas.height / (height * scale));
+    if (stacked()) gl.uniform2f(stateUniform.uPane, 0.5, 0.5);
+    else gl.uniform2f(stateUniform.uPane, 1, 0);
     gl.uniform1f(stateUniform.uTick, tick);
     gl.uniform1f(stateUniform.uDt, dt);
     gl.uniform1f(stateUniform.uRefresh, settings.refresh);
