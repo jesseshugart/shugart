@@ -76,7 +76,7 @@ export const LENS_DIRECTIONS = ['blur inside', 'blur at the edge'];
 export const LENS_VIEWS = ['composite', 'falloff mask', 'blur only', 'grain only'];
 
 export const params = {
-  webglOn: false, // false shows the plain <video> instead of the WebGL canvas
+  webglOn: true, // false shows the plain <video> instead of the WebGL canvas
   edgeFrames: 8, // video frames the Start frame and End frame drives cover at each end of a move
   cleanFrames: 6, // video frames around a pose over which its "No glitch" effects fade out
   awakenClean: '', // effects kept off through the awaken scene (comma-separated EFFECTS values)
