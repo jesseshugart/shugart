@@ -1,5 +1,5 @@
 {
-  "about": "Layout of gaze-stack-1600.mp4, a first test of the stacked scrub file for the visor hero. Built from color-master.mov, subject-matte.mov and visor-matte.mov.",
+  "about": "Layout of gaze-stack-1600.mp4, the stacked scrub file for the visor hero. Second version: adds the full-glass matte. Built from color-master.mov, subject-matte.mov, visor-matte.mov (display area) and visor-glass-matte.mov (full glass).",
   "file": "gaze-stack-1600.mp4",
   "width": 1600,
   "height": 1440,
@@ -20,22 +20,26 @@
       "width": 1600,
       "height": 720,
       "channels": {
-        "red": "subject matte (her silhouette incl. tether)",
-        "green": "visor matte (the glass)",
-        "blue": "empty, spare"
+        "red": "subject matte: her silhouette including the tether",
+        "green": "visor display matte: the main viewing area of the glass, from the Mocha shape. Limited to the glass matte, so it never extends outside it.",
+        "blue": "visor glass matte: the entire glass visor, hand-animated. Parent of the display matte."
       }
     }
   },
   "measured_after_compression": {
-    "subject_mean_error_of_255": 0.87,
-    "visor_mean_error_of_255": 0.46,
-    "visor_error_at_its_edge_mean_of_255": 15.3,
-    "pixels_on_wrong_side_of_edge_percent": {
-      "subject": 0.064,
-      "visor": 0.008
+    "subject_red": {
+      "mean_error_of_255": 0.75,
+      "pixels_on_wrong_side_of_edge_percent": 0.061
     },
-    "note": "4:2:0 color subsampling softens the visor edge slightly; soft mattes tolerate it."
+    "display_green": {
+      "mean_error_of_255": 0.35,
+      "pixels_on_wrong_side_of_edge_percent": 0.008
+    },
+    "glass_blue": {
+      "mean_error_of_255": 0.49,
+      "pixels_on_wrong_side_of_edge_percent": 0.044
+    }
   },
-  "visor_track": "visor-track.json holds four corners per frame in 2400x1080 pixel coordinates; divide x by 2400 and y by 1080 for normalized coordinates within a pane.",
+  "visor_track": "visor-track.json: four corners, bounds and center of the full glass per frame, in 2400x1080 pixel coordinates.",
   "frames_note": "310 frames: three repeated frames at the segment join were removed from the 313-frame upscale. Pose timecodes tuned on the 312-frame live file may sit a few frames off after the 5 second mark."
 }

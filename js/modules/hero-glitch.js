@@ -76,14 +76,48 @@ export const LENS_DIRECTIONS = ['blur inside', 'blur at the edge'];
 export const LENS_VIEWS = ['composite', 'falloff mask', 'blur only', 'grain only'];
 
 /* The visor's stacked scrub file (VISOR-BRIEF.md, Assets delivered): 1600 x 1440, the color
-   master in the top pane, the mattes in the bottom (red subject, green visor, blue spare).
+   master in the top pane, the mattes in the bottom (red subject, green the delivered display area, blue the whole glass).
    It is only ever shown through this canvas, which grades it; without WebGL, or with the
    canvas off, the live black and white file plays instead. */
 export const STACK_FILE = 'gaze-stack-1600.mp4';
 const STACK_SRC = `./assets/video/gaze-final/${STACK_FILE}`;
 
 /* Visor stage tuning views: the finished picture, or one of the stacked file's layers. */
-export const VISOR_VIEWS = ['composite', 'color master', 'subject matte', 'visor matte', 'mattes over picture'];
+export const VISOR_VIEWS = ['composite', 'color master', 'subject matte', 'display matte (green, delivered)',
+  'mattes over picture', 'glass matte (blue)', 'mask: display', 'mask: rim', 'mask: inner falloff',
+  'mask: outer falloff', 'mask: face cast', 'mask: outside', 'masks over picture', 'distance field'];
+
+/* The visor's masks. All but the last are derived in the shader from one source, the glass
+   matte (blue): the glass itself, its display area (the glass inset), a rim band along its edge,
+   falloffs inside and outside the edge, light cast down from it onto her face, and everything
+   outside it. The delivered display matte (green, from Mocha) is kept as a choice. A layer may
+   use several; it takes the strongest of them at each pixel. */
+export const VISOR_MASKS = [
+  { value: 'glass', label: 'Glass' },
+  { value: 'display', label: 'Display (inset)' },
+  { value: 'rim', label: 'Rim band' },
+  { value: 'inner', label: 'Inner falloff' },
+  { value: 'outer', label: 'Outer falloff' },
+  { value: 'cast', label: 'Face cast' },
+  { value: 'outside', label: 'Outside the visor' },
+  { value: 'delivered', label: 'Delivered display matte (green)' },
+];
+/* The rim: the glass minus the display inset (VISOR-BRIEF.md), or a band of its own along the edge. */
+export const RIM_MODES = ['glass minus inset', 'band'];
+const DERIVED_MASKS = ['display', 'rim', 'inner', 'outer', 'cast', 'outside'];
+
+/* Light layers over the glass color, bottom of the stack first. Each is the same kind of layer:
+   a flat color through any mix of VISOR_MASKS, with its own opacity, blend mode, drive, Surface
+   (the color scaled by the footage's brightness under it, so light lands on her features),
+   Subject only (cut by the subject matte) and Above the darken overlay. Their names and masks
+   are only starting points: any of them can be any light. */
+export const VISOR_LAYERS = [
+  { id: 'outShade', label: 'Outside shade' },
+  { id: 'faceLight', label: 'Face light' },
+  { id: 'displayLight', label: 'Display light' },
+  { id: 'glow', label: 'Glow' },
+  { id: 'rimLight', label: 'Rim light' },
+];
 
 /* How the glass gets its color. layer: the footage's own color as a layer of its own, cut out by
    the visor matte and laid over the black and white picture with its own exposure, contrast,
@@ -124,12 +158,49 @@ export const params = {
   revealSaturation: 0.76, // 0 gray, 1 the footage's color, up to 2 for more
   revealMode: 'layer', // one of REVEAL_MODES
   // The glass layer (revealMode 'layer'). revealAmount is its opacity, revealSaturation its saturation.
-  glassExposure: -1, // stops: -1 halves the brightness, 1 doubles it
+  glassExposure: -1.45, // stops: -1 halves the brightness, 1 doubles it
   glassContrast: 1, // around the mid tone; 1 unchanged
   glassBlend: 'normal', // one of GLASS_BLENDS
   glassEffects: 'timeSplit, interlace, tear, rgb', // the GLASS_EFFECTS that reach the glass; the rest leave it intact
   glassAboveDarken: true, // the glass shows at full strength over the page's darken overlay (.overlay.intro-video)
+  glassMask: 'glass', // the VISOR_MASKS the glass color shows through (comma-separated)
   revealDrive: 'always',
+
+  // Visor masks, derived from the glass matte. Lengths are % of the hero's height.
+  // The glass matte's own Levels, applied before anything reads it. The video stores color at half
+  // resolution, so the green matte's sharp edge bleeds into the blue: the glass dips to about 0.8
+  // along the old Mocha outline, a ghost of it. Everything above the white point counts as glass.
+  matteBlack: 0.26, // the glass matte's black point, 0 to 1 (clears compression traces outside it)
+  matteWhite: 0.48, // its white point (fills the dip along the old green edge)
+  maskInset: 0.05, // display: how far inside the glass's edge the display starts
+  maskInsetSoft: 2, // display: width of its soft edge
+  maskRimMode: 'glass minus inset', // one of RIM_MODES; the band settings below apply to 'band'
+  maskRimOffset: 0.05, // rim: the band's center, moved inward (+) or outward (-) from the edge
+  maskRimWidth: 0.55, // rim: band width
+  maskRimSoft: 0.73, // rim: soft edge on each side
+  maskInnerReach: 1.7, // inner falloff: 1 at the edge, 0 this far inside
+  maskInnerCurve: 1.15, // inner falloff: over 1 hugs the edge, under 1 spreads inward
+  maskOuterReach: 2.8, // outer falloff: 1 at the edge, 0 this far outside
+  maskOuterCurve: 1.9, // outer falloff: as the inner curve
+  maskOutsideGap: 0.9, // outside: starts this far out from the glass's edge
+  maskOutsideSoft: 5, // outside: width of its soft edge (0 follows the matte's own edge)
+  maskCastLength: 12, // face cast: how far down the light carries
+  maskCastSpread: 0, // face cast: blur of the cast shape, so it spreads as it falls
+  maskCastAngle: -45, // face cast: degrees from straight down (+ toward her right of screen)
+  maskCastCurve: 2.5, // face cast: fade along its length; over 1 fades sooner
+  maskCastSkipGlass: true, // face cast: not on the glass itself, only below and around it
+
+  // Light layers (VISOR_LAYERS), all off to start.
+  outShadeOn: true, outShadeMask: 'glass, display, rim, inner, outer, cast, outside, delivered', outShadeColor: '#4173b4', outShadeAmount: 0,
+  outShadeBlend: 'normal', outShadeSurface: 0.69, outShadeSubject: true, outShadeAboveDarken: true, outShadeDrive: 'always',
+  faceLightOn: true, faceLightMask: 'cast', faceLightColor: '#d6f0e1', faceLightAmount: 0.15,
+  faceLightBlend: 'screen', faceLightSurface: 0.61, faceLightSubject: true, faceLightAboveDarken: false, faceLightDrive: 'always',
+  displayLightOn: true, displayLightMask: 'display, cast', displayLightColor: '#7fd4ff', displayLightAmount: 0.44,
+  displayLightBlend: 'color', displayLightSurface: 0.27, displayLightSubject: false, displayLightAboveDarken: true, displayLightDrive: 'always',
+  glowOn: false, glowMask: 'outer', glowColor: '#7fd4ff', glowAmount: 0.5,
+  glowBlend: 'add', glowSurface: 0, glowSubject: false, glowAboveDarken: true, glowDrive: 'always',
+  rimLightOn: false, rimLightMask: 'rim', rimLightColor: '#ffffff', rimLightAmount: 0.6,
+  rimLightBlend: 'add', rimLightSurface: 0, rimLightSubject: false, rimLightAboveDarken: true, rimLightDrive: 'always',
   edgeFrames: 8, // video frames the Start frame and End frame drives cover at each end of a move
   cleanFrames: 6, // video frames around a pose over which its "No glitch" effects fade out
   awakenClean: '', // effects kept off through the awaken scene (comma-separated EFFECTS values)
@@ -203,13 +274,13 @@ export const params = {
   bleedAmount: 1, // 0 to 3; strength of the smear
   bleedRange: 1, // 0 to 2; how far it reaches
   bleedDrive: 'always',
-  lineOn: false, // a line screen: line thickness follows the brightness underneath
-  lineSpacing: 6.5, // css pixels from one line to the next
-  lineMin: 0.55, // 0 to 1; line thickness in the shadows
-  lineMax: 0.9, // 0 to 1; line thickness in the highlights
+  lineOn: true, // a line screen: line thickness follows the brightness underneath
+  lineSpacing: 10, // css pixels from one line to the next
+  lineMin: 0.42, // 0 to 1; line thickness in the shadows
+  lineMax: 0.61, // 0 to 1; line thickness in the highlights
   lineDrive: 'always',
-  tintOn: false, // maps the picture to a single color, dark to bright
-  tintHue: 0, // hue of the tint, in degrees (0 red, 120 green, 240 blue)
+  tintOn: true, // maps the picture to a single color, dark to bright
+  tintHue: 266, // hue of the tint, in degrees (0 red, 120 green, 240 blue)
   tintAmount: 1, // 0 to 1; how much of the original color gives way to the tint
   tintDrive: 'always',
 
@@ -384,7 +455,31 @@ const fragmentSource = `
   uniform vec4 uGlassUse; // which effects reach the glass: time split, interlace, tear, rgb (1 or 0)
   uniform float uGlassOwn; // 1 when the glass leaves out some effect, so it is sampled again on its own
   uniform vec2 uDarken; // the page's darken overlay above this canvas: its gray level and opacity; 0 opacity skips
+  uniform float uGlassAbove; // 1: the glass layer is drawn above the darken overlay
+  uniform vec4 uGlassMaskA; // the masks the glass layer uses, VISOR_MASKS order (1 or 0): first four
+  uniform vec4 uGlassMaskB; // and last four
   uniform float uVisorView; // index in VISOR_VIEWS
+
+  // Visor masks, all derived from the glass matte (the blue channel). uMaskField is the matte
+  // blurred at three sizes (red near, green far, blue for the face cast) at a quarter of the
+  // pane's size; a blurred edge reads back as a signed distance (see glassDistance).
+  uniform sampler2D uMaskField;
+  uniform float uFieldOn; // 1 while the field is current and some mask needs it
+  uniform vec3 uFieldSigma; // each channel's blur, in field texels
+  uniform float uFieldToPct; // field texels to % of the hero's height
+  uniform vec2 uPctToField; // % of the hero's height to a step in field coordinates (x, y)
+  uniform vec4 uMaskA; // display inset, its softness, rim offset (+ inward), rim width
+  uniform vec4 uMaskB; // rim softness, inner falloff reach, inner curve, outer falloff reach
+  uniform vec4 uMaskC; // outer curve, outside gap, outside softness, face cast skips the glass (1 or 0)
+  uniform vec2 uMatteLevels; // the glass matte's black and white points
+  uniform float uRimBand; // 1: the rim is its own band; 0: the glass minus the inset
+  uniform vec4 uMaskCast; // face cast length, angle (radians from straight down), curve, on (1 or 0)
+
+  // Light layers over the glass color, bottom of the stack first (VISOR_LAYERS).
+  uniform vec4 uLayerColor[${VISOR_LAYERS.length}]; // color, and opacity (already times its drive); 0 skips
+  uniform vec4 uLayerMaskA[${VISOR_LAYERS.length}];
+  uniform vec4 uLayerMaskB[${VISOR_LAYERS.length}];
+  uniform vec4 uLayerOpt[${VISOR_LAYERS.length}]; // blend (GLASS_BLENDS index), surface, subject only, above the darken overlay
   varying vec2 vUv;
 
   float hash(vec2 p) {
@@ -412,13 +507,127 @@ const fragmentSource = `
     return texture2D(frame, uv).rgb;
   }
 
-  // The stacked file's mattes at a point on screen, from the current frame: subject (x) and
-  // visor (y), 0 to 1.
-  vec2 mattesAt(vec2 screen) {
-    if (screen.x < 0.0 || screen.x > 1.0) return vec2(0.0);
+  // The stacked file's mattes at a point on screen, from the current frame, 0 to 1: subject
+  // (red), the delivered display matte (green) and the glass matte (blue).
+  vec3 mattesAt(vec2 screen) {
+    if (screen.x < 0.0 || screen.x > 1.0) return vec3(0.0);
     vec2 uv = (screen - 0.5) * uCover + 0.5;
     uv.y = clamp(uv.y * 0.5, 0.0, 0.5 - uPaneEdge);
-    return texture2D(uVideo, uv).rg;
+    return texture2D(uVideo, uv).rgb;
+  }
+
+  // Inverse error function (Giles' single precision approximation).
+  float erfinv(float x) {
+    float w = -log((1.0 - x) * (1.0 + x));
+    float p;
+    if (w < 5.0) {
+      w -= 2.5;
+      p = 2.81022636e-08;
+      p = 3.43273939e-07 + p * w;
+      p = -3.5233877e-06 + p * w;
+      p = -4.39150654e-06 + p * w;
+      p = 0.00021858087 + p * w;
+      p = -0.00125372503 + p * w;
+      p = -0.00417768164 + p * w;
+      p = 0.246640727 + p * w;
+      p = 1.50140941 + p * w;
+    } else {
+      w = sqrt(w) - 3.0;
+      p = -0.000200214257;
+      p = 0.000100950558 + p * w;
+      p = 0.00134934322 + p * w;
+      p = -0.00367342844 + p * w;
+      p = 0.00573950773 + p * w;
+      p = -0.0076224613 + p * w;
+      p = 0.00943887047 + p * w;
+      p = 1.00167406 + p * w;
+      p = 2.83297682 + p * w;
+    }
+    return p * x;
+  }
+
+  // A straight edge blurred by a Gaussian of size sigma reads, at distance d from it, the
+  // normal distribution's CDF of d / sigma; its inverse turns the blurred matte back into a
+  // distance, good to about 3 sigma either side.
+  float probit(float b) { return 1.41421356 * erfinv(clamp(2.0 * b - 1.0, -0.9995, 0.9995)); }
+
+  // Signed distance to the glass's edge at a point of the field, % of the hero's height,
+  // positive inside. The near field is sharp but short; past twice its size the far field takes over.
+  float glassDistance(vec2 f) {
+    vec4 s = texture2D(uMaskField, f);
+    float near = probit(s.r) * uFieldSigma.x;
+    float far = probit(s.g) * uFieldSigma.y;
+    float reach = 2.0 * uFieldSigma.x;
+    return mix(near, far, smoothstep(reach * 0.75, reach, abs(near))) * uFieldToPct;
+  }
+
+  // Face cast: light from the glass falling down (turned by the cast angle), strongest at the
+  // glass and fading over the cast length: the brightest of 16 looks back up toward the glass.
+  float castAt(vec2 f) {
+    vec2 up = vec2(sin(uMaskCast.y), cos(uMaskCast.y)) * uPctToField * uMaskCast.x;
+    float best = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float t = float(i) / 15.0;
+      float k = texture2D(uMaskField, f + up * t).b;
+      best = max(best, k * pow(1.0 - t, uMaskCast.z));
+    }
+    return best;
+  }
+
+  // Every visor mask at a point on screen, 0 to 1. VISOR_MASKS order.
+  struct Masks {
+    float glass;
+    float display;
+    float rim;
+    float inner;
+    float outer;
+    float faceCast;
+    float outside;
+    float delivered;
+    float subject;
+    float dist;
+  };
+
+  Masks masksAt(vec2 screen) {
+    vec3 raw = mattesAt(screen);
+    raw.b = clamp((raw.b - uMatteLevels.x) / max(uMatteLevels.y - uMatteLevels.x, 0.01), 0.0, 1.0);
+    Masks m;
+    m.glass = raw.b;
+    m.delivered = raw.g;
+    m.subject = raw.r;
+    m.outside = 1.0 - raw.b;
+    m.display = 0.0;
+    m.rim = 0.0;
+    m.inner = 0.0;
+    m.outer = 0.0;
+    m.faceCast = 0.0;
+    m.dist = 0.0;
+    if (uFieldOn < 0.5) return m;
+
+    vec2 f = (screen - 0.5) * uCover + 0.5;
+    float d = glassDistance(f);
+    m.dist = d;
+    // Display: the glass shrunk by the inset, with a soft edge; never past the glass itself.
+    float soft = max(uMaskA.y, 0.001);
+    m.display = min(raw.b, smoothstep(uMaskA.x - soft * 0.5, uMaskA.x + soft * 0.5, d));
+    // Rim: a band along the edge, moved inward by the offset.
+    float halfWidth = uMaskA.w * 0.5;
+    m.rim = uRimBand > 0.5 ? 1.0 - smoothstep(halfWidth, halfWidth + max(uMaskB.x, 0.001), abs(d - uMaskA.z))
+      : max(raw.b - m.display, 0.0);
+    // Falloffs: 1 at the edge, fading to 0 over their reach, inside the glass and outside it.
+    m.inner = raw.b * pow(1.0 - clamp(d / max(uMaskB.y, 0.001), 0.0, 1.0), uMaskB.z);
+    m.outer = (1.0 - raw.b) * pow(1.0 - clamp(-d / max(uMaskB.w, 0.001), 0.0, 1.0), uMaskC.x);
+    // Outside: everything but the glass, starting the gap away from its edge.
+    float outSoft = max(uMaskC.z, 0.001);
+    m.outside = min(1.0 - raw.b, smoothstep(uMaskC.y - outSoft * 0.5, uMaskC.y + outSoft * 0.5, -d));
+    if (uMaskCast.w > 0.5) m.faceCast = castAt(f) * mix(1.0, 1.0 - raw.b, uMaskC.w);
+    return m;
+  }
+
+  // The strongest of the masks a layer uses (a and b: VISOR_MASKS order, 1 or 0).
+  float pickMask(Masks m, vec4 a, vec4 b) {
+    float k = max(max(a.x * m.glass, a.y * m.display), max(a.z * m.rim, a.w * m.inner));
+    return max(k, max(max(b.x * m.outer, b.y * m.faceCast), max(b.z * m.outside, b.w * m.delivered)));
   }
 
   float levels(float x) {
@@ -428,16 +637,16 @@ const fragmentSource = `
 
   float lumaOf(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-  // The glass layer's blend against the picture under it (b), GLASS_BLENDS order.
-  vec3 blendGlass(vec3 b, vec3 g) {
-    if (uGlassBlend < 0.5) return g;
-    if (uGlassBlend < 1.5) return 1.0 - (1.0 - b) * (1.0 - g);
-    if (uGlassBlend < 2.5) return min(b + g, 1.0);
-    if (uGlassBlend < 3.5) return max(b, g);
-    if (uGlassBlend < 4.5) return mix(2.0 * b * g, 1.0 - 2.0 * (1.0 - b) * (1.0 - g), step(0.5, b));
-    if (uGlassBlend < 5.5) return mix(b - (1.0 - 2.0 * g) * b * (1.0 - b), b + (2.0 * g - 1.0) * (sqrt(b) - b), step(0.5, g));
-    if (uGlassBlend < 6.5) return b * g;
-    // Color: the glass's hue and saturation at the picture's brightness.
+  // A layer (g) blended onto the picture under it (b), mode in GLASS_BLENDS order.
+  vec3 blendMode(vec3 b, vec3 g, float mode) {
+    if (mode < 0.5) return g;
+    if (mode < 1.5) return 1.0 - (1.0 - b) * (1.0 - g);
+    if (mode < 2.5) return min(b + g, 1.0);
+    if (mode < 3.5) return max(b, g);
+    if (mode < 4.5) return mix(2.0 * b * g, 1.0 - 2.0 * (1.0 - b) * (1.0 - g), step(0.5, b));
+    if (mode < 5.5) return mix(b - (1.0 - 2.0 * g) * b * (1.0 - b), b + (2.0 * g - 1.0) * (sqrt(b) - b), step(0.5, g));
+    if (mode < 6.5) return b * g;
+    // Color: the layer's hue and saturation at the picture's brightness.
     return clamp(g - lumaOf(g) + lumaOf(b), 0.0, 1.0);
   }
 
@@ -453,28 +662,51 @@ const fragmentSource = `
   // through the subject matte), with color returned on the glass. glass and glassUv are the
   // glass's own sample and where it was read, which differ from the picture's when the glass
   // leaves out some effect.
+  // One layer composited onto s, which is the picture as it shows on screen (after the darken
+  // overlay). A layer above the overlay blends onto that directly; one under it blends onto
+  // what is under the overlay, and is darkened with the rest.
+  vec3 layerOver(vec3 s, vec3 c, float k, float mode, float above) {
+    if (above > 0.5) return mix(s, blendMode(s, c, mode), k);
+    return mix(s, darkenOverlay(blendMode(undoDarken(s), c, mode)), k);
+  }
+
+  // A view's index in VISOR_VIEWS.
+  bool viewIs(float index) { return abs(uVisorView - index) < 0.5; }
+
   vec3 visor(vec3 color, vec2 uv, vec3 glass, vec2 glassUv) {
-    vec2 matte = mattesAt(uv);
-    if (uVisorView > 0.5 && uVisorView < 1.5) return color;
-    if (uVisorView > 1.5 && uVisorView < 2.5) return vec3(matte.x);
-    if (uVisorView > 2.5 && uVisorView < 3.5) return vec3(matte.y);
+    Masks m = masksAt(uv);
+    if (viewIs(1.0)) return color;
+    if (viewIs(2.0)) return vec3(m.subject);
+    if (viewIs(3.0)) return vec3(m.delivered);
+    if (viewIs(5.0)) return vec3(m.glass);
+    if (viewIs(6.0)) return vec3(m.display);
+    if (viewIs(7.0)) return vec3(m.rim);
+    if (viewIs(8.0)) return vec3(m.inner);
+    if (viewIs(9.0)) return vec3(m.outer);
+    if (viewIs(10.0)) return vec3(m.faceCast);
+    if (viewIs(11.0)) return vec3(m.outside);
+    if (viewIs(13.0)) {
+      // Distance field: warm inside the glass, cool outside, a step every 1% of the hero's
+      // height, the edge in white.
+      float d = m.dist;
+      vec3 tone = d > 0.0 ? vec3(1.0, 0.62, 0.25) : vec3(0.25, 0.6, 1.0);
+      tone *= (0.3 + 0.7 * exp(-abs(d) * 0.25)) * (0.8 + 0.2 * step(0.5, fract(d)));
+      return mix(tone, vec3(1.0), 1.0 - smoothstep(0.0, 0.12, abs(d)));
+    }
 
     float luma = lumaOf(color);
     float gray = levels(luma);
-    vec3 base = vec3(gray) * mix(uBackdrop, 1.0, matte.x);
-    vec3 result;
+    vec3 base = vec3(gray) * mix(uBackdrop, 1.0, m.subject);
+    vec3 s;
     if (uRevealMode < 0.5) {
       // Layer: the glass's own color, graded on its own and blended over the picture.
-      float cover = mattesAt(glassUv).y * uReveal;
+      float cover = uReveal;
+      if (cover > 0.0) cover *= uGlassOwn > 0.5 ? pickMask(masksAt(glassUv), uGlassMaskA, uGlassMaskB)
+        : pickMask(m, uGlassMaskA, uGlassMaskB);
       vec3 g = glass * uGlassGrade.x;
       g = mix(vec3(lumaOf(g)), g, uRevealSat);
       g = clamp((g - 0.5) * uGlassGrade.y + 0.5, 0.0, 1.0);
-      if (uDarken.y > 0.0) {
-        vec3 under = darkenOverlay(base);
-        result = undoDarken(mix(under, blendGlass(under, g), cover));
-      } else {
-        result = mix(base, blendGlass(base, g), cover);
-      }
+      s = layerOver(darkenOverlay(base), g, cover, uGlassBlend, uGlassAbove);
     } else {
       vec3 tinted;
       if (uRevealMode < 1.5) {
@@ -486,13 +718,37 @@ const fragmentSource = `
         vec3 graded = vec3(levels(color.r), levels(color.g), levels(color.b));
         tinted = max(mix(vec3(gray), graded, uRevealSat), 0.0);
       }
-      result = mix(vec3(gray), tinted, matte.y * uReveal) * mix(uBackdrop, 1.0, matte.x);
+      float cover = pickMask(m, uGlassMaskA, uGlassMaskB) * uReveal;
+      s = darkenOverlay(mix(vec3(gray), tinted, cover) * mix(uBackdrop, 1.0, m.subject));
     }
 
-    if (uVisorView > 3.5) {
-      // Mattes over the picture: subject in blue, visor in green.
-      result = mix(result, vec3(0.1, 0.35, 1.0), matte.x * 0.35);
-      result = mix(result, vec3(0.1, 1.0, 0.4), matte.y * 0.6);
+    // Light layers, bottom of the stack first. Surface scales a layer's color by the footage's
+    // brightness under it, so light lands on her features rather than lying flat over them.
+    for (int i = 0; i < ${VISOR_LAYERS.length}; i++) {
+      float a = uLayerColor[i].a;
+      if (a <= 0.0) continue;
+      vec4 opt = uLayerOpt[i];
+      float k = pickMask(m, uLayerMaskA[i], uLayerMaskB[i]) * mix(1.0, m.subject, opt.z) * a;
+      vec3 c = uLayerColor[i].rgb * mix(1.0, clamp(luma * 2.0, 0.0, 1.0), opt.y);
+      s = layerOver(s, c, k, opt.x, opt.w);
+    }
+    vec3 result = undoDarken(s);
+
+    if (viewIs(4.0)) {
+      // Mattes over the picture: subject in blue, delivered display in green, glass in purple.
+      result = mix(result, vec3(0.1, 0.35, 1.0), m.subject * 0.35);
+      result = mix(result, vec3(0.55, 0.4, 1.0), m.glass * 0.45);
+      result = mix(result, vec3(0.1, 1.0, 0.4), m.delivered * 0.5);
+    }
+    if (viewIs(12.0)) {
+      // Derived masks over the picture: outside dimmed, outer falloff cyan, face cast orange,
+      // inner falloff yellow, display green, rim white.
+      result *= 1.0 - m.outside * 0.4;
+      result = mix(result, vec3(0.2, 0.85, 1.0), m.outer * 0.6);
+      result = mix(result, vec3(1.0, 0.55, 0.15), m.faceCast * 0.6);
+      result = mix(result, vec3(1.0, 0.9, 0.2), m.inner * 0.5);
+      result = mix(result, vec3(0.2, 1.0, 0.45), m.display * 0.45);
+      result = mix(result, vec3(1.0), m.rim * 0.8);
     }
     return result;
   }
@@ -609,6 +865,63 @@ const fragmentSource = `
       color = visor(color, uv, glass, glassUv);
     }
     gl_FragColor = vec4(color * dim, 1.0);
+  }
+`;
+
+/* Visor mask field. The glass matte (the blue channel of the stacked file's mattes pane) is
+   copied at FIELD_SCALE of the pane's size, averaging 4 by 4 source pixels, then blurred
+   horizontally and vertically at three sizes at once, one per channel: red near (sharp, for the
+   inset and rim), green far (for the falloffs and the outside gap), blue for the face cast. The
+   main pass reads a blurred edge back as a distance (probit), so one blurred copy serves every
+   mask derived from the glass. Remade only when the frame or the sizes change. */
+const FIELD_SCALE = 0.25;
+const FIELD_TAPS = 32; // taps each side of the blur, at most; wide blurs space them out
+
+const fieldExtractSource = `
+  precision mediump float;
+  uniform sampler2D uVideo;
+  uniform vec2 uTexel; // one field texel, in pane coordinates
+  uniform float uPaneEdge;
+  uniform vec2 uLevels; // the glass matte's black and white points (matteBlack, matteWhite)
+  varying vec2 vUv;
+  float glassAt(vec2 p) {
+    p.y = clamp(p.y * 0.5, 0.0, 0.5 - uPaneEdge);
+    // The same Levels as the main pass (see matteBlack): compression traces of blue along the
+    // subject's edge would read as ridges in the distance, and the dip along the old green edge
+    // as a ghost of it.
+    return clamp((texture2D(uVideo, p).b - uLevels.x) / max(uLevels.y - uLevels.x, 0.01), 0.0, 1.0);
+  }
+  void main() {
+    vec2 o = uTexel * 0.25;
+    float b = (glassAt(vUv - o) + glassAt(vUv + o) + glassAt(vUv + vec2(o.x, -o.y)) + glassAt(vUv + vec2(-o.x, o.y))) * 0.25;
+    gl_FragColor = vec4(b, b, b, 1.0);
+  }
+`;
+
+const fieldBlurSource = `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  uniform sampler2D uSource;
+  uniform vec2 uDir; // one field texel along the blur's axis
+  uniform vec3 uSigma; // per channel, in texels
+  uniform float uStep; // texels between taps
+  uniform float uReach; // texels: three of the largest sigma
+  varying vec2 vUv;
+  void main() {
+    vec3 sum = texture2D(uSource, vUv).rgb;
+    vec3 total = vec3(1.0);
+    vec3 inv = 1.0 / max(2.0 * uSigma * uSigma, vec3(1e-4));
+    for (int i = 1; i <= ${FIELD_TAPS}; i++) {
+      float x = float(i) * uStep;
+      if (x > uReach) break;
+      vec3 w = exp(-x * x * inv);
+      sum += (texture2D(uSource, vUv + uDir * x).rgb + texture2D(uSource, vUv - uDir * x).rgb) * w;
+      total += 2.0 * w;
+    }
+    gl_FragColor = vec4(sum / total, 1.0);
   }
 `;
 
@@ -777,9 +1090,18 @@ function compile(gl, type, source) {
 
 let refresh = () => {};
 let levelOf = () => 0;
+let maskPreview = false;
 
 /* Re-applies `params`. */
 export function update() {
+  refresh();
+}
+
+/* While on, the picture shows the derived visor masks over it (the 'masks over picture' view)
+   when View is the composite, so mask settings show even with no layer using them. For the
+   tuning panel's Show masks checkbox. Never saved. */
+export function previewMasks(on) {
+  maskPreview = on === true;
   refresh();
 }
 
@@ -876,9 +1198,54 @@ export function init() {
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
-    'uDarken'].forEach((name) => {
+    'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
+    'uMaskA', 'uMaskB', 'uMaskC', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
+  gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
+
+  // Visor mask field (see fieldExtractSource): two render targets at FIELD_SCALE of the pane,
+  // half float where it can be rendered to (WebGL 2 with EXT_color_buffer_float), else 8 bit.
+  // The result ends in field.a. Null if a shader fails; the derived masks are then 0.
+  const field = (() => {
+    const extract = link(vertexSource, fieldExtractSource);
+    const blur = link(vertexSource, fieldBlurSource);
+    if (!extract || !blur) return null;
+    const half = isWebGL2 && gl.getExtension('EXT_color_buffer_float');
+    const at = (target, name) => gl.getUniformLocation(target, name);
+    const makeTarget = () => ({ texture: gl.createTexture(), buffer: gl.createFramebuffer() });
+    return {
+      extract, blur, half, width: 0, height: 0, key: '',
+      a: makeTarget(), b: makeTarget(),
+      extractAt: { uTexel: at(extract, 'uTexel'), uPaneEdge: at(extract, 'uPaneEdge'), uVideo: at(extract, 'uVideo'), uLevels: at(extract, 'uLevels') },
+      blurAt: Object.fromEntries(['uSource', 'uDir', 'uSigma', 'uStep', 'uReach'].map((name) => [name, at(blur, name)])),
+    };
+  })();
+
+  const sizeField = (width, height) => {
+    if (field.width === width && field.height === height) return;
+    Object.assign(field, { width, height, key: '' });
+    [field.a, field.b].forEach((target) => {
+      gl.bindTexture(gl.TEXTURE_2D, target.texture);
+      if (field.half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+    });
+    // A half float target this driver can't render to falls back to 8 bit.
+    if (field.half && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      field.half = false;
+      field.width = 0;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      sizeField(width, height);
+      return;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
   // Texture units: 0 the current frame, 1 and 2 the earlier frames for the time split, 3 the
   // earlier frame for interlace.
   gl.uniform1i(gl.getUniformLocation(program, 'uVideo'), 0);
@@ -1277,7 +1644,155 @@ export function init() {
     return [Math.max(rgb[0], rgb[1], rgb[2]) / 255, Number(style.opacity) * alpha];
   };
 
-  const visorUniforms = () => {
+  // A light layer's strength: off, or its opacity times its drive ('always' still counts under
+  // reduced motion, as for the glass color).
+  const layerLevel = (id) => {
+    if (params[`${id}On`] !== true) return 0;
+    const amount = Math.max(0, Math.min(1, Number(params[`${id}Amount`]) || 0));
+    if (reducedMotion) return String(params[`${id}Drive`]).includes('always') ? amount : 0;
+    return amount * levelOf(params[`${id}Drive`], id);
+  };
+
+  const matteLevels = () => {
+    const black = Math.max(0, Math.min(0.9, Number(params.matteBlack) || 0));
+    return [black, Math.max(black + 0.01, Math.min(1, Number(params.matteWhite) || 1))];
+  };
+
+  // A mask list as the shader's two vec4s (VISOR_MASKS order, 1 or 0).
+  const maskFlags = (list) => {
+    const names = cleanList(list);
+    return VISOR_MASKS.map(({ value }) => (names.includes(value) ? 1 : 0));
+  };
+
+  const hexColor = (hex) => {
+    const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(String(hex).trim());
+    return match ? match.slice(1).map((part) => parseInt(part, 16) / 255) : [1, 1, 1];
+  };
+
+  // The masks something on screen uses right now: the glass color's, every visible light
+  // layer's, and the one the tuning view shows.
+  // The view in use: the panel's mask preview stands in for the composite.
+  const viewIndex = () => {
+    const index = Math.max(0, VISOR_VIEWS.indexOf(params.visorView));
+    return maskPreview && index === 0 ? VISOR_VIEWS.indexOf('masks over picture') : index;
+  };
+  const MASK_VIEWS = { 6: ['display'], 7: ['rim'], 8: ['inner'], 9: ['outer'], 10: ['cast'], 11: ['outside'], 12: DERIVED_MASKS, 13: ['display'] };
+  const masksInUse = () => {
+    const used = new Set(MASK_VIEWS[viewIndex()] || []);
+    if (revealLevel() > 0) cleanList(params.glassMask).forEach((name) => used.add(name));
+    VISOR_LAYERS.forEach(({ id }) => {
+      if (layerLevel(id) > 0) cleanList(params[`${id}Mask`]).forEach((name) => used.add(name));
+    });
+    return used;
+  };
+
+  // The field's three blurs, in field texels, from the mask settings (lengths are % of the hero's
+  // height). Near is just wide enough for the inset and rim (at least a texel), far covers the
+  // longest reach, and the cast's blur is at least a 16th of its length so its 16 looks join up.
+  const fieldSigmas = (coverY) => {
+    const perPct = (field.height * coverY) / 100;
+    const p = (key) => Math.max(0, Number(params[key]) || 0);
+    const nearNeed = Math.max(p('maskInset') + p('maskInsetSoft') / 2,
+      Math.abs(Number(params.maskRimOffset) || 0) + p('maskRimWidth') / 2 + p('maskRimSoft'));
+    const nearPct = Math.min(1.5, Math.max(0.3, nearNeed / 2));
+    const reach = Math.max(nearNeed, p('maskInnerReach'), p('maskOuterReach'), p('maskOutsideGap') + p('maskOutsideSoft') / 2);
+    const texels = (pct) => Math.max(1, pct * perPct);
+    const near = texels(nearPct);
+    return {
+      near,
+      far: Math.max(near * 1.5, texels(reach / 2.5)),
+      cast: texels(Math.max(p('maskCastSpread'), p('maskCastLength') / 16)),
+      perPct,
+    };
+  };
+
+  // Remakes the field from the current frame when the frame or the blurs have changed. Leaves the
+  // main program in use and the screen (or nothing) bound; the caller binds its own target after.
+  const updateField = (sigma) => {
+    const width = Math.max(8, Math.round(video.videoWidth * FIELD_SCALE));
+    const height = Math.max(8, Math.round((video.videoHeight / 2) * FIELD_SCALE));
+    sizeField(width, height);
+    const key = `${latest}|${matteLevels().join(',')}|${sigma.near.toFixed(3)}|${sigma.far.toFixed(3)}|${sigma.cast.toFixed(3)}`;
+    if (key === field.key) return;
+    field.key = key;
+
+    gl.viewport(0, 0, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, field.a.buffer);
+    gl.useProgram(field.extract);
+    gl.uniform1i(field.extractAt.uVideo, 0);
+    gl.uniform2f(field.extractAt.uTexel, 1 / width, 1 / height);
+    gl.uniform1f(field.extractAt.uPaneEdge, 1 / Math.max(video.videoHeight, 1));
+    gl.uniform2f(field.extractAt.uLevels, ...matteLevels());
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, frames[latest]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    const reach = 3 * Math.max(sigma.near, sigma.far, sigma.cast);
+    gl.useProgram(field.blur);
+    gl.uniform1i(field.blurAt.uSource, 0);
+    gl.uniform3f(field.blurAt.uSigma, sigma.near, sigma.far, sigma.cast);
+    gl.uniform1f(field.blurAt.uReach, reach);
+    gl.uniform1f(field.blurAt.uStep, Math.max(1, reach / FIELD_TAPS));
+    [[field.a, field.b, [1 / width, 0]], [field.b, field.a, [0, 1 / height]]].forEach(([from, to, dir]) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.buffer);
+      gl.bindTexture(gl.TEXTURE_2D, from.texture);
+      gl.uniform2f(field.blurAt.uDir, dir[0], dir[1]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(program);
+  };
+
+  const visorUniforms = (cover) => {
+    // Masks first: they may remake the field, which uses its own programs and targets.
+    const used = frameStacked && field ? masksInUse() : new Set();
+    const fieldOn = [...used].some((name) => DERIVED_MASKS.includes(name));
+    if (fieldOn) {
+      const sigma = fieldSigmas(cover[1]);
+      updateField(sigma);
+      gl.uniform3f(uniform.uFieldSigma, sigma.near, sigma.far, sigma.cast);
+      gl.uniform1f(uniform.uFieldToPct, 1 / sigma.perPct);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, field.a.texture);
+      gl.activeTexture(gl.TEXTURE0); // so later bindings never replace the field's
+    }
+    gl.uniform1f(uniform.uFieldOn, fieldOn ? 1 : 0);
+    gl.uniform2f(uniform.uPctToField, (canvas.height * cover[0]) / (canvas.width * 100), cover[1] / 100);
+    const n = (key) => Number(params[key]) || 0;
+    gl.uniform4f(uniform.uMaskA, n('maskInset'), n('maskInsetSoft'), n('maskRimOffset'), Math.max(0, n('maskRimWidth')));
+    gl.uniform4f(uniform.uMaskB, n('maskRimSoft'), n('maskInnerReach'), Math.max(0.05, n('maskInnerCurve')), n('maskOuterReach'));
+    gl.uniform4f(uniform.uMaskC, Math.max(0.05, n('maskOuterCurve')), n('maskOutsideGap'), n('maskOutsideSoft'),
+      params.maskCastSkipGlass === true ? 1 : 0);
+    gl.uniform4f(uniform.uMaskCast, Math.max(0, n('maskCastLength')), (n('maskCastAngle') * Math.PI) / 180,
+      Math.max(0.05, n('maskCastCurve')), used.has('cast') && n('maskCastLength') > 0 ? 1 : 0);
+
+    gl.uniform1f(uniform.uRimBand, params.maskRimMode === 'band' ? 1 : 0);
+    gl.uniform2f(uniform.uMatteLevels, ...matteLevels());
+    const glassFlags = maskFlags(params.glassMask);
+    gl.uniform4f(uniform.uGlassMaskA, ...glassFlags.slice(0, 4));
+    gl.uniform4f(uniform.uGlassMaskB, ...glassFlags.slice(4, 8));
+    gl.uniform1f(uniform.uGlassAbove, params.glassAboveDarken === true ? 1 : 0);
+
+    const colors = [];
+    const masksA = [];
+    const masksB = [];
+    const options = [];
+    VISOR_LAYERS.forEach(({ id }) => {
+      const flags = maskFlags(params[`${id}Mask`]);
+      colors.push(...hexColor(params[`${id}Color`]), frameStacked ? layerLevel(id) : 0);
+      masksA.push(...flags.slice(0, 4));
+      masksB.push(...flags.slice(4, 8));
+      options.push(Math.max(0, GLASS_BLENDS.indexOf(params[`${id}Blend`])),
+        Math.max(0, Math.min(1, Number(params[`${id}Surface`]) || 0)),
+        params[`${id}Subject`] === true ? 1 : 0, params[`${id}AboveDarken`] === true ? 1 : 0);
+    });
+    gl.uniform4fv(uniform.uLayerColor, colors);
+    gl.uniform4fv(uniform.uLayerMaskA, masksA);
+    gl.uniform4fv(uniform.uLayerMaskB, masksB);
+    gl.uniform4fv(uniform.uLayerOpt, options);
+
     gl.uniform1f(uniform.uStack, frameStacked ? 1 : 0);
     gl.uniform1f(uniform.uPaneEdge, 1 / Math.max(video.videoHeight, 1));
     gl.uniform4f(uniform.uGrade, Number(params.gradeBlack), Number(params.gradeWhite), Number(params.gradeGamma),
@@ -1285,7 +1800,7 @@ export function init() {
     gl.uniform1f(uniform.uBackdrop, Number(params.backdrop));
     gl.uniform1f(uniform.uReveal, Math.max(0, Math.min(1, Number(params.revealAmount))) * revealLevel());
     gl.uniform1f(uniform.uRevealSat, Math.max(0, Number(params.revealSaturation)));
-    gl.uniform1f(uniform.uVisorView, Math.max(0, VISOR_VIEWS.indexOf(params.visorView)));
+    gl.uniform1f(uniform.uVisorView, viewIndex());
     gl.uniform1f(uniform.uRevealMode, Math.max(0, REVEAL_MODES.indexOf(params.revealMode)));
     gl.uniform3f(uniform.uGlassGrade, 2 ** Number(params.glassExposure), Math.max(0, Number(params.glassContrast)), 0);
     gl.uniform1f(uniform.uGlassBlend, Math.max(0, GLASS_BLENDS.indexOf(params.glassBlend)));
@@ -1293,24 +1808,27 @@ export function init() {
     const use = GLASS_EFFECTS.map(({ value }) => (reaching.includes(value) ? 1 : 0));
     gl.uniform4f(uniform.uGlassUse, ...use);
     gl.uniform1f(uniform.uGlassOwn, use.includes(0) ? 1 : 0);
-    const darken = params.glassAboveDarken === true ? darkenLevel() : [0, 0];
+    // Every layer knows whether it sits above the page's darken overlay or under it, so the
+    // overlay is always passed in (the shader undoes it once, at the end).
+    const darken = darkenLevel();
     gl.uniform2f(uniform.uDarken, darken[0], darken[1]);
   };
 
   const draw = () => {
     if (!video.videoWidth || !canvas.width) return;
     const withLens = lensActive();
+    gl.useProgram(program);
+    // The picture's size: in the stacked file, one pane (half the frame's height).
+    const paneHeight = video.videoHeight / (frameStacked ? 2 : 1);
+    const scale = Math.max(canvas.width / video.videoWidth, canvas.height / paneHeight);
+    const cover = [canvas.width / (video.videoWidth * scale), canvas.height / (paneHeight * scale)];
+    gl.uniform2f(uniform.uCover, cover[0], cover[1]);
+    visorUniforms(cover); // before binding the lens's target: it may draw the mask field
     if (withLens) {
       sizeTarget(lens.scene, canvas.width, canvas.height);
       sizeTarget(lens.blurH, canvas.width, canvas.height);
       gl.bindFramebuffer(gl.FRAMEBUFFER, lens.scene.buffer);
     }
-    gl.useProgram(program);
-    // The picture's size: in the stacked file, one pane (half the frame's height).
-    const paneHeight = video.videoHeight / (frameStacked ? 2 : 1);
-    const scale = Math.max(canvas.width / video.videoWidth, canvas.height / paneHeight);
-    gl.uniform2f(uniform.uCover, canvas.width / (video.videoWidth * scale), canvas.height / (paneHeight * scale));
-    visorUniforms();
     gl.uniform2f(uniform.uResolution, canvas.width, canvas.height);
     gl.uniform1f(uniform.uPixelRatio, pixelRatio);
     gl.uniform1f(uniform.uTime, gsap.ticker.time);
@@ -1421,8 +1939,8 @@ export function init() {
     const tear = tearUniforms();
     const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
-    // A driven color reveal fades in and out, so redraw while it changes.
-    const reveal = frameStacked ? revealLevel() : 0;
+    // A driven color reveal or light layer fades in and out, so redraw while it changes.
+    const reveal = frameStacked ? VISOR_LAYERS.reduce((sum, { id }) => sum + layerLevel(id), revealLevel()) : 0;
     const revealChanged = Math.abs(reveal - lastReveal) > 0.001;
     lastReveal = reveal;
     if (effectOn || effectWasOn || revealChanged) draw();

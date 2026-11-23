@@ -57,8 +57,8 @@ export const params = {
   dwellMax: 6, // idle: longest
   wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
   idleMax: '0:00:05:27', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
-  poseBias: 0.8, // idle: chance a look is one of the poses; otherwise a free time within the range
-  minTravel: 2.7, // idle: the smallest move between looks, in seconds of video
+  poseBias: 0.6, // idle: chance a look is one of the poses; otherwise a free time within the range
+  minTravel: 0.9, // idle: the smallest move between looks, in seconds of video
   down: '0:00:01:12', downX: 9.3, downY: 77.4, downOn: true, downClean: '',
   pose7: '0:00:01:12', pose7X: 27.6, pose7Y: 91.5, pose7On: true, pose7Clean: '',
   straight: '0:00:02:13', straightX: 11.3, straightY: 35.5, straightOn: true, straightClean: '',
