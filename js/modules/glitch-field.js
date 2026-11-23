@@ -20,7 +20,13 @@
  */
 
 import { gsap } from '../core/setup.js';
-import { driveLevel } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
+
+/* Where the field shows on the hero: everywhere, or cut to the glass matte (the stacked file's
+   blue channel, through hero-glitch.js's matteBlack and matteWhite), so her face inside the
+   visor is its canvas. Only with the stacked file; section targets show it everywhere. */
+export const FIELD_MASKS = ['everywhere', 'inside the glass', 'outside the glass',
+  'inside her face', 'outside her face']; // her face under the glass: the green matte, no Levels
 
 /* How the field mixes with the video (CSS mix-blend-mode), grouped by effect. Most of the field
    is black, and only some modes leave the video alone there: the brightening ones, difference
@@ -55,6 +61,7 @@ export const params = {
   cutRate: 0.45, // structure re-rolls per second
   jitterFps: 12, // tear updates per second
   seed: 1.7, // picks a different pattern
+  mask: 'everywhere', // one of FIELD_MASKS
 };
 
 const MAX_PIXEL_RATIO = 1.5;
@@ -155,6 +162,24 @@ const screenSource = `${common}
 uniform vec2  uRes, uCellTex;
 uniform float uDpr, uCell, uGap, uChroma, uStars, uGlow, uVignette, uGrain;
 uniform sampler2D uCells;
+uniform sampler2D uMatte; // the hero's stacked frame, for the glass matte
+uniform vec2 uCover; // the share of the frame's pane the canvas shows
+uniform float uMask; // index in FIELD_MASKS (0 everywhere)
+uniform vec2 uMatteLv; // the glass matte's black and white points
+
+float faceAt(vec2 frag){
+  vec2 v = (frag / uRes - .5) * uCover + .5;
+  if (v.x < 0. || v.x > 1.) return 0.;
+  v.y = clamp(v.y * .5, 0., .499);
+  return texture2D(uMatte, v).g;
+}
+
+float glassAt(vec2 frag){
+  vec2 v = (frag / uRes - .5) * uCover + .5;
+  if (v.x < 0. || v.x > 1.) return 0.;
+  v.y = clamp(v.y * .5, 0., .499);
+  return clamp((texture2D(uMatte, v).b - uMatteLv.x) / max(uMatteLv.y - uMatteLv.x, .01), 0., 1.);
+}
 
 vec4 cellAt(vec2 c){ return texture2D(uCells, (c + .5) / uCellTex); }
 
@@ -227,7 +252,13 @@ void main(){
   col *= 1. - uVignette * smoothstep(.25, 1.05, length(vu));
   col += (h21(frag + fract(t * 7.3) * 100.) - .5) * uGrain;
   col  = col / (1. + col * .12);
-  gl_FragColor = vec4(max(col, 0.), 1.);
+  // Cut to the glass, or to everything but it: transparent elsewhere (premultiplied).
+  float a = 1.;
+  if (uMask > .5) {
+    float g = uMask < 2.5 ? glassAt(frag) : faceAt(frag);
+    a = mod(uMask, 2.) > .5 ? g : 1. - g; // odd indices are inside
+  }
+  gl_FragColor = vec4(max(col, 0.) * a, a);
 }
 `;
 
@@ -256,9 +287,11 @@ const locate = (gl, program, names) => Object.fromEntries(names.map((name) => [n
    hero and every section target (fx-targets.js) each get their own. Returns null when WebGL or
    the shaders fail, so the caller simply shows nothing. `draw(settings, level, time)` sizes the
    canvas to its box and renders one frame from a settings object shaped like `params`; `lost`
-   turns true if the context is lost. */
-export function createFieldRenderer(canvas) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+   turns true if the context is lost. `matte` (the hero's video) lets `settings.mask` cut the field
+   to the glass; `markDirty()` says it has a new frame, `upload()` copies it in while masked. */
+export function createFieldRenderer(canvas, matte = null) {
+  // Alpha, so a masked field is transparent outside its mask (opaque everywhere otherwise).
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
 
   const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
@@ -270,7 +303,7 @@ export function createFieldRenderer(canvas) {
   const shared = ['uTime', 'uBurst', 'uBoost', 'uSeed', 'uCutRate', 'uJitterFps', 'uDensity'];
   const cellUniform = locate(gl, cellProgram, [...shared, 'uGrid']);
   const screenUniform = locate(gl, screenProgram, [...shared, 'uRes', 'uCellTex', 'uDpr', 'uCell', 'uGap',
-    'uChroma', 'uStars', 'uGlow', 'uVignette', 'uGrain', 'uCells']);
+    'uChroma', 'uStars', 'uGlow', 'uVignette', 'uGrain', 'uCells', 'uMatte', 'uCover', 'uMask', 'uMatteLv']);
 
   // One oversized triangle covers the whole canvas.
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -289,7 +322,30 @@ export function createFieldRenderer(canvas) {
   let grid = { x: 0, y: 0, cols: 0, rows: 0 };
   let pixelRatio = 1;
 
-  const renderer = { lost: false, draw };
+  // The matte frame: copied from the video only while the field is masked to it.
+  const matteTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, matteTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  let hasMatte = false;
+  let matteDirty = true;
+  let masked = false; // the last draw used the mask
+  const stacked = () => matte instanceof HTMLVideoElement && matte.currentSrc.includes(STACK_FILE);
+  function upload() {
+    if (!masked || !matteDirty || renderer.lost || !stacked() || matte.readyState < 2 || matte.seeking) return;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, matteTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, matte);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.activeTexture(gl.TEXTURE0);
+    hasMatte = true;
+    matteDirty = false;
+  }
+
+  const renderer = { lost: false, draw, upload, markDirty: () => { matteDirty = true; } };
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     renderer.lost = true;
@@ -361,6 +417,24 @@ export function createFieldRenderer(canvas) {
     gl.uniform1f(screenUniform.uGlow, settings.glow);
     gl.uniform1f(screenUniform.uVignette, settings.vignette);
     gl.uniform1f(screenUniform.uGrain, settings.grain);
+    // The mask needs the stacked file's matte pane.
+    const mask = stacked() ? Math.max(0, FIELD_MASKS.indexOf(settings.mask)) : 0;
+    masked = mask > 0;
+    if (masked) upload();
+    const useMask = masked && hasMatte ? mask : 0;
+    gl.uniform1f(screenUniform.uMask, useMask);
+    if (useMask) {
+      const width = matte.videoWidth || 1;
+      const height = (matte.videoHeight || 2) / 2;
+      const scale = Math.max(canvas.width / width, canvas.height / height);
+      gl.uniform2f(screenUniform.uCover, canvas.width / (width * scale), canvas.height / (height * scale));
+      const black = Math.max(0, Number(glitch.matteBlack) || 0);
+      gl.uniform2f(screenUniform.uMatteLv, black, Math.max(black + 0.01, Number(glitch.matteWhite) || 1));
+      gl.uniform1i(screenUniform.uMatte, 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, matteTex);
+      gl.activeTexture(gl.TEXTURE0);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -379,8 +453,14 @@ export function init() {
   if (!container) return;
 
   const canvas = document.createElement('canvas');
-  const renderer = createFieldRenderer(canvas);
+  const video = container.querySelector('video');
+  const renderer = createFieldRenderer(canvas, video);
   if (!renderer) return;
+  // Each frame is copied (while masked) the moment its seek finishes, as the bitmap layer does.
+  if (video) ['loadeddata', 'seeked'].forEach((type) => video.addEventListener(type, () => {
+    renderer.markDirty();
+    renderer.upload();
+  }));
 
   // Same box as the video, which stops 90px short of the bottom. It goes just above the video
   // picture (after hero-glitch.js's canvas if there is one), so the dark overlay and the grain

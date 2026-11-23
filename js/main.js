@@ -10,6 +10,7 @@ import { init as initHeroGaze } from './modules/hero-gaze.js';
 import { init as initHeroGlitch } from './modules/hero-glitch.js';
 import { init as initGlitchField } from './modules/glitch-field.js';
 import { init as initBitmapLayer } from './modules/bitmap-layer.js';
+import { init as initAsciiLayer } from './modules/ascii-layer.js';
 import { init as initFxTargets } from './modules/fx-targets.js';
 import { init as initHeroNoise } from './modules/hero-noise.js';
 import { init as initCursor } from './modules/cursor.js';
@@ -26,6 +27,7 @@ initHeroVideo();
 initHeroGaze();
 initGlitchField(); // after hero-glitch: it reads that module's drives each tick
 initBitmapLayer(); // likewise, and after the field so its canvas stacks above it
+initAsciiLayer(); // likewise, above the bitmap layer
 initFxTargets(); // effects on any element marked data-fx; after hero-glitch, whose drives it reads
 initHeroNoise();
 initCursor();

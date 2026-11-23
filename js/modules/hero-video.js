@@ -122,7 +122,7 @@ export const params = {
   stepCount: 8, // frames to step ahead of the frame it stopped on, then back again
   stepDelay: 0.5, // seconds before the first step
   stepGrow: 0, // seconds added to the wait before each further step; stepping back mirrors it
-  rest: '0:00:08:05', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
+  rest: '0:00:08:15', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
   awakenSpeed: 1.05, // speed of the awaken's body, in seconds of video per second (1 = natural)
   awakenAccelTime: 0.8, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed

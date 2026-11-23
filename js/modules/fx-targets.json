@@ -19,7 +19,8 @@
       "grain": 0.06,
       "cutRate": 0.45,
       "jitterFps": 12,
-      "seed": 1.7
+      "seed": 1.7,
+      "mask": "everywhere"
     },
     "bitmap": {
       "on": true,
@@ -42,7 +43,8 @@
       "scan": 0.11,
       "reshuffle": 0.1,
       "flash": 0.45,
-      "seed": 1
+      "seed": 1,
+      "mask": "everywhere"
     }
   }
 }

@@ -25,7 +25,14 @@
  */
 
 import { gsap } from '../core/setup.js';
-import { driveLevel, STACK_FILE } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
+
+/* Where the layer shows on the hero: everywhere, or cut to the glass matte (the stacked file's
+   blue channel, through the same Levels as hero-glitch.js's masks: matteBlack, matteWhite), so
+   her face inside the visor is the canvas. Only the stacked file has the matte; elsewhere, and
+   on section targets, the layer shows everywhere. */
+export const BITMAP_MASKS = ['everywhere', 'inside the glass', 'outside the glass',
+  'inside her face', 'outside her face']; // her face under the glass: the green matte, no Levels
 import { BLENDS } from './glitch-field.js';
 
 export { BLENDS };
@@ -52,6 +59,7 @@ export const params = {
   reshuffle: 0.3, // block layout changes per second
   flash: 0.05, // 0 to 2; how long a refreshed block stays inverted (0 never)
   seed: 1, // picks a different layout
+  mask: 'everywhere', // one of BITMAP_MASKS
 };
 
 const MAX_PIXEL_RATIO = 1.5;
@@ -137,6 +145,26 @@ const screenSource = `${common}
 uniform sampler2D uState;
 uniform vec2 uCells;
 uniform float uCellPx, uLine, uLineGray, uBlack, uWhite, uGamma, uInvert, uFlash;
+uniform sampler2D uSource; // the source frame, for the glass matte
+uniform vec2 uView, uCover; // canvas size (device px) and the share of the source it shows
+uniform float uMask; // index in BITMAP_MASKS (0 everywhere)
+uniform vec2 uMatte; // the glass matte's black and white points
+
+// Her face under the glass at this pixel: the stacked file's bottom pane, green channel.
+float faceAt(vec2 frag){
+  vec2 v = (frag / uView - .5) * uCover + .5;
+  if (v.x < 0. || v.x > 1.) return 0.;
+  v.y = clamp(v.y * .5, 0., .499);
+  return texture2D(uSource, v).g;
+}
+
+// The glass matte at this pixel: the stacked file's bottom pane, blue channel.
+float glassAt(vec2 frag){
+  vec2 v = (frag / uView - .5) * uCover + .5;
+  if (v.x < 0. || v.x > 1.) return 0.;
+  v.y = clamp(v.y * .5, 0., .499);
+  return clamp((texture2D(uSource, v).b - uMatte.x) / max(uMatte.y - uMatte.x, .01), 0., 1.);
+}
 
 float lattice(vec2 c, float p){ return step(mod(c.x, p), .5) * step(mod(c.y, p), .5); }
 
@@ -168,7 +196,13 @@ void main(){
   vec2 d = abs(f - .5);
   float inside = step(max(d.x, d.y), .5 - uLine * .5);
   float v = mix(uLineGray, on, inside);
-  gl_FragColor = vec4(vec3(v), 1.);
+  // Cut to the glass, or to everything but it: the canvas is transparent elsewhere (premultiplied).
+  float a = 1.;
+  if (uMask > .5) {
+    float g = uMask < 2.5 ? glassAt(frag) : faceAt(frag);
+    a = mod(uMask, 2.) > .5 ? g : 1. - g; // odd indices are inside
+  }
+  gl_FragColor = vec4(vec3(v) * a, a);
 }
 `;
 
@@ -210,7 +244,8 @@ const texture = (gl) => {
    it in now if it can (the hero calls it the moment each seek finishes). `lost` turns true if
    the context is lost. */
 export function createBitmapRenderer(canvas, source = null) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  // Alpha, so a masked layer is transparent outside its mask (opaque everywhere otherwise).
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
 
   const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
@@ -223,7 +258,7 @@ export function createBitmapRenderer(canvas, source = null) {
   const stateUniform = locate(gl, stateProgram, [...shared, 'uPrev', 'uVideo', 'uGrid', 'uCover', 'uPane', 'uTick', 'uDt',
     'uRefresh', 'uMotion', 'uScanFrom', 'uScanTo', 'uFlashFade', 'uHasVideo', 'uTime', 'uNoiseLo', 'uNoiseHi']);
   const screenUniform = locate(gl, screenProgram, [...shared, 'uState', 'uCells', 'uCellPx', 'uLine', 'uLineGray',
-    'uBlack', 'uWhite', 'uGamma', 'uInvert', 'uFlash']);
+    'uBlack', 'uWhite', 'uGamma', 'uInvert', 'uFlash', 'uSource', 'uView', 'uCover', 'uMask', 'uMatte']);
 
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -378,6 +413,17 @@ export function createBitmapRenderer(canvas, source = null) {
     gl.uniform1f(screenUniform.uGamma, Math.max(settings.gamma, 0.05));
     gl.uniform1f(screenUniform.uInvert, settings.invert === true ? 1 : 0);
     gl.uniform1f(screenUniform.uFlash, settings.flash > 0 ? 1 : 0);
+    // The mask reads the matte pane, so only with the stacked file as the source.
+    const mask = hasSource && stacked() ? Math.max(0, BITMAP_MASKS.indexOf(settings.mask)) : 0;
+    gl.uniform1f(screenUniform.uMask, mask);
+    gl.uniform1i(screenUniform.uSource, 1);
+    gl.uniform2f(screenUniform.uView, canvas.width, canvas.height);
+    gl.uniform2f(screenUniform.uCover, canvas.width / (width * scale), canvas.height / (height * scale));
+    const black = Math.max(0, Number(glitch.matteBlack) || 0);
+    gl.uniform2f(screenUniform.uMatte, black, Math.max(black + 0.01, Number(glitch.matteWhite) || 1));
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, sourceTex);
+    gl.activeTexture(gl.TEXTURE0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
