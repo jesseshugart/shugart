@@ -18,3 +18,8 @@ images-in/
 assets/video/*.mov
 # The visor passes (ProRes, 200 MB each) in subfolders too
 assets/video/**/*.mov
+
+# Working visor video (the stacked file, depth passes): kept out of git until the final web
+# export (see VISOR-BRIEF.md). The layout and track JSON files stay committed.
+assets/video/gaze-final/*.mp4
+assets/video/gaze-final/depth/
