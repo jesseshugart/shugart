@@ -31,6 +31,7 @@
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap, MOTION } from '../core/setup.js';
 import { parseTimecode } from './hero-video.js';
+import { STACK_FILE, STACK_COLS, STACK_ROWS } from './hero-glitch.js';
 
 /* The effect groups that have a time-range set, and the values each one swaps. */
 export const RANGES = {
@@ -58,6 +59,17 @@ export const params = {
   burstRate: 0, // static bursts per second, on average; 0 switches them off
   burstLength: 0.12, // seconds each burst lasts
   burstStrength: 0.8, // 0 to 1; how close a burst comes to full-screen snow
+  // Depth: the grain belongs to the scene, not a sheet over it. Its strength follows the depth
+  // pane of the stacked file: depthNear on the nearest parts of her, depthFar on the farthest
+  // and the backdrop, blending across depthFrom to depthTo (depth 0 far, 1 near). Her silhouette
+  // counts as at least depthFloor deep, so the back of her helmet (where the depth range may
+  // clip to 0) isn't taken for the backdrop. Scanlines, band and bursts stay screen effects.
+  depthOn: true,
+  depthNear: 0.25, // grain strength on the nearest parts, times Strength
+  depthFar: 1, // on the farthest parts and the backdrop
+  depthFrom: 0.05, // depth where the blend from far starts
+  depthTo: 0.6, // depth where it reaches near
+  depthFloor: 0.15, // the least depth inside her silhouette
   // Time-range values: used instead of the ones above while the playhead is in the span.
   grainRangeOn: false, grainFrom: '0:00:00:00', grainTo: '0:00:02:00', grainFade: 0.3,
   strengthIn: 0.12, colorIn: 0, contrastIn: 1, vignetteIn: 0,
@@ -99,6 +111,10 @@ const fragmentSource = `
   uniform float uBandHeight;
   uniform float uShift;
   uniform float uBurst;
+  uniform sampler2D uDepth; // left half the depth pane, right half the mattes pane (small copies)
+  uniform vec2 uCover; // the share of the pane the canvas shows (as the hero canvas)
+  uniform vec4 uDepthMap; // on, near, far, floor
+  uniform vec2 uDepthRange; // from, to
 
   // Hash without sine, stable across GPUs.
   float hash(vec2 p) {
@@ -126,6 +142,15 @@ const fragmentSource = `
     // Edge grain: 0 in the middle, 1 in the corners.
     float edge = clamp(length(uv - 0.5) * 1.414, 0.0, 1.0);
     float amount = uStrength * mix(1.0, edge * edge * 2.0, uVignette);
+
+    // Depth: grain strength by how near this point is (uv runs top down, as the copy does).
+    if (uDepthMap.x > 0.5) {
+      vec2 p = clamp((uv - 0.5) * uCover + 0.5, 0.002, 0.998);
+      float depth = texture2D(uDepth, vec2(p.x * 0.5, p.y)).g;
+      float subject = texture2D(uDepth, vec2(0.5 + p.x * 0.5, p.y)).r;
+      depth = mix(0.0, max(depth, uDepthMap.w), subject);
+      amount *= mix(uDepthMap.z, uDepthMap.y, smoothstep(uDepthRange.x, max(uDepthRange.y, uDepthRange.x + 0.001), depth));
+    }
 
     // Rolling band, wrapping from the bottom back to the top.
     float gap = abs(uv.y - uBandY);
@@ -180,7 +205,7 @@ function build({ container, canvas, gl, program }) {
 
   const uniform = {};
   ['uResolution', 'uStep', 'uStrength', 'uSize', 'uColor', 'uContrast', 'uVignette', 'uScan', 'uScanSize',
-    'uScanOffset', 'uBand', 'uBandY', 'uBandHeight', 'uShift', 'uBurst'].forEach((name) => {
+    'uScanOffset', 'uBand', 'uBandY', 'uBandHeight', 'uShift', 'uBurst', 'uDepth', 'uCover', 'uDepthMap', 'uDepthRange'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
 
@@ -197,6 +222,47 @@ function build({ container, canvas, gl, program }) {
 
   const video = document.querySelector('#myVideo');
   let pixelRatio = 1;
+
+  // Depth: small copies of the stacked file's depth and mattes panes, side by side, made in a 2D
+  // canvas each time the video shows a new frame and uploaded to texture unit 0.
+  const COPY_W = 400;
+  const COPY_H = 180;
+  const copy = document.createElement('canvas');
+  copy.width = COPY_W * 2;
+  copy.height = COPY_H;
+  const copyContext = copy.getContext('2d');
+  const depthTexture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, depthTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  gl.uniform1i(uniform.uDepth, 0);
+  let copiedTime = -1;
+  let hasDepth = false;
+  const stacked = () => video && video.currentSrc.includes(STACK_FILE);
+  const copyDepth = () => {
+    if (!stacked() || video.readyState < 2 || video.seeking || video.currentTime === copiedTime) return;
+    const paneW = video.videoWidth / STACK_COLS;
+    const paneH = video.videoHeight / STACK_ROWS;
+    // Pane 2 (depth) is the second row's first column; pane 1 (mattes) the first row's second.
+    copyContext.drawImage(video, 0, paneH, paneW, paneH, 0, 0, COPY_W, COPY_H);
+    copyContext.drawImage(video, paneW, 0, paneW, paneH, COPY_W, 0, COPY_W, COPY_H);
+    gl.bindTexture(gl.TEXTURE_2D, depthTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, copy);
+    copiedTime = video.currentTime;
+    hasDepth = true;
+  };
+  if (video) video.addEventListener('seeked', () => { copiedTime = -1; });
+  // The share of a pane the canvas shows, as the hero canvas covers it.
+  const coverOf = () => {
+    if (!video || !video.videoWidth || !canvas.width) return [1, 1];
+    const paneW = video.videoWidth / STACK_COLS;
+    const paneH = video.videoHeight / STACK_ROWS;
+    const scale = Math.max(canvas.width / paneW, canvas.height / paneH);
+    return [canvas.width / (paneW * scale), canvas.height / (paneH * scale)];
+  };
 
   // What changes over time; the motion branch below moves these, a still frame keeps them at rest.
   // `scanPos` (css px) and `bandPos` (screens) add up speed over time, so a change of speed
@@ -243,6 +309,13 @@ function build({ container, canvas, gl, program }) {
     gl.uniform1f(uniform.uBandHeight, Math.max(value('bandHeight'), 0.01));
     gl.uniform1f(uniform.uShift, live.shift);
     gl.uniform1f(uniform.uBurst, live.burst);
+    if (params.depthOn === true) copyDepth();
+    const depthOn = params.depthOn === true && hasDepth && stacked();
+    gl.uniform2fv(uniform.uCover, coverOf());
+    gl.uniform4f(uniform.uDepthMap, depthOn ? 1 : 0, Number(params.depthNear) || 0, Number(params.depthFar) || 0, Number(params.depthFloor) || 0);
+    gl.uniform2f(uniform.uDepthRange, Number(params.depthFrom) || 0, Number(params.depthTo) || 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, depthTexture);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   redraw = draw;

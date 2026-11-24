@@ -67,7 +67,8 @@ export const EFFECTS = [
   { value: 'field', label: 'Glitch field' }, // the layer in glitch-field.js, over the picture
   { value: 'bitmap', label: 'Bitmap layer' }, // the layer in bitmap-layer.js, over the field
   { value: 'ascii', label: 'ASCII layer' }, // the layer in ascii-layer.js, over the bitmap
-  { value: 'pixel', label: 'Pixel reveal' }, // the cursor's pixel grid uncovering the color (visor stage)
+  { value: 'pixel', label: 'Pixel reveal' },
+  { value: 'relight', label: 'Relight' }, // the cursor light on her, from the depth pane (visor stage) // the cursor's pixel grid uncovering the color (visor stage)
 ];
 
 /* The RGB displacement patterns. */
@@ -75,6 +76,16 @@ export const RGB_MODES = ['lens', 'directional', 'banded', 'noise'];
 
 /* Shape lens blur choices. */
 export const LENS_SHAPES = ['circle', 'rounded rectangle', 'hexagon', 'star', 'face', 'glass'];
+/* Relight's tuning views: the result, the surface direction (as color), the light alone, the
+   shadows alone. */
+export const RELIGHT_VIEWS = ['composite', 'surface', 'light only', 'shadows only', 'color mask'];
+/* What Relight does with its light: shade her (light), lift the black and white where it falls
+   so the footage's color shows (color mask), or both. */
+export const RELIGHT_MODES = ['light', 'color mask', 'light and color'];
+/* Where Relight's light comes from: a point at the cursor, or a sun whose direction the cursor's
+   place on the screen sets (high: from above, shining south). */
+export const RELIGHT_AIMS = ['at the cursor', 'aimed by the cursor'];
+
 /* The objects the Lens blur effect can take the shape of (its Objects choice). The geometric
    shapes above are for Glass elements on the page (glass.js) only. */
 export const LENS_OBJECTS = ['face', 'glass'];
@@ -90,21 +101,31 @@ export const LENS_DIRECTIONS = ['blur inside', 'blur at the edge'];
 export const LENS_VIEWS = ['composite', 'falloff mask', 'blur only', 'grain only'];
 
 /* The visor's stacked scrub file (VISOR-BRIEF.md, Assets delivered): 1600 x 1440, the color
-   master in the top pane, the mattes in the middle (red subject, green her face under the glass, blue the whole glass), depth at the bottom (STACK_PANES).
+   master, the mattes (red subject, green her face under the glass, blue the whole glass), depth and its baked slopes, in a 2 x 2 grid (STACK_COLS, STACK_ROWS).
    It is only ever shown through this canvas, which grades it; without WebGL, or with the
    canvas off, the live black and white file plays instead. */
 export const STACK_FILE = 'gaze-stack-1600.mp4';
-/* Its panes, top to bottom: 0 the color master, 1 the mattes (red subject, green her face under
-   the glass, blue the glass), 2 depth (Video Depth Anything Large, gray, near is white). Every
-   reader of the file takes its pane from paneV() below, so a pane added later changes only this. */
-export const STACK_PANES = 3;
-/* GLSL: v within a pane (0 bottom, 1 top) to v within the frame, for a pane counted from the
-   top. Frames are uploaded flipped, so the top pane is the top of the texture. edge keeps the
-   read off the seam between panes. */
+/* Its panes, in a 2 x 2 grid read left to right, top to bottom (3200 x 1440; a column of four
+   would pass the 2304 px height limit of many hardware H.264 decoders): 0 the color master,
+   1 the mattes (red subject, green her face under the glass, blue the glass), 2 depth (Video
+   Depth Anything Large, gray, near is white), 3 the depth's slopes, baked from the float depth
+   (red across, green up, in depth units per pane height: 0.5 + 0.5 * slope / STACK_SLOPE_SCALE).
+   Every reader takes its pane through stackUv() below, so a change of layout changes only this.
+   Built by Build/depth/build_stack.py. */
+export const STACK_COLS = 2;
+export const STACK_ROWS = 2;
+export const STACK_PANES = STACK_COLS * STACK_ROWS;
+export const STACK_SLOPE_SCALE = 5.323; // from build_stack.py's run (out/stack-depth-range.json)
+/* GLSL: a uv within a pane (0 to 1, y up) to a uv within the frame, for a pane numbered left to
+   right, top to bottom. Frames are uploaded flipped, so the top row is the top of the texture.
+   edge keeps the read off the seams between panes. */
 export const STACK_GLSL = `
-float paneV(float v, float pane, float edge) {
-  float lo = (${STACK_PANES}.0 - 1.0 - pane) / ${STACK_PANES}.0;
-  return clamp(lo + v / ${STACK_PANES}.0, lo + edge, lo + 1.0 / ${STACK_PANES}.0 - edge);
+vec2 stackUv(vec2 v, float pane, float edge) {
+  vec2 size = vec2(1.0 / ${STACK_COLS}.0, 1.0 / ${STACK_ROWS}.0);
+  float col = mod(pane, ${STACK_COLS}.0);
+  float row = floor(pane / ${STACK_COLS}.0);
+  vec2 lo = vec2(col, ${STACK_ROWS}.0 - 1.0 - row) * size;
+  return clamp(lo + v * size, lo + edge, lo + size - edge);
 }
 `;
 const STACK_SRC = `./assets/video/gaze-final/${STACK_FILE}`;
@@ -345,12 +366,51 @@ export const params = {
   tintDrive: 'always',
 
   // 5. Lens (needs WebGL 2; off without it)
+  // Relight: a light that follows the cursor, shading her from the depth pane (after the
+  // Codrops "Relighting Images" technique, written fresh for WebGL 1): the depth's slope gives each
+  // point's facing, with fine detail from the picture's own brightness; the light sits at the
+  // cursor, Height above her, with distance falloff, a highlight and soft shadows found by
+  // stepping toward the light through the depth. Ambient dims the footage's own lighting so the
+  // cursor light can shape her. Her only (the subject matte). Stacked file only.
+  relightOn: true,
+  relightDrive: 'always',
+  relightIntensity: 2.6, // the light's strength
+  relightColor: '#fff1e2', // its color
+  relightAmbient: 0.35, // how bright her unlit side stays (1 leaves the footage's own lighting)
+  relightHeight: 0.18, // the light's height above her, in hero heights
+  relightSize: 0.12, // the light's radius, hero heights: 0 a point (hard, splotchy), larger a soft box
+  relightRadius: 0.9, // falloff distance, in hero heights
+  relightRelief: 0.25, // how deep her depth range is, in hero heights (more: stronger shading)
+  relightDetail: 0, // fine detail from the picture's brightness (pores, edges, lips)
+  relightBaked: true, // the surface from the slopes baked from the float depth (smooth, crisp edges); off works them out from the 8-bit depth
+  relightSmooth: 2, // css px the surface is smoothed over: more keeps only the broad forms (the 8-bit way needs about 12)
+  relightSpecular: 0.3, // highlight strength
+  relightShininess: 28, // highlight tightness
+  relightShadow: 0.75, // shadow strength
+  relightSoftness: 0.015, // shadow edge softness, in hero heights
+  relightSteps: 14, // shadow samples toward the light (up to 24)
+  relightFollow: true, // the light follows the cursor (fine pointers); else it sits at X and Y
+  relightX: 0.3, // rest position, 0 left to 1 right (also where it goes when the pointer leaves)
+  relightY: 0.3, // 0 top to 1 bottom
+  relightLag: 0.45, // seconds the light takes to catch up with the cursor
+  relightAim: 'aimed by the cursor', // one of RELIGHT_AIMS
+  relightTilt: 60, // degrees the light leans from straight on with the cursor at a screen edge (aimed)
+  relightAimFlip: false, // reverse the aim (cursor high: light from below)
+  relightView: 'composite', // one of RELIGHT_VIEWS
+  relightMode: 'color mask', // one of RELIGHT_MODES
+  relightMaskFrom: 1.0, // light level (light times Intensity) where color starts to show
+  relightMaskTo: 2.3, // light level where it is fully shown
+  relightMaskExposure: 0, // the revealed color's exposure, stops
+  relightMaskSaturation: 1, // its saturation
+  relightMaskAbove: true, // shown at full strength over the page's darken overlay
+  relightMaskTone: 0.25, // 0: the color at the grey treatment's own brightness (hue and saturation only, no heavy lights or darks); 1: the footage's own lighting
+  relightMaskSurface: 0.5, // how much her forms shape the light for the mask: 0 a pool fading with distance only, 1 fully shaped
   // Pixel reveal: the cursor uncovers the footage's color behind the black and white grade
   // through a grid of square cells pinned to the screen. Each cell remembers how close and how
   // recently the cursor passed (the trail, 0 to 1); each object (background, her, the glass,
   // her face) shows its color where the trail passes its own threshold (reach: 1 opens wide
   // around the cursor, near 0 only right under it) at its own amount. Stacked file only.
-  pixOn: true,
+  pixOn: false,
   pixDrive: 'always',
   pixCell: 14, // cell size, css px
   pixGap: 1, // css px left between cells, so the grid shows in what is revealed
@@ -545,6 +605,17 @@ const fragmentSource = `
   // pane's size; a blurred edge reads back as a signed distance (see glassDistance).
   uniform sampler2D uMaskField;
   uniform float uFieldOn; // 1 while the field is current and some mask needs it
+  uniform vec4 uRelight; // intensity (times strength, 0 skips), ambient, specular, shininess
+  uniform vec3 uRelightPos; // the light: screen x, y (0 to 1, y up) and height (hero heights)
+  uniform vec4 uRelightGeo; // relief, detail, radius, shadow softness (hero heights but detail)
+  uniform vec3 uRelightShadow; // shadow strength, steps, view (RELIGHT_VIEWS index)
+  uniform vec3 uRelightColor;
+  uniform float uRelightSmooth; // smoothing radius, device px
+  uniform float uRelightBaked; // 1: slopes from the baked pane
+  uniform float uRelightSize; // the light's radius, hero heights (0 a point)
+  uniform vec4 uRelightAim; // aimed (0/1), tilt (radians), flip (1 or -1), 0
+  uniform vec4 uRelightMask; // mode (RELIGHT_MODES index), from, to, above the darken overlay
+  uniform vec4 uRelightMaskColor; // exposure gain, saturation, tone, surface shaping
   uniform sampler2D uPixTrail; // the pixel reveal's trail, one texel per cell, row 0 at the bottom
   uniform vec4 uPixGrid; // cell and gap (device px), columns, rows
   uniform vec4 uPixObj; // amount per object: background, her, glass, face
@@ -600,7 +671,7 @@ const fragmentSource = `
   vec3 sampleFrom(sampler2D frame, vec2 screen) {
     if (screen.x < 0.0 || screen.x > 1.0) return vec3(0.0);
     vec2 uv = (screen - 0.5) * uCover + 0.5;
-    if (uStack > 0.5) uv.y = paneV(uv.y, 0.0, uPaneEdge);
+    if (uStack > 0.5) uv = stackUv(uv, 0.0, uPaneEdge);
     return texture2D(frame, uv).rgb;
   }
 
@@ -609,7 +680,7 @@ const fragmentSource = `
   vec3 mattesAt(vec2 screen) {
     if (screen.x < 0.0 || screen.x > 1.0) return vec3(0.0);
     vec2 uv = (screen - 0.5) * uCover + 0.5;
-    uv.y = paneV(uv.y, 1.0, uPaneEdge);
+    uv = stackUv(uv, 1.0, uPaneEdge);
     return texture2D(uVideo, uv).rgb;
   }
 
@@ -618,8 +689,17 @@ const fragmentSource = `
   float depthAt(vec2 screen) {
     if (screen.x < 0.0 || screen.x > 1.0) return 0.0;
     vec2 uv = (screen - 0.5) * uCover + 0.5;
-    uv.y = paneV(uv.y, 2.0, uPaneEdge);
+    uv = stackUv(uv, 2.0, uPaneEdge);
     return texture2D(uVideo, uv).g;
+  }
+
+  // The depth's slope at a point on screen, baked from the float depth (pane 3): across and up,
+  // in depth units per pane height.
+  vec2 slopeAt(vec2 screen) {
+    if (screen.x < 0.0 || screen.x > 1.0) return vec2(0.0);
+    vec2 uv = (screen - 0.5) * uCover + 0.5;
+    uv = stackUv(uv, 3.0, uPaneEdge);
+    return (texture2D(uVideo, uv).rg - 0.5) * ${(2 * STACK_SLOPE_SCALE).toFixed(3)};
   }
 
   // Inverse error function (Giles' single precision approximation).
@@ -845,6 +925,125 @@ const fragmentSource = `
     return clamp(k, 0.0, 1.0) * uPixColor.w;
   }
 
+  // Relight. Space: x across in hero heights (times the aspect), y up, z toward the viewer.
+  vec3 surfaceAt(vec2 screen, float aspect) {
+    return vec3(screen.x * aspect, screen.y, depthAt(screen) * uRelightGeo.x);
+  }
+  // Depth averaged over a small disc (centre and eight around it, half the radius out).
+  float smoothDepth(vec2 p, vec2 r) {
+    float sum = depthAt(p) * 2.0;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7853982;
+      sum += depthAt(p + vec2(cos(a), sin(a)) * r * 0.6);
+    }
+    return sum / 10.0;
+  }
+  // Applies the cursor light to s (the graded picture) where she is (k, the subject matte).
+  vec3 relight(vec3 s, vec2 uv, float k, vec3 color) {
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
+    vec2 px = 1.0 / max(uResolution, vec2(1.0));
+    // Facing from the slope of a smoothed depth, over the smoothing radius, so the depth's 8-bit
+    // steps and compression ripples don't read as topology.
+    vec2 r = px * max(uRelightSmooth, 1.0);
+    vec2 slope;
+    if (uRelightBaked > 0.5) {
+      // Baked slopes (per pane height): to per hero height, the share of the pane shown.
+      vec2 sum = slopeAt(uv) * 2.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        sum += slopeAt(uv + vec2(cos(a), sin(a)) * r * 0.6);
+      }
+      slope = sum / 10.0 * uCover.y * uRelightGeo.x;
+    } else {
+      float dx = smoothDepth(uv + vec2(r.x, 0.0), r) - smoothDepth(uv - vec2(r.x, 0.0), r);
+      float dy = smoothDepth(uv + vec2(0.0, r.y), r) - smoothDepth(uv - vec2(0.0, r.y), r);
+      slope = vec2(dx / (2.0 * r.x * aspect), dy / (2.0 * r.y)) * uRelightGeo.x;
+    }
+    // Fine detail: the picture's brightness read as a little relief.
+    vec2 e = px * 2.5;
+    float lx = lumaOf(sampleFrom(uVideo, uv + vec2(e.x, 0.0))) - lumaOf(sampleFrom(uVideo, uv - vec2(e.x, 0.0)));
+    float ly = lumaOf(sampleFrom(uVideo, uv + vec2(0.0, e.y))) - lumaOf(sampleFrom(uVideo, uv - vec2(0.0, e.y)));
+    slope += vec2(lx, ly) * uRelightGeo.y * 6.0;
+    vec3 n = normalize(vec3(-slope, 1.0));
+
+    vec3 p = surfaceAt(uv, aspect);
+    vec3 lightPos = vec3(uRelightPos.x * aspect, uRelightPos.y, uRelightGeo.x + uRelightPos.z);
+    if (uRelightAim.x > 0.5) {
+      // Aimed: the cursor's offset from the screen's centre sets the direction the light comes
+      // from (high: from above), leaning up to Tilt at the edges; it sits as far away as the
+      // cursor's light would, so falloff and the pool around the cursor stay the same.
+      vec2 o = (uRelightPos.xy - 0.5) * 2.0 * uRelightAim.z;
+      float lean = min(length(o), 1.0) * uRelightAim.y;
+      vec2 across = length(o) > 0.0001 ? normalize(o) : vec2(0.0);
+      vec3 from = vec3(across * sin(lean), cos(lean));
+      lightPos = p + from * length(lightPos - p);
+    }
+    vec3 toLight = lightPos - p;
+    float dist = length(toLight);
+    // An area light: light and highlight averaged over 8 points on a disc of Light size (a
+    // golden-angle spiral, facing the surface point), so bumps catch a blend of directions.
+    float diffuse = 0.0;
+    float spec = 0.0;
+    vec3 axis = toLight / max(dist, 0.0001);
+    vec3 side = normalize(cross(axis, abs(axis.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(axis, side);
+    for (int i = 0; i < 8; i++) {
+      float f = (float(i) + 0.5) / 8.0;
+      float a = float(i) * 2.3999632;
+      vec3 at = lightPos + (side * cos(a) + up * sin(a)) * sqrt(f) * uRelightSize;
+      vec3 l = normalize(at - p);
+      diffuse += max(dot(n, l), 0.0);
+      spec += pow(max(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 0.0), max(uRelight.w, 1.0));
+    }
+    diffuse /= 8.0;
+    spec = spec / 8.0 * uRelight.z;
+    float falloff = 1.0 / (1.0 + pow(dist / max(uRelightGeo.z, 0.01), 2.0));
+
+    // Soft shadows: step toward the light; any surface rising above the ray dims it.
+    float lit = 1.0;
+    for (int i = 1; i <= 24; i++) {
+      if (float(i) > uRelightShadow.y) break;
+      float t = float(i) / (uRelightShadow.y + 1.0);
+      vec3 q = p + toLight * t * 0.5;
+      vec2 qs = vec2(q.x / aspect, q.y);
+      if (qs.x < 0.0 || qs.x > 1.0 || qs.y < 0.0 || qs.y > 1.0) break;
+      float above = surfaceAt(qs, aspect).z - q.z;
+      // The penumbra widens with the light's size and how far the blocker is from the point.
+      float soft = max(uRelightGeo.w, 0.0005) + uRelightSize * t * 0.5;
+      lit = min(lit, 1.0 - smoothstep(0.0, soft, above));
+    }
+    float shadow = mix(1.0, lit, uRelightShadow.x);
+
+    float light = diffuse * falloff * shadow;
+    // The color mask: the light's brightness alone (how squarely each surface faces it and how
+    // far it is), no shadow and no highlight; brightest is most transparent, 0 to 1.
+    float level = mix(1.0, diffuse, uRelightMaskColor.w) * falloff * uRelight.x;
+    float mask = smoothstep(uRelightMask.y, max(uRelightMask.z, uRelightMask.y + 0.001), level) * k;
+    if (uRelightShadow.z > 0.5 && uRelightShadow.z < 1.5) return n * 0.5 + 0.5;
+    if (uRelightShadow.z > 1.5 && uRelightShadow.z < 2.5) return uRelightColor * (light * uRelight.x + spec * falloff * shadow) * k;
+    if (uRelightShadow.z > 2.5 && uRelightShadow.z < 3.5) return vec3(shadow) * k;
+    if (uRelightShadow.z > 3.5) return vec3(mask);
+
+    vec3 result = s;
+    if (uRelightMask.x < 0.5 || uRelightMask.x > 1.5) {
+      vec3 shaded = s * mix(1.0, uRelight.y, min(uRelight.x, 1.0))
+        + s * uRelightColor * light * uRelight.x
+        + uRelightColor * spec * falloff * shadow * uRelight.x * 0.5;
+      result = mix(s, shaded, k);
+    }
+    if (uRelightMask.x > 0.5) {
+      // Lift the black and white where the light falls: the footage's own color shows there.
+      // Its hue and saturation at the picture's own brightness (Tone 0), or with the footage's
+      // own lighting (Tone 1), so its hot highlights and deep shadows needn't come through.
+      vec3 ratio = mix(vec3(1.0), color / max(lumaOf(color), 0.004), uRelightMaskColor.y);
+      vec3 tinted = lumaOf(result) * ratio;
+      vec3 own = mix(vec3(lumaOf(color)), color, uRelightMaskColor.y);
+      vec3 c = clamp(mix(tinted, own, uRelightMaskColor.z) * uRelightMaskColor.x, 0.0, 1.0);
+      result = layerOver(result, c, mask, 0.0, uRelightMask.w);
+    }
+    return result;
+  }
+
   vec3 visor(vec3 color, vec2 uv, vec3 glass, vec2 glassUv) {
     Masks m = masksAt(uv);
     if (viewIs(1.0)) return color;
@@ -901,6 +1100,13 @@ const fragmentSource = `
       vec3 c = color * uPixColor.x;
       c = clamp(mix(vec3(lumaOf(c)), c, uPixColor.y), 0.0, 1.0);
       s = layerOver(s, c, px, 0.0, uPixColor.z);
+    }
+
+    // Relight: the cursor light on her, shaped by the depth pane.
+    if (uRelight.x > 0.0 || uRelightShadow.z > 0.5) {
+      vec3 r = relight(s, uv, m.subject, color);
+      if (uRelightShadow.z > 0.5) return r;
+      s = r;
     }
 
     // Light layers, bottom of the stack first. Surface scales a layer's color by the footage's
@@ -1099,7 +1305,7 @@ const fieldExtractSource = `
   uniform float uSource; // 0 the glass (blue), 1 her face (green)
   varying vec2 vUv;
   float glassAt(vec2 p) {
-    p.y = paneV(p.y, 1.0, uPaneEdge);
+    p = stackUv(p, 1.0, uPaneEdge);
     // The same Levels as the main pass (see matteBlack): compression traces of blue along the
     // subject's edge would read as ridges in the distance, and the dip along the old green edge
     // as a ghost of it.
@@ -1109,7 +1315,7 @@ const fieldExtractSource = `
   }
   // Her face (the green matte, as the main pass reads it: no Levels), for the face's own distance.
   float faceAt(vec2 p) {
-    p.y = paneV(p.y, 1.0, uPaneEdge);
+    p = stackUv(p, 1.0, uPaneEdge);
     return texture2D(uVideo, p).g;
   }
   void main() {
@@ -1551,7 +1757,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uRelightMaskColor', 'uRelightAim', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
@@ -1747,6 +1953,44 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     }
   };
 
+  // Relight's light, 0 to 1 from the top left of the canvas, gliding after the cursor like the lens.
+  const lightPos = { x: Number(params.relightX) || 0.3, y: Number(params.relightY) || 0.3 };
+  let lightTarget = { x: NaN, y: NaN };
+  let lightMove = null;
+  let lightMoveLag = null;
+  let lightShown = { x: NaN, y: NaN };
+  const steerLight = () => {
+    let x = Number(params.relightX);
+    let y = Number(params.relightY);
+    if (params.relightFollow === true && finePointer.matches && cursorInside && pointerClient) {
+      const box = canvas.getBoundingClientRect();
+      if (box.width && box.height) {
+        x = (pointerClient.x - box.left) / box.width;
+        y = (pointerClient.y - box.top) / box.height;
+      }
+    }
+    const lag = Math.max(0, Number(params.relightLag) || 0);
+    if (lag !== lightMoveLag) {
+      lightMoveLag = lag;
+      lightMove = lag > 0 ? {
+        x: gsap.quickTo(lightPos, 'x', { duration: lag, ease: 'power3.out' }),
+        y: gsap.quickTo(lightPos, 'y', { duration: lag, ease: 'power3.out' }),
+      } : null;
+      lightTarget = { x: NaN, y: NaN };
+    }
+    if (x === lightTarget.x && y === lightTarget.y) return;
+    lightTarget = { x, y };
+    if (lightMove) {
+      lightMove.x(x);
+      lightMove.y(y);
+    } else {
+      gsap.killTweensOf(lightPos);
+      Object.assign(lightPos, lightTarget);
+    }
+  };
+  // Whether the light moved since the last draw (the canvas only redraws while something moves).
+  const lightMoving = () => Math.abs(lightPos.x - lightShown.x) > 1e-4 || Math.abs(lightPos.y - lightShown.y) > 1e-4;
+
   window.addEventListener('pointermove', (event) => {
     // Over an element marked data-hero-ignore (the tuning panel), the pointer counts as gone,
     // and its next move outside starts a fresh reading rather than a jump.
@@ -1852,6 +2096,27 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     if (any || pix.active) pixUpload();
     pix.active = any;
   };
+  const relightUniforms = () => {
+    const view = Math.max(0, RELIGHT_VIEWS.indexOf(params.relightView));
+    const s = frameStacked ? strength('relight') : 0;
+    const n = (key) => Math.max(0, Number(params[key]) || 0);
+    gl.uniform4f(uniform.uRelight, n('relightIntensity') * s, Math.min(n('relightAmbient'), 1), n('relightSpecular'), Math.max(n('relightShininess'), 1));
+    gl.uniform3f(uniform.uRelightPos, lightPos.x, 1 - lightPos.y, n('relightHeight'));
+    gl.uniform4f(uniform.uRelightGeo, n('relightRelief'), n('relightDetail'), Math.max(n('relightRadius'), 0.01), n('relightSoftness'));
+    gl.uniform3f(uniform.uRelightShadow, Math.min(n('relightShadow'), 1), Math.min(24, Math.max(1, Math.round(n('relightSteps')))), frameStacked && params.relightOn === true ? view : 0);
+    gl.uniform3fv(uniform.uRelightColor, hexColor(params.relightColor || '#ffffff'));
+    gl.uniform1f(uniform.uRelightSmooth, Math.max(1, (Number(params.relightSmooth) || 1) * pixelRatio));
+    gl.uniform1f(uniform.uRelightBaked, params.relightBaked === false ? 0 : 1);
+    gl.uniform1f(uniform.uRelightSize, Math.max(0, Number(params.relightSize) || 0));
+    gl.uniform4f(uniform.uRelightAim, params.relightAim === 'aimed by the cursor' ? 1 : 0,
+      (Math.min(89, Math.max(0, Number(params.relightTilt) || 0)) * Math.PI) / 180, params.relightAimFlip === true ? -1 : 1, 0);
+    gl.uniform4f(uniform.uRelightMask, Math.max(0, RELIGHT_MODES.indexOf(params.relightMode)),
+      Number(params.relightMaskFrom) || 0, Number(params.relightMaskTo) || 0, params.relightMaskAbove === true ? 1 : 0);
+    gl.uniform4f(uniform.uRelightMaskColor, 2 ** (Number(params.relightMaskExposure) || 0), Math.max(0, Number(params.relightMaskSaturation) || 0),
+      Math.min(1, Math.max(0, Number(params.relightMaskTone) || 0)), Math.min(1, Math.max(0, Number(params.relightMaskSurface) || 0)));
+    lightShown = { ...lightPos };
+  };
+
   const pixUniforms = () => {
     const s = frameStacked && pix.active ? pixStrength() : 0;
     const n = (key) => Math.max(0, Number(params[key]) || 0);
@@ -2267,8 +2532,8 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   // Remakes the field from the current frame when the frame or the blurs have changed. Leaves the
   // main program in use and the screen (or nothing) bound; the caller binds its own target after.
   const updateField = (sigma) => {
-    const width = Math.max(8, Math.round(video.videoWidth * FIELD_SCALE));
-    const height = Math.max(8, Math.round((video.videoHeight / STACK_PANES) * FIELD_SCALE));
+    const width = Math.max(8, Math.round((video.videoWidth / STACK_COLS) * FIELD_SCALE));
+    const height = Math.max(8, Math.round((video.videoHeight / STACK_ROWS) * FIELD_SCALE));
     sizeField(width, height);
     const key = `${latest}|${maskSource()}|${matteLevels().join(',')}|${sigma.near.toFixed(3)}|${sigma.far.toFixed(3)}|${sigma.cast.toFixed(3)}|${sigma.face.toFixed(3)}`;
     if (key === field.key) return;
@@ -2397,12 +2662,14 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const withLens = specs.length > 0;
     gl.useProgram(program);
     // The picture's size: in the stacked file, one pane.
-    const paneHeight = video.videoHeight / (frameStacked ? STACK_PANES : 1);
-    const scale = Math.max(canvas.width / video.videoWidth, canvas.height / paneHeight);
-    const cover = [canvas.width / (video.videoWidth * scale), canvas.height / (paneHeight * scale)];
+    const paneWidth = video.videoWidth / (frameStacked ? STACK_COLS : 1);
+    const paneHeight = video.videoHeight / (frameStacked ? STACK_ROWS : 1);
+    const scale = Math.max(canvas.width / paneWidth, canvas.height / paneHeight);
+    const cover = [canvas.width / (paneWidth * scale), canvas.height / (paneHeight * scale)];
     gl.uniform2f(uniform.uCover, cover[0], cover[1]);
     visorUniforms(cover); // before binding the lens's target: it may draw the mask field
     pixUniforms();
+    relightUniforms();
     gl.uniform1f(uniform.uLensMask, withLens ? lensMaskShape() : 0);
     if (withLens) {
       sizeTarget(lens.scene, canvas.width, canvas.height);
@@ -2512,6 +2779,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     sampleHistory(dt);
     steerLens();
     updatePixels(dt);
+    steerLight();
     if (ready() && (dirty || video.currentTime !== uploadedTime)) {
       upload();
       return;
@@ -2522,7 +2790,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const edgeMoving = frameStacked && ((glassNoiseLevel() > 0.001
       && (Number(params.glassNoiseSpeed) !== 0 || params.glassNoiseDrive !== 'always'))
       || (faceNoiseLevel() > 0.001 && (Number(params.faceNoiseSpeed) !== 0 || params.faceNoiseDrive !== 'always')));
-    const effectOn = edgeMoving || pix.active || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
+    const effectOn = edgeMoving || pix.active || (frameStacked && strength('relight') > 0 && lightMoving()) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     // A driven color reveal or light layer fades in and out, so redraw while it changes.
     const reveal = frameStacked ? VISOR_LAYERS.reduce((sum, { id }) => sum + layerLevel(id), revealLevel()) : 0;
