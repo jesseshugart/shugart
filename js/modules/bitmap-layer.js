@@ -26,7 +26,7 @@
 
 import { startProgram, deferRenderer } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
-import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, STACK_PANES, params as glitch } from './hero-glitch.js';
 
 /* Where the layer shows on the hero: everywhere, or cut to the glass matte (the stacked file's
    blue channel, through the same Levels as hero-glitch.js's masks: matteBlack, matteWhite), so
@@ -98,7 +98,7 @@ vec4 blockOf(vec2 c){
 const stateSource = `${common}
 uniform sampler2D uPrev, uVideo;
 uniform vec2 uGrid, uCover;
-uniform vec2 uPane; // vertical scale and offset into the source: (1, 0) whole, (.5, .5) the stacked file's top pane
+uniform vec2 uPane; // vertical scale and offset into the source: (1, 0) whole, or the stacked file's top pane
 uniform float uTick, uDt, uRefresh, uMotion, uScanFrom, uScanTo, uFlashFade, uHasVideo, uTime, uNoiseLo, uNoiseHi;
 
 float lumaAt(vec2 cell){
@@ -153,19 +153,19 @@ uniform float uMask; // index in BITMAP_MASKS (0 everywhere)
 uniform vec2 uMatte; // the glass matte's black and white points
 ${MASK_SHAPE_GLSL}
 
-// Her face under the glass at this pixel: the stacked file's bottom pane, green channel.
+// Her face under the glass at this pixel: the stacked file's mattes pane, green channel.
 float faceAt(vec2 frag){
   vec2 v = (frag / uView - .5) * uCover + .5;
   if (v.x < 0. || v.x > 1.) return 0.;
-  v.y = clamp(v.y * .5, 0., .499);
+  v.y = paneV(v.y, 1., .001);
   return texture2D(uSource, v).g;
 }
 
-// The glass matte at this pixel: the stacked file's bottom pane, blue channel.
+// The glass matte at this pixel: the stacked file's mattes pane, blue channel.
 float glassAt(vec2 frag){
   vec2 v = (frag / uView - .5) * uCover + .5;
   if (v.x < 0. || v.x > 1.) return 0.;
-  v.y = clamp(v.y * .5, 0., .499);
+  v.y = paneV(v.y, 1., .001);
   return clamp((texture2D(uSource, v).b - uMatte.x) / max(uMatte.y - uMatte.x, .01), 0., 1.);
 }
 
@@ -281,11 +281,11 @@ function buildBitmapRenderer(canvas, gl, source, stateProgram, screenProgram) {
   });
 
   // The hero's stacked file (see STACK_FILE in hero-glitch.js) holds the picture in its top
-  // half; only that pane is read.
+  // pane; only that pane is read.
   const stacked = () => source instanceof HTMLVideoElement && source.currentSrc.includes(STACK_FILE);
   const sourceSize = () => ({
     width: source?.videoWidth || source?.naturalWidth || 1,
-    height: (source?.videoHeight || source?.naturalHeight || 1) / (stacked() ? 2 : 1),
+    height: (source?.videoHeight || source?.naturalHeight || 1) / (stacked() ? STACK_PANES : 1),
   });
   const ready = () => source && (source instanceof HTMLVideoElement
     ? source.readyState >= 2 && !source.seeking
@@ -371,7 +371,7 @@ function buildBitmapRenderer(canvas, gl, source, stateProgram, screenProgram) {
     const { width, height } = sourceSize();
     const scale = Math.max(canvas.width / width, canvas.height / height);
     gl.uniform2f(stateUniform.uCover, canvas.width / (width * scale), canvas.height / (height * scale));
-    if (stacked()) gl.uniform2f(stateUniform.uPane, 0.5, 0.5);
+    if (stacked()) gl.uniform2f(stateUniform.uPane, 1 / STACK_PANES, (STACK_PANES - 1) / STACK_PANES);
     else gl.uniform2f(stateUniform.uPane, 1, 0);
     gl.uniform1f(stateUniform.uTick, tick);
     gl.uniform1f(stateUniform.uDt, dt);

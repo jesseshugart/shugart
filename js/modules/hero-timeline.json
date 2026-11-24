@@ -124,6 +124,13 @@
         "v": 0,
         "ease": "power1.inOut"
       }
+    ],
+    "prop:glitch.maskOutsideSoft": [
+      {
+        "t": 0,
+        "v": 0.7,
+        "ease": "power1.inOut"
+      }
     ]
   }
 }

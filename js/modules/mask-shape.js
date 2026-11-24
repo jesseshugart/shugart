@@ -22,12 +22,12 @@
 
 import { startProgram, programsDone, linkedProgram } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
-import { params as glitch, driveLevel } from './hero-glitch.js';
+import { params as glitch, driveLevel, STACK_PANES, STACK_GLSL } from './hero-glitch.js';
 
 const FIELD_SCALE = 0.25;
 const FIELD_TAPS = 32;
 
-export const MASK_SHAPE_GLSL = `
+export const MASK_SHAPE_GLSL = `${STACK_GLSL}
 uniform sampler2D uShapeField;
 uniform vec4 uShapeInfo; // glass blur, face blur (field texels), field texels per % of the hero's height, time
 uniform vec4 uShapeGlass; // on (1 or 0), inset, feather, edge noise (scaled by its drive)
@@ -110,7 +110,7 @@ void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
 `;
 
 // Glass (levelled blue) in red, her face (green) in alpha, averaging 4 samples per texel. The
-// source frame is uploaded flipped, so the mattes pane is v 0 to 0.5.
+// source frame is uploaded flipped; paneV finds the mattes pane.
 const extractSource = `
 precision mediump float;
 uniform sampler2D uVideo;
@@ -118,8 +118,9 @@ uniform vec2 uTexel;
 uniform float uPaneEdge;
 uniform vec2 uLevels;
 varying vec2 vUv;
+${STACK_GLSL}
 vec2 at(vec2 p) {
-  p.y = clamp(p.y * 0.5, 0.0, 0.5 - uPaneEdge);
+  p.y = paneV(p.y, 1.0, uPaneEdge);
   vec3 m = texture2D(uVideo, p).rgb;
   return vec2(clamp((m.b - uLevels.x) / max(uLevels.y - uLevels.x, 0.01), 0.0, 1.0), m.g);
 }
@@ -268,7 +269,7 @@ export function createMaskShaper(gl) {
       gl.bindTexture(gl.TEXTURE_2D, source);
       gl.uniform1i(extractAt.uVideo, 0);
       gl.uniform2f(extractAt.uTexel, 1 / width, 1 / height);
-      gl.uniform1f(extractAt.uPaneEdge, 1 / Math.max(paneHeight * 2, 1));
+      gl.uniform1f(extractAt.uPaneEdge, 1 / Math.max(paneHeight * STACK_PANES, 1));
       gl.uniform2f(extractAt.uLevels, black, white);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 

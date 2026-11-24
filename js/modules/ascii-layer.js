@@ -23,7 +23,7 @@
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
-import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, STACK_PANES, params as glitch } from './hero-glitch.js';
 
 /* Where the layer shows: everywhere, or cut to the glass matte (blue, through hero-glitch.js's
    matteBlack and matteWhite). Only the stacked file has the matte; on the live file it shows
@@ -106,7 +106,7 @@ float bayer8(vec2 a){ return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 // The source's uv at a screen point: the picture pane (the top of the stacked file).
 vec2 paneUv(vec2 p){
   vec2 v = (p - 0.5) * uCover + 0.5;
-  if (uStacked > 0.5) v.y = 0.5 + v.y * 0.5;
+  if (uStacked > 0.5) v.y = paneV(v.y, 0.0, 0.0);
   return v;
 }
 vec3 footage(vec2 p){
@@ -117,13 +117,13 @@ vec3 footage(vec2 p){
 float faceAt(vec2 p){
   if (uStacked < 0.5 || p.x < 0.0 || p.x > 1.0) return 0.0;
   vec2 v = (p - 0.5) * uCover + 0.5;
-  v.y = clamp(v.y * 0.5, 0.0, 0.499);
+  v.y = paneV(v.y, 1.0, 0.001);
   return texture2D(uVideo, v).g;
 }
 float glassAt(vec2 p){
   if (uStacked < 0.5 || p.x < 0.0 || p.x > 1.0) return 0.0;
   vec2 v = (p - 0.5) * uCover + 0.5;
-  v.y = clamp(v.y * 0.5, 0.0, 0.499);
+  v.y = paneV(v.y, 1.0, 0.001);
   return clamp((texture2D(uVideo, v).b - uMatte.x) / max(uMatte.y - uMatte.x, 0.01), 0.0, 1.0);
 }
 
@@ -337,7 +337,7 @@ function build({ container, video, canvas, gl, program }) {
 
     const isStacked = stacked();
     const paneW = video.videoWidth;
-    const paneH = video.videoHeight / (isStacked ? 2 : 1);
+    const paneH = video.videoHeight / (isStacked ? STACK_PANES : 1);
     const scale = Math.max(w / paneW, h / paneH);
     const maskIndex = isStacked ? Math.max(0, ASCII_MASKS.indexOf(params.mask)) : 0;
     if (shaper.prepare(videoTex, frameCount, paneW, paneH, h / (paneH * scale), maskTarget(maskIndex))) gl.useProgram(program);

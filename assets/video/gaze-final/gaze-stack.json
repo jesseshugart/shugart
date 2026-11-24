@@ -1,8 +1,8 @@
 {
-  "about": "Layout of gaze-stack-1600.mp4, the stacked scrub file for the visor hero. Third version (2026-11-23): the green channel now holds the face matte (her face under the glass, hand-masked), replacing the retired Mocha display matte. Built from color-master.mov, subject-matte.mov, face-matte.mov (feathered in the build: Gaussian blur, sigma 1.5 px at 2400 wide) and visor-glass-matte.mov (full glass).",
+  "about": "Layout of gaze-stack-1600.mp4, the stacked scrub file for the visor hero. Fourth version (2026-11-24): a third pane holds depth (Video Depth Anything Large). Built by Build/depth/build_stack.py from color-master.mov, subject-matte.mov, face-matte.mov (feathered in the build: Gaussian blur, sigma 1.5 px at 2400 wide), visor-glass-matte.mov (full glass) and Build/depth/out/depth_raw_vitl.npy. The third version (two panes) is kept locally as gaze-stack-1600-v3.mp4.",
   "file": "gaze-stack-1600.mp4",
   "width": 1600,
-  "height": 1440,
+  "height": 2160,
   "frames": 310,
   "frame_rate": "30000/1001 (stamped to match the FPS constant in hero-video.js; the source frames are 30 fps)",
   "encoding": "H.264 High, yuv420p, every frame a keyframe, CRF 18, no audio",
@@ -24,6 +24,13 @@
         "green": "face matte: her face under the glass (the glass matte intersected with a hand-animated face edge, so it never extends outside the glass). From face-matte.mov, feathered in the build.",
         "blue": "visor glass matte: the entire glass visor, hand-animated. Parent of the display matte."
       }
+    },
+    "depth": {
+      "x": 0,
+      "y": 1440,
+      "width": 1600,
+      "height": 720,
+      "content": "depth from Video Depth Anything Large (CC-BY-NC-4.0), gray (read the green channel), near is white; one range over the whole clip, the subject's 2nd to 99.9th percentile of the model's inverse depth (1150 to 1978): the closest frames don't clip, the back of the helmet may sit at 0, the backdrop reads far, near 0. Upscaled from 1200 x 540 (bicubic)."
     }
   },
   "measured_after_compression": {
@@ -39,8 +46,15 @@
       "mean_error_of_255": 0.18,
       "pixels_on_wrong_side_of_edge_percent": 0.028
     },
-    "note": "Measured on frames 40, 150 and 260 against each source pass at 1600 x 720 (face against its blurred pass)."
+    "note": "Measured on frames 40, 150 and 260 against each source pass at 1600 x 720 (face against its blurred pass).",
+    "depth": {
+      "mean_error_of_255": 0.29,
+      "p99_error_of_255": 2.0
+    },
+    "against_third_version": "color pane 0.92 of 255 mean, mattes 0.04 to 0.10: the same content re-encoded from the sources"
   },
   "visor_track": "visor-track.json: four corners, bounds and center of the full glass per frame, in 2400x1080 pixel coordinates.",
-  "frames_note": "310 frames: three repeated frames at the segment join were removed from the 313-frame upscale. Pose timecodes tuned on the 312-frame live file may sit a few frames off after the 5 second mark."
+  "frames_note": "310 frames: three repeated frames at the segment join were removed from the 313-frame upscale. Pose timecodes tuned on the 312-frame live file may sit a few frames off after the 5 second mark.",
+  "readers": "Every reader takes its pane from STACK_PANES and paneV() in hero-glitch.js (pane 0 color, 1 mattes, 2 depth).",
+  "size_bytes": 25378903
 }

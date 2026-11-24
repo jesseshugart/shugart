@@ -21,7 +21,7 @@
 
 import { startProgram, deferRenderer } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
-import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, STACK_PANES, params as glitch } from './hero-glitch.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
 
 /* Where the field shows on the hero: everywhere, or cut to the glass matte (the stacked file's
@@ -173,14 +173,14 @@ ${MASK_SHAPE_GLSL}
 float faceAt(vec2 frag){
   vec2 v = (frag / uRes - .5) * uCover + .5;
   if (v.x < 0. || v.x > 1.) return 0.;
-  v.y = clamp(v.y * .5, 0., .499);
+  v.y = paneV(v.y, 1., .001);
   return texture2D(uMatte, v).g;
 }
 
 float glassAt(vec2 frag){
   vec2 v = (frag / uRes - .5) * uCover + .5;
   if (v.x < 0. || v.x > 1.) return 0.;
-  v.y = clamp(v.y * .5, 0., .499);
+  v.y = paneV(v.y, 1., .001);
   return clamp((texture2D(uMatte, v).b - uMatteLv.x) / max(uMatteLv.y - uMatteLv.x, .01), 0., 1.);
 }
 
@@ -397,7 +397,7 @@ function buildFieldRenderer(canvas, gl, matte, cellProgram, screenProgram) {
     if (masked) upload();
     const useMask = masked && hasMatte ? mask : 0;
     const paneWidth = matte?.videoWidth || 1;
-    const paneHeight = (matte?.videoHeight || 2) / 2;
+    const paneHeight = (matte?.videoHeight || STACK_PANES) / STACK_PANES;
     const paneScale = Math.max(canvas.width / paneWidth, canvas.height / paneHeight);
     const cover = [canvas.width / (paneWidth * paneScale), canvas.height / (paneHeight * paneScale)];
     if (useMask) shaper.prepare(matteTex, frameCount, paneWidth, paneHeight, cover[1], maskTarget(useMask));
