@@ -24,6 +24,7 @@
  * `params` holds the live values; call `update()` after changing them.
  */
 
+import { startProgram, deferRenderer } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
 import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
 
@@ -34,6 +35,7 @@ import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
 export const BITMAP_MASKS = ['everywhere', 'inside the glass', 'outside the glass',
   'inside her face', 'outside her face']; // her face under the glass: the green matte, no Levels
 import { BLENDS } from './glitch-field.js';
+import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
 
 export { BLENDS };
 
@@ -149,6 +151,7 @@ uniform sampler2D uSource; // the source frame, for the glass matte
 uniform vec2 uView, uCover; // canvas size (device px) and the share of the source it shows
 uniform float uMask; // index in BITMAP_MASKS (0 everywhere)
 uniform vec2 uMatte; // the glass matte's black and white points
+${MASK_SHAPE_GLSL}
 
 // Her face under the glass at this pixel: the stacked file's bottom pane, green channel.
 float faceAt(vec2 frag){
@@ -199,30 +202,14 @@ void main(){
   // Cut to the glass, or to everything but it: the canvas is transparent elsewhere (premultiplied).
   float a = 1.;
   if (uMask > .5) {
-    float g = uMask < 2.5 ? glassAt(frag) : faceAt(frag);
+    // Reshaped by the Glass shape or Face shape settings when they're on (mask-shape.js).
+    vec2 at = frag / uView;
+    float g = uMask < 2.5 ? shapedMask(0.0, at, uCover, glassAt(frag)) : shapedMask(1.0, at, uCover, faceAt(frag));
     a = mod(uMask, 2.) > .5 ? g : 1. - g; // odd indices are inside
   }
   gl_FragColor = vec4(vec3(v) * a, a);
 }
 `;
-
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-}
-
-function link(gl, vertex, fragmentSource) {
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  if (!fragment) return null;
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.bindAttribLocation(program, 0, 'aPos');
-  gl.linkProgram(program);
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
-}
 
 const locate = (gl, program, names) => Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)]));
 
@@ -248,11 +235,13 @@ export function createBitmapRenderer(canvas, source = null) {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
 
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  if (!vertex) return null;
-  const stateProgram = link(gl, vertex, stateSource);
-  const screenProgram = link(gl, vertex, screenSource);
-  if (!stateProgram || !screenProgram) return null;
+  // The programs compile in the background (core/gl-programs.js); until they are done the
+  // renderer draws nothing.
+  const programs = [stateSource, screenSource].map((fragment) => startProgram(gl, vertexSource, fragment));
+  return deferRenderer(gl, programs, ([stateProgram, screenProgram]) => buildBitmapRenderer(canvas, gl, source, stateProgram, screenProgram));
+}
+
+function buildBitmapRenderer(canvas, gl, source, stateProgram, screenProgram) {
 
   const shared = ['uSeed', 'uEpoch', 'uBlock', 'uSplit', 'uBoost'];
   const stateUniform = locate(gl, stateProgram, [...shared, 'uPrev', 'uVideo', 'uGrid', 'uCover', 'uPane', 'uTick', 'uDt',
@@ -267,6 +256,8 @@ export function createBitmapRenderer(canvas, source = null) {
 
   // The source frame, flipped so its top is at the top of the GL picture, read smoothly.
   const sourceTex = texture(gl);
+  const shaper = createMaskShaper(gl); // reshapes the glass or face mask, as hero-glitch.js does
+  let frameCount = 0;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   let hasSource = false;
@@ -309,6 +300,7 @@ export function createBitmapRenderer(canvas, source = null) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     hasSource = true;
     dirty = false;
+    frameCount += 1;
   }
 
   // Device px per cell: the cell size times the scale, never under one device pixel.
@@ -396,6 +388,11 @@ export function createBitmapRenderer(canvas, source = null) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     current = next;
 
+    // The mask reads the matte pane, so only with the stacked file as the source. A reshaped
+    // mask's field is remade here, before the screen pass sets its own state.
+    const mask = hasSource && stacked() ? Math.max(0, BITMAP_MASKS.indexOf(settings.mask)) : 0;
+    shaper.prepare(sourceTex, frameCount, width, height, canvas.height / (height * scale), maskTarget(mask));
+
     // Pass 2: the screen.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -413,9 +410,8 @@ export function createBitmapRenderer(canvas, source = null) {
     gl.uniform1f(screenUniform.uGamma, Math.max(settings.gamma, 0.05));
     gl.uniform1f(screenUniform.uInvert, settings.invert === true ? 1 : 0);
     gl.uniform1f(screenUniform.uFlash, settings.flash > 0 ? 1 : 0);
-    // The mask reads the matte pane, so only with the stacked file as the source.
-    const mask = hasSource && stacked() ? Math.max(0, BITMAP_MASKS.indexOf(settings.mask)) : 0;
     gl.uniform1f(screenUniform.uMask, mask);
+    shaper.apply(screenProgram, 2, canvas.width, canvas.height);
     gl.uniform1i(screenUniform.uSource, 1);
     gl.uniform2f(screenUniform.uView, canvas.width, canvas.height);
     gl.uniform2f(screenUniform.uCover, canvas.width / (width * scale), canvas.height / (height * scale));

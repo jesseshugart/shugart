@@ -1,0 +1,129 @@
+{
+  "replay": {
+    "ascii": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 1.95,
+        "v": 0,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 3.45,
+        "v": 1,
+        "ease": "power1.inOut"
+      }
+    ]
+  },
+  "awaken": {
+    "timeSplit": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 1.22,
+        "v": 0,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 2,
+        "v": 1,
+        "ease": "power1.inOut"
+      }
+    ],
+    "ascii": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 0.8,
+        "v": 0,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 1.38,
+        "v": 1,
+        "ease": "power1.inOut"
+      }
+    ]
+  },
+  "rewind": {
+    "timeSplit": [
+      {
+        "t": 5.37,
+        "v": 1,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 5.74,
+        "v": 0,
+        "ease": "power1.inOut"
+      }
+    ],
+    "tint": [
+      {
+        "t": 5.62,
+        "v": 0,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 5.99,
+        "v": 1,
+        "ease": "power1.inOut"
+      }
+    ],
+    "reveal": [
+      {
+        "t": 5.38,
+        "v": 1,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 5.99,
+        "v": 1,
+        "ease": "power1.inOut"
+      }
+    ],
+    "faceLight": [
+      {
+        "t": 5.26,
+        "v": 1,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 5.47,
+        "v": 1,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 5.98,
+        "v": 0,
+        "ease": "power1.inOut"
+      }
+    ],
+    "ascii": [
+      {
+        "t": 5.11,
+        "v": 1,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 5.38,
+        "v": 1,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 5.82,
+        "v": 0,
+        "ease": "power1.inOut"
+      }
+    ]
+  }
+}

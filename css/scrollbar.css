@@ -1,0 +1,30 @@
+/* ==========================================================================
+   Custom scrollbar (js/modules/scrollbar.js)
+   The browser's scrollbar is hidden so the page keeps its full width at all times; this thin
+   bar is drawn over the right edge instead and takes no space.
+   ========================================================================== */
+
+/* Only where there's a mouse: touch screens' own scrollbars float over the page and take no
+   space, so they stay */
+@media (hover: hover) {
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
+}
+
+/* The track: an invisible strip along the right edge, wide enough to grab */
+.scrollbar { position: fixed; top: 0; right: 0; bottom: 0; z-index: 150; width: 14px;
+  opacity: 0; transition: opacity 0.4s ease; }
+.scrollbar.is-active, .scrollbar:hover, .scrollbar.is-dragging { opacity: 1; transition-duration: 0.15s; }
+.scrollbar.is-off { opacity: 0; pointer-events: none; }
+
+/* The thumb: 3px, widening to 6px while hovered or dragged */
+.scrollbar__thumb { position: absolute; top: 0; right: 3px; width: 3px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.45); cursor: grab; touch-action: none;
+  transition: width 0.2s ease, background-color 0.2s ease; }
+.scrollbar:hover .scrollbar__thumb, .scrollbar.is-dragging .scrollbar__thumb { width: 6px; background: rgba(255, 255, 255, 0.7); }
+.scrollbar.is-dragging .scrollbar__thumb { cursor: grabbing; }
+
+/* Touch screens keep their own scroll indicator: none drawn */
+@media (hover: none) {
+  .scrollbar { display: none; }
+}

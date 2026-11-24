@@ -113,6 +113,9 @@ export const params = {
   idleEaseOn: true, // false: the idle drift moves at a constant speed, no glide at either end
   rewindSpeed: 1.55, // average speed of the menu rewind to frame 1, in seconds of video per second (1 = natural)
   jumpEase: 'power2.out', // starts at speed, then glides a long way into the held frame
+  rewindSteadyOn: true, // the menu rewind runs at a steady speed, then brakes evenly onto frame 1 (as the awaken and hover do);
+  // false uses the ease below, whose long glide crawls through the last frames so each visibly hangs
+  rewindBrakeTime: 0.4, // seconds of the steady rewind's final brake
   rewindAccelTime: 0.4, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
   stepOn: false, // master switch for frame stepping: off, the head just holds whatever frame it stops on
@@ -126,6 +129,8 @@ export const params = {
   still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
   awakenSpeed: 1.05, // speed of the awaken's body, in seconds of video per second (1 = natural)
   awakenAccelTime: 0.8, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed
+  replayAccelTime: 0.25, // the awaken replayed after the menu closes: its own, shorter speed-up, so she leaves frame 1
+  // promptly (the first awaken's start is hidden by the preloader; after the menu a long one reads as a hang)
   settleTime: 3, // seconds the steady braking at the very end takes; longer is a gentler glide into the last frame
   lag: 0.55, // roughly how long a short move takes to glide to rest; higher settles softer and later
   maxSpeed: 1.6, // fastest the head may turn, in seconds of video per second
@@ -145,6 +150,56 @@ const beginMove = (from, to) => {
   move.from = from;
   move.to = to;
 };
+
+/* The named stretches the playhead plays, for the effects timeline in hero-glitch.js. Each
+   has its own clock from its start: the awaken after the preloader, the menu rewind to frame 1,
+   the hold there while the menu stays open, the awaken replayed after the menu closes, the
+   scroll indicator hover and the play back from it, and following (the idle drift or the
+   cursor) once a move hands over. */
+export const SEQUENCES = [
+  { value: 'awaken', label: 'Awaken' },
+  { value: 'rewind', label: 'Menu rewind' },
+  { value: 'hold', label: 'Menu hold' },
+  { value: 'replay', label: 'Replay after the menu' },
+  { value: 'hover', label: 'Hover' },
+  { value: 'hoverBack', label: 'Hover back' },
+  { value: 'follow', label: 'Following' },
+];
+
+/* The sequence playing now: its name (a SEQUENCES value, null before the first), when it began
+   (gsap.ticker.time, seconds) and its planned length in seconds (null for the open-ended hold and
+   following). `hero:sequence` (detail: a copy of this) fires at each start. */
+export const sequence = { name: null, start: 0, duration: null, preview: null };
+const beginSequence = (name, duration = null) => {
+  sequence.name = name;
+  sequence.start = gsap.ticker.time;
+  sequence.duration = duration;
+  sequence.preview = null;
+  document.dispatchEvent(new CustomEvent('hero:sequence', { detail: { ...sequence } }));
+};
+
+/* Preview, for the effects timeline: a sequence held at any moment of its own clock, so the
+   footage and the effects can be scrubbed and played back together. The move is rebuilt from
+   the same settings the real one uses (the awaken and replay from their first frame, the hover
+   moves between their timecodes, the rewind from where the last real rewind set off, else
+   `rest`; the hold sits on frame 1); following has no fixed path, so its preview moves only the
+   clock. While a preview runs, `sequence.preview` is the time on that clock, `previewMotion`
+   holds the head's speed at that moment (video seconds per second, from the move's own curve, so
+   a paused scrub still shows the effects as they are in motion), and the playhead, the hover
+   trigger and the idle drift wait. The menu button ends it. */
+export const previewMotion = { active: false, velocity: 0 };
+export function startPreview(name) { return previewApi.start(name); }
+export function seekPreview(time) { previewApi.seek(time); }
+export function endPreview() { previewApi.end(); }
+let previewApi = { start: () => null, seek: () => {}, end: () => {} };
+
+/* Plays a sequence again, for previewing it from the tuning panel: 'awaken' and 'replay' replay
+   the awaken (as after the preloader or after the menu, menu closed); 'rewind' and 'hold' open
+   the menu and 'replay' closes it, through the menu button so the nav follows. Others do nothing. */
+export function playSequence(name) {
+  replaySequence(name);
+}
+let replaySequence = () => {};
 
 /* Restarts the awaken segment with the current `params`, if that is what is playing. */
 export function update() {
@@ -356,6 +411,7 @@ export function init() {
       followLastTime = null;
       gsap.ticker.add(followTick);
       announce(true);
+      beginSequence('follow');
     };
 
     // The awaken segment: first frame to `rest`, once, then hand over to following.
@@ -364,24 +420,29 @@ export function init() {
     // that starts at that same speed and slows steadily to a stop. A brake of that kind that
     // starts at speed v and lasts T seconds covers exactly v * T / 2 of video, which fixes
     // where the body must end; the total time follows from that, so there is no Length setting.
-    const awaken = () => {
+    // replay: after the menu closes. It speeds up over `replayAccelTime` instead, and starts on
+    // frame 1 rather than 0: the stacked file's frame 1 repeats frame 0, so starting on 0 held
+    // the same picture for two frames before anything moved.
+    const awaken = (replay = false) => {
       if (tween) tween.kill();
       stopFollow();
       mode = 'awaken';
 
       const total = restTime();
-      beginMove(0, total);
+      const start = replay ? Math.min(1 / FPS, total) : 0;
+      beginMove(start, total);
       const { duration, shape } = steadyMove(
-        total,
+        total - start,
         params.awakenSpeed,
         params.settleTime,
         params.awakenEaseOn !== false,
-        params.awakenAccelTime,
+        replay ? params.replayAccelTime : params.awakenAccelTime,
       );
+      beginSequence(replay ? 'replay' : 'awaken', duration);
 
       tween = gsap.fromTo(
         playhead,
-        { time: 0 },
+        { time: start },
         {
           time: total,
           duration,
@@ -401,7 +462,22 @@ export function init() {
     };
 
     // Travels from wherever the playhead is to `time`; the duration follows the distance.
-    const goTo = (time, onComplete) => {
+    // `name`, when given, starts that sequence with the move (the menu rewind); without it the
+    // sequence playing carries on (closing the menu mid-rewind finishes the rewind's way back).
+    // The menu rewind's timing over a distance. Steady: rewindSpeed throughout, a short even brake
+    // at the end (steadyMove), so the last frames pass at a visible pace instead of hanging one by
+    // one. Otherwise the ease, timed so rewindSpeed is its average.
+    const rewindTiming = (distance) => (params.rewindSteadyOn !== false
+      ? (({ duration, shape }) => ({ duration, ease: shape }))(steadyMove(
+        distance, params.rewindSpeed, params.rewindBrakeTime, params.jumpEaseOn !== false, params.rewindAccelTime))
+      : withSpeedUp(
+        params.jumpEaseOn === false ? 'none' : params.jumpEase,
+        Math.max(distance / params.rewindSpeed, 0.4),
+        params.rewindAccelTime,
+      ));
+    let lastRewindFrom = null; // where the last real menu rewind set off, for its preview
+
+    const goTo = (time, onComplete, name) => {
       if (tween) tween.kill();
       stopFollow();
       mode = 'held';
@@ -412,15 +488,13 @@ export function init() {
         return;
       }
       beginMove(playhead.time, time);
+      if (name === 'rewind') lastRewindFrom = playhead.time;
 
       // The ease's tail creeps through the last fraction of a frame, which can't be seen.
       // Treat half a frame away as arrived so whatever follows starts when the frame
       // actually appears, not when the tail finishes.
-      const { duration, ease } = withSpeedUp(
-        params.jumpEaseOn === false ? 'none' : params.jumpEase,
-        Math.max(distance / params.rewindSpeed, 0.4),
-        params.rewindAccelTime,
-      );
+      const { duration, ease } = rewindTiming(distance);
+      if (name) beginSequence(name, duration);
       tween = gsap.to(playhead, {
         time,
         duration,
@@ -442,7 +516,22 @@ export function init() {
     const onMenuToggle = (event) => {
       menuOpen = event.detail.open;
       if (!started) return;
-      goTo(0, menuOpen ? undefined : awaken);
+      if (previewMotion.active) endPreview(); // the menu takes the playhead back
+      goTo(0, menuOpen ? hold : () => awaken(true), menuOpen ? 'rewind' : undefined);
+    };
+
+    const hold = () => beginSequence('hold');
+    const menuButton = document.querySelector('.menu-toggle');
+    replaySequence = (name) => {
+      if (!started) return;
+      if (name === 'rewind' || name === 'hold') {
+        if (!menuOpen) menuButton?.click();
+      } else if (name === 'replay') {
+        if (menuOpen) menuButton?.click();
+        else awaken(true);
+      } else if (name === 'awaken' && !menuOpen) {
+        awaken();
+      }
     };
 
     document.addEventListener('menu:toggle', onMenuToggle);
@@ -484,12 +573,12 @@ export function init() {
     // (trigger off, awakening, menu open) must not move the playhead on leaving.
     let hovering = false;
     let pointerOver = false; // the pointer is on the indicator, whether or not a hover is running
-    const hoverAllowed = () => params.hoverTriggerOn !== false && started && !menuOpen && mode !== 'awaken';
+    const hoverAllowed = () => params.hoverTriggerOn !== false && started && !menuOpen && mode !== 'awaken' && mode !== 'preview';
 
     // The hover's own moves: constant natural speed with a steady brake (see steadyMove), at the
     // hover speeds, not the menu rewind's faster, launch-fast jump. Ends when the target frame
     // appears, then `onComplete` runs.
-    const hoverMove = (to, speed, onComplete) => {
+    const hoverMove = (to, speed, onComplete, name) => {
       if (tween) tween.kill();
       stopFollow();
       mode = 'held';
@@ -497,12 +586,14 @@ export function init() {
       const from = playhead.time;
       const distance = Math.abs(to - from);
       if (distance < 0.5 / FPS) {
+        beginSequence(name, 0);
         if (onComplete) onComplete();
         return;
       }
       beginMove(from, to);
 
       const { duration, shape } = steadyMove(distance, speed, params.hoverBrakeTime, params.hoverEaseOn !== false);
+      beginSequence(name, duration);
       tween = gsap.to(playhead, {
         time: to,
         duration,
@@ -523,14 +614,14 @@ export function init() {
       if (!hoverAllowed()) return;
       hovering = true;
       announceHover('start');
-      hoverMove(hoverTime(), params.hoverSpeed, () => stepAround(() => announceHover('arrived')));
+      hoverMove(hoverTime(), params.hoverSpeed, () => stepAround(() => announceHover('arrived')), 'hover');
     };
 
     const endHover = () => {
       if (!hovering) return;
       hovering = false;
       announceHover('end');
-      if (started && !menuOpen) hoverMove(hoverBackTime(), params.hoverBackSpeed, startFollow);
+      if (started && !menuOpen) hoverMove(hoverBackTime(), params.hoverBackSpeed, startFollow, 'hoverBack');
     };
 
     const onHoverIn = () => {
@@ -556,9 +647,81 @@ export function init() {
       indicator.addEventListener('pointermove', onHoverMove);
     }
 
+    // Preview (see startPreview): each sequence's move as a path from its timing settings.
+    // { from, to, duration, shape } with shape(progress) 0 to 1; null for following.
+    const planOf = (name) => {
+      const ease = (fn) => (typeof fn === 'function' ? fn : gsap.parseEase(fn));
+      if (name === 'awaken' || name === 'replay') {
+        const total = restTime();
+        const from = name === 'replay' ? Math.min(1 / FPS, total) : 0;
+        const { duration, shape } = steadyMove(total - from, params.awakenSpeed, params.settleTime,
+          params.awakenEaseOn !== false, name === 'replay' ? params.replayAccelTime : params.awakenAccelTime);
+        return { from, to: total, duration, shape };
+      }
+      if (name === 'rewind') {
+        const from = lastRewindFrom ?? restTime();
+        const { duration, ease: shape } = rewindTiming(Math.max(from, 1 / FPS));
+        return { from, to: 0, duration, shape: ease(shape) };
+      }
+      if (name === 'hold') return { from: 0, to: 0, duration: 4, shape: () => 0 };
+      if (name === 'hover' || name === 'hoverBack') {
+        const there = name === 'hover';
+        const from = there ? hoverBackTime() : hoverTime();
+        const to = there ? hoverTime() : hoverBackTime();
+        const { duration, shape } = steadyMove(Math.max(Math.abs(to - from), 1 / FPS),
+          there ? params.hoverSpeed : params.hoverBackSpeed, params.hoverBrakeTime, params.hoverEaseOn !== false);
+        return { from, to, duration, shape };
+      }
+      return null;
+    };
+    let plan = null;
+    const placeAt = (time) => {
+      const at = (t) => {
+        const progress = plan.duration > 0 ? Math.min(Math.max(t / plan.duration, 0), 1) : 1;
+        return plan.from + (plan.to - plan.from) * plan.shape(progress);
+      };
+      playhead.time = at(time);
+      seek();
+      const h = 1 / 60;
+      previewMotion.velocity = (at(time + h) - at(time - h)) / (2 * h);
+    };
+    previewApi = {
+      start(name) {
+        if (!started || !SEQUENCES.some(({ value }) => value === name)) return null;
+        if (tween) tween.kill();
+        tween = null;
+        stopFollow();
+        mode = 'preview';
+        plan = planOf(name);
+        previewMotion.active = true;
+        previewMotion.velocity = 0;
+        sequence.name = name;
+        sequence.duration = plan ? plan.duration : null;
+        if (plan) beginMove(plan.from, plan.to);
+        this.seek(0);
+        return { duration: plan ? plan.duration : null, video: Boolean(plan) };
+      },
+      seek(time) {
+        if (!previewMotion.active) return;
+        sequence.preview = Math.max(0, time);
+        if (plan) placeAt(sequence.preview);
+      },
+      end() {
+        if (!previewMotion.active) return;
+        previewMotion.active = false;
+        previewMotion.velocity = 0;
+        plan = null;
+        sequence.preview = null;
+        mode = 'held';
+        // Back to what the page wants: frame 1 under an open menu, else following.
+        if (menuOpen) goTo(0, hold, 'rewind');
+        else startFollow();
+      },
+    };
+
     Promise.all([metadata, whenPreloaded()]).then(() => {
       started = true;
-      if (menuOpen) goTo(0);
+      if (menuOpen) goTo(0, hold, 'rewind');
       else awaken();
     });
 
@@ -573,6 +736,9 @@ export function init() {
         indicator.removeEventListener('pointermove', onHoverMove);
       }
       rebuild = () => {};
+      replaySequence = () => {};
+      previewApi = { start: () => null, seek: () => {}, end: () => {} };
+      previewMotion.active = false;
     };
   });
 }

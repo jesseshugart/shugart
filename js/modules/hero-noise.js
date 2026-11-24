@@ -28,6 +28,7 @@
  * `params` holds the live values; call `update()` after changing them.
  */
 
+import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap, MOTION } from '../core/setup.js';
 import { parseTimecode } from './hero-video.js';
 
@@ -40,7 +41,7 @@ export const RANGES = {
 };
 
 export const params = {
-  strength: 0.12, // 0 to 1; how far grain pushes away from mid-gray
+  strength: 0.13, // 0 to 1; how far grain pushes away from mid-gray
   size: 0.7, // css pixels per grain
   fps: 30, // how many times per second the pattern changes
   blend: 'overlay', // CSS mix-blend-mode of the grain canvas
@@ -49,10 +50,10 @@ export const params = {
   vignette: 0, // 0 even grain; 1 grain gathers at the edges and thins in the middle
   scan: 0, // 0 to 1; how dark the scanlines are
   scanSize: 3, // css pixels from one scanline to the next
-  scanSpeed: 0, // css pixels per second the lines scroll down (negative scrolls up)
+  scanSpeed: -74, // css pixels per second the lines scroll down (negative scrolls up)
   band: 0, // 0 to 1; strength of the rolling band
-  bandSpeed: 0.12, // screen heights per second the band travels down
-  bandHeight: 0.08, // band height, as a share of the screen
+  bandSpeed: -1, // screen heights per second the band travels down
+  bandHeight: 0.01, // band height, as a share of the screen
   flicker: 0, // 0 to 1; random brightness change each time the grain changes
   burstRate: 0, // static bursts per second, on average; 0 switches them off
   burstLength: 0.12, // seconds each burst lasts
@@ -146,13 +147,6 @@ const fragmentSource = `
   }
 `;
 
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-}
-
 let redraw = () => {};
 
 /* Re-applies `params` to the canvas and redraws the current frame. */
@@ -168,15 +162,13 @@ export function init() {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
   if (!gl) return;
 
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  if (!vertex || !fragment) return;
+  // The program compiles in the background (core/gl-programs.js); the grain starts once it's done.
+  whenProgramsDone(gl, [startProgram(gl, vertexSource, fragmentSource, null)], ([program]) => {
+    if (program) build({ container, canvas, gl, program });
+  }, gsap.ticker);
+}
 
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+function build({ container, canvas, gl, program }) {
   gl.useProgram(program);
 
   // One oversized triangle covers the whole canvas.
@@ -200,6 +192,7 @@ export function init() {
     height: 'calc(100% - 90px)',
     pointerEvents: 'none',
   });
+  canvas.dataset.layer = 'grain'; // the ASCII layer goes in under it
   container.appendChild(canvas);
 
   const video = document.querySelector('#myVideo');

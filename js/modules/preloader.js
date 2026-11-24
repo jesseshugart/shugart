@@ -1,46 +1,56 @@
 /**
  * Preloader
- * The logo animates in; if the hero video is still buffering a moment later, a minimal
- * progress bar beneath it grows from the center outward (lerped on the GSAP ticker).
- * Once the bar is full and the fonts are ready, the panel slides up and fires
- * `preloader:complete` so the hero can start. 8s hard cap on slow connections.
+ * The logo animates in; if loading is still going a moment later, a minimal progress bar
+ * beneath it grows from the center outward (lerped on the GSAP ticker). Loading is the hero
+ * video's buffering and the WebGL shaders compiling in the background (core/gl-programs.js),
+ * half each. Once the bar is full and the fonts are ready, the panel slides up and fires
+ * `preloader:complete` so the hero can start. 8s hard cap on slow connections or drivers.
  */
 
 import { gsap, lenis, reducedMotion } from '../core/setup.js';
 import { halvesIntro, markIntro } from './preloader-logos.js';
+import { shaderProgress } from '../core/gl-programs.js';
 
 const VIDEO_TIMEOUT = 8000;
 const BAR_LERP = 0.08;
 const BAR_DELAY = 1.2; // seconds into the intro; the bar only appears if the video still isn't ready
+const STEADY_FRAMES = 3; // frames in a row under two frames' time before the logo starts
 
 function announce(preloader) {
   preloader.dataset.done = '';
   document.dispatchEvent(new CustomEvent('preloader:complete'));
 }
 
-/* Tracks video buffering as a 0 to 1 value. With no video there is nothing to wait on. */
+/* Tracks loading as a 0 to 1 value: the video's buffering and the shaders compiling, half each.
+   With no video only the shaders count. The modules start their shaders before this runs. */
 function trackLoad() {
   const video = document.querySelector('#myVideo');
-  const state = { value: video ? 0 : 1 };
+  let buffered = video ? 0 : 1;
+  let capped = false;
+  const state = {
+    get value() {
+      return capped ? 1 : (buffered + shaderProgress()) / 2;
+    },
+  };
 
+  setTimeout(() => { capped = true; }, VIDEO_TIMEOUT);
   if (!video) return state;
 
   const update = () => {
     if (video.readyState >= 4) {
-      state.value = 1;
+      buffered = 1;
       return;
     }
 
-    const { buffered, duration } = video;
-    if (duration && buffered.length) {
-      state.value = Math.min(buffered.end(buffered.length - 1) / duration, 1);
+    const { buffered: ranges, duration } = video;
+    if (duration && ranges.length) {
+      buffered = Math.min(ranges.end(ranges.length - 1) / duration, 1);
     }
   };
 
-  ['loadedmetadata', 'progress', 'canplaythrough'].forEach((type) => video.addEventListener(type, update));
+  // A source switch (hero-glitch.js picks the file) starts buffering again.
+  ['loadedmetadata', 'progress', 'canplaythrough', 'emptied'].forEach((type) => video.addEventListener(type, update));
   update();
-
-  setTimeout(() => { state.value = 1; }, VIDEO_TIMEOUT);
 
   return state;
 }
@@ -78,7 +88,19 @@ export function init() {
   const setProgress = gsap.quickSetter(fill, 'scaleX');
   setProgress(0);
 
-  const intro = gsap.timeline();
+  // Paused until the frames are steady: the hero's WebGL setup (shader linking) can block the
+  // page for a second or more just before this runs, longest with no shader cache (incognito, a
+  // first visit). With lagSmoothing(0) GSAP then jumps every timeline ahead by the lost time, so
+  // started at once the logo would skip most of its motion.
+  const intro = gsap.timeline({ paused: true });
+  let steady = 0;
+  const waitForSteady = () => {
+    steady = gsap.ticker.deltaRatio() < 2 ? steady + 1 : 0;
+    if (steady < STEADY_FRAMES) return;
+    gsap.ticker.remove(waitForSteady);
+    intro.play(0);
+  };
+  gsap.ticker.add(waitForSteady);
 
   intro
     .add(useMark ? markIntro(logo) : halvesIntro(logo), 0)

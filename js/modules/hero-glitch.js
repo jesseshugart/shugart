@@ -38,8 +38,9 @@
  * `params` holds the live values; call `update()` after changing them.
  */
 
+import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap, reducedMotion } from '../core/setup.js';
-import { move, FPS, parseTimecode } from './hero-video.js';
+import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion } from './hero-video.js';
 import { POSES, params as gaze } from './hero-gaze.js';
 
 /* What can set an effect's strength. 'start frame' and 'end frame' follow the playhead's
@@ -72,7 +73,14 @@ export const EFFECTS = [
 export const RGB_MODES = ['lens', 'directional', 'banded', 'noise'];
 
 /* Shape lens blur choices. */
-export const LENS_SHAPES = ['circle', 'rounded rectangle', 'hexagon', 'star'];
+export const LENS_SHAPES = ['circle', 'rounded rectangle', 'hexagon', 'star', 'face', 'glass'];
+/* The mask shapes ('face', 'glass'): the lens takes the shape of her face or the visor glass,
+   following them as she moves (stacked file only; nothing is blurred on the live file). The main
+   pass writes the mask's signed distance into its alpha, which the lens passes read as their
+   shape: LENS_MASK_RANGE (% of the hero's height) either side of the edge, square-root encoded
+   so it stays exact near the edge. Face shape and Glass shape reshape it. */
+const LENS_MASK_SHAPES = { face: 1, glass: 2 };
+const LENS_MASK_RANGE = 20;
 export const LENS_DIRECTIONS = ['blur inside', 'blur at the edge'];
 export const LENS_VIEWS = ['composite', 'falloff mask', 'blur only', 'grain only'];
 
@@ -180,8 +188,30 @@ export const params = {
   maskSource: 'glass (blue)', // one of MASK_SOURCES: the matte every derived mask (and the Glass mask) is built from
   matteBlack: 0.26, // the glass matte's black point, 0 to 1 (clears compression traces outside it)
   matteWhite: 0.48, // its white point (fills the dip along the old green edge)
-  maskInset: 0.05, // display: how far inside the glass's edge the display starts
-  maskInsetSoft: 2, // display: width of its soft edge
+  // Glass shape: reshapes the glass mask itself, rebuilt from its distance field, so the Glass mask
+  // and every mask derived from it (display, rim, falloffs, outside) follow. Off, the matte is used
+  // as it is. Reaches the effects in this module only; the overlay layers' own glass masks (bitmap,
+  // glitch field, ASCII) still read the plain matte.
+  glassShapeOn: true,
+  glassInset: 0.35, // how far the edge moves inward (+, contracts the glass) or outward (-)
+  glassFeather: 0, // width of its soft edge (0 keeps it crisp, antialiased)
+  glassNoise: 0, // edge noise: how far moving noise pushes the edge in and out
+  glassNoiseSize: 1.3, // edge noise: size of its bumps
+  glassNoiseSpeed: 0.5, // edge noise: how fast it moves (0 holds it still)
+  glassNoiseDrive: 'always', // what sets the edge noise's strength (DRIVES, comma-separated)
+  glassBlocks: 0, // blocky edge: the edge is read in square blocks this size (0 off)
+  // Face shape: the same for her face mask (the green matte, 'face' in every Masks list), from its
+  // own distance field (the field's alpha channel). Like the glass shape, this canvas only.
+  faceShapeOn: true,
+  faceInset: 1, // how far the face's edge moves inward (+, contracts) or outward (-)
+  faceFeather: 1.25, // width of its soft edge
+  faceNoise: 0, // edge noise: how far moving noise pushes the edge in and out
+  faceNoiseSize: 0.6, // edge noise: size of its bumps
+  faceNoiseSpeed: 0.5, // edge noise: how fast it moves (0 holds it still)
+  faceNoiseDrive: 'always', // what sets the edge noise's strength (DRIVES, comma-separated)
+  faceBlocks: 0, // blocky edge: square blocks this size (0 off)
+  maskInset: 0, // display: how far inside the glass's edge the display starts
+  maskInsetSoft: 0.75, // display: width of its soft edge
   maskRimMode: 'glass minus inset', // one of RIM_MODES; the band settings below apply to 'band'
   maskRimOffset: 0.05, // rim: the band's center, moved inward (+) or outward (-) from the edge
   maskRimWidth: 0.55, // rim: band width
@@ -477,11 +507,17 @@ const fragmentSource = `
   // pane's size; a blurred edge reads back as a signed distance (see glassDistance).
   uniform sampler2D uMaskField;
   uniform float uFieldOn; // 1 while the field is current and some mask needs it
+  uniform float uLensMask; // 0, or the lens's mask shape (LENS_MASK_SHAPES): its distance goes in the alpha
   uniform vec3 uFieldSigma; // each channel's blur, in field texels
   uniform float uFieldToPct; // field texels to % of the hero's height
   uniform vec2 uPctToField; // % of the hero's height to a step in field coordinates (x, y)
   uniform vec4 uMaskA; // display inset, its softness, rim offset (+ inward), rim width
   uniform vec4 uMaskB; // rim softness, inner falloff reach, inner curve, outer falloff reach
+  uniform vec4 uGlassShape; // glass shape on (1 or 0), inset, feather, edge noise (already scaled by its drive)
+  uniform vec4 uGlassNoise; // edge noise size, speed; block size in screen units (x, y)
+  uniform vec4 uFaceShape; // the same two for her face mask
+  uniform vec4 uFaceNoise;
+  uniform float uFaceSigma; // the face channel's blur (the field's alpha), in field texels
   uniform vec4 uMaskC; // outer curve, outside gap, outside softness, face cast skips the glass (1 or 0)
   uniform vec2 uMatteLevels; // the source matte's black and white points
   uniform float uMaskSource; // index in MASK_SOURCES: 0 the glass (blue), 1 her face (green)
@@ -568,6 +604,21 @@ const fragmentSource = `
   // distance, good to about 3 sigma either side.
   float probit(float b) { return 1.41421356 * erfinv(clamp(2.0 * b - 1.0, -0.9995, 0.9995)); }
 
+  // Edge noise for a reshaped mask, -1 to 1: two layers of value noise moving at the speed in
+  // settings.y, bumps settings.x % of the hero's height across. The seed keeps masks apart.
+  float edgeWobble(vec2 at, vec4 settings, float seed) {
+    vec2 np = vec2(at.x * uResolution.x / max(uResolution.y, 1.0), at.y) * 100.0 / max(settings.x, 0.1);
+    float t = uTime * settings.y;
+    return (noise(np + vec2(t, -0.7 * t) + seed) * 2.0 - 1.0) * 0.7
+      + (noise(np * 2.3 + vec2(-1.3 * t, t) + 17.0 + seed) * 2.0 - 1.0) * 0.3;
+  }
+
+  // Signed distance to her face's edge (the green matte), % of the hero's height, positive inside.
+  // One blur only, so good to about 3 of its sigmas from the edge.
+  float faceDistance(vec2 f) {
+    return probit(texture2D(uMaskField, f).a) * uFaceSigma * uFieldToPct;
+  }
+
   // Signed distance to the glass's edge at a point of the field, % of the hero's height,
   // positive inside. The near field is sharp but short; past twice its size the far field takes over.
   float glassDistance(vec2 f) {
@@ -603,6 +654,7 @@ const fragmentSource = `
     float face;
     float subject;
     float dist;
+    float faceDist; // her face's signed distance (reshaped by Face shape), for the lens
   };
 
   Masks masksAt(vec2 screen) {
@@ -620,11 +672,36 @@ const fragmentSource = `
     m.inner = 0.0;
     m.outer = 0.0;
     m.faceCast = 0.0;
-    m.dist = 0.0;
+    m.dist = -100.0;
+    m.faceDist = -100.0;
     if (uFieldOn < 0.5) return m;
 
-    vec2 f = (screen - 0.5) * uCover + 0.5;
+    // Glass shape: blocks read the field once per block, so the edge steps; the inset and noise
+    // move the edge (the distance itself), and the glass is rebuilt from it with the feather.
+    // Everything below follows the reshaped glass.
+    bool shaped = uGlassShape.x > 0.5;
+    vec2 at = screen;
+    if (shaped && uGlassNoise.z > 0.0) at = (floor(screen / uGlassNoise.zw) + 0.5) * uGlassNoise.zw;
+    vec2 f = (at - 0.5) * uCover + 0.5;
     float d = glassDistance(f);
+    if (shaped) {
+      d += edgeWobble(at, uGlassNoise, 0.0) * uGlassShape.w - uGlassShape.y;
+      float feather = max(uGlassShape.z, 0.15);
+      raw.b = smoothstep(-feather * 0.5, feather * 0.5, d);
+      m.glass = raw.b;
+      m.outside = 1.0 - raw.b;
+    }
+    // Face shape: her face mask rebuilt the same way from its own distance.
+    if (uFaceShape.x > 0.5) {
+      vec2 fat = screen;
+      if (uFaceNoise.z > 0.0) fat = (floor(screen / uFaceNoise.zw) + 0.5) * uFaceNoise.zw;
+      float fd = faceDistance((fat - 0.5) * uCover + 0.5) + edgeWobble(fat, uFaceNoise, 41.0) * uFaceShape.w - uFaceShape.y;
+      float faceFeather = max(uFaceShape.z, 0.15);
+      m.face = smoothstep(-faceFeather * 0.5, faceFeather * 0.5, fd);
+      m.faceDist = fd;
+    } else if (uLensMask > 0.5) {
+      m.faceDist = faceDistance((screen - 0.5) * uCover + 0.5);
+    }
     m.dist = d;
     // Display: the glass shrunk by the inset, with a soft edge; never past the glass itself.
     float soft = max(uMaskA.y, 0.001);
@@ -902,7 +979,18 @@ const fragmentSource = `
       }
       color = visor(color, uv, glass, glassUv);
     }
-    gl_FragColor = vec4(color * dim, 1.0);
+    // For a lens shaped like a mask: the mask's signed distance, square-root encoded.
+    float alpha = 1.0;
+    if (uLensMask > 0.5) {
+      float d = -${LENS_MASK_RANGE}.0;
+      if (uStack > 0.5) {
+        Masks lm = masksAt(uv);
+        d = uLensMask < 1.5 ? lm.faceDist : lm.dist;
+      }
+      float k = clamp(d / ${LENS_MASK_RANGE}.0, -1.0, 1.0);
+      alpha = 0.5 + 0.5 * sign(k) * sqrt(abs(k));
+    }
+    gl_FragColor = vec4(color * dim, alpha);
   }
 `;
 
@@ -911,7 +999,8 @@ const fragmentSource = `
    horizontally and vertically at three sizes at once, one per channel: red near (sharp, for the
    inset and rim), green far (for the falloffs and the outside gap), blue for the face cast. The
    main pass reads a blurred edge back as a distance (probit), so one blurred copy serves every
-   mask derived from the glass. Remade only when the frame or the sizes change. */
+   mask derived from the glass. Alpha carries her face (the green matte) with a blur of its own,
+   for the face shape. Remade only when the frame or the sizes change. */
 const FIELD_SCALE = 0.25;
 const FIELD_TAPS = 32; // taps each side of the blur, at most; wide blurs space them out
 
@@ -932,10 +1021,16 @@ const fieldExtractSource = `
     float source = uSource > 0.5 ? mattes.g : mattes.b;
     return clamp((source - uLevels.x) / max(uLevels.y - uLevels.x, 0.01), 0.0, 1.0);
   }
+  // Her face (the green matte, as the main pass reads it: no Levels), for the face's own distance.
+  float faceAt(vec2 p) {
+    p.y = clamp(p.y * 0.5, 0.0, 0.5 - uPaneEdge);
+    return texture2D(uVideo, p).g;
+  }
   void main() {
     vec2 o = uTexel * 0.25;
     float b = (glassAt(vUv - o) + glassAt(vUv + o) + glassAt(vUv + vec2(o.x, -o.y)) + glassAt(vUv + vec2(-o.x, o.y))) * 0.25;
-    gl_FragColor = vec4(b, b, b, 1.0);
+    float f = (faceAt(vUv - o) + faceAt(vUv + o) + faceAt(vUv + vec2(o.x, -o.y)) + faceAt(vUv + vec2(-o.x, o.y))) * 0.25;
+    gl_FragColor = vec4(b, b, b, f);
   }
 `;
 
@@ -947,22 +1042,22 @@ const fieldBlurSource = `
   #endif
   uniform sampler2D uSource;
   uniform vec2 uDir; // one field texel along the blur's axis
-  uniform vec3 uSigma; // per channel, in texels
+  uniform vec4 uSigma; // per channel, in texels (alpha: her face)
   uniform float uStep; // texels between taps
   uniform float uReach; // texels: three of the largest sigma
   varying vec2 vUv;
   void main() {
-    vec3 sum = texture2D(uSource, vUv).rgb;
-    vec3 total = vec3(1.0);
-    vec3 inv = 1.0 / max(2.0 * uSigma * uSigma, vec3(1e-4));
+    vec4 sum = texture2D(uSource, vUv);
+    vec4 total = vec4(1.0);
+    vec4 inv = 1.0 / max(2.0 * uSigma * uSigma, vec4(1e-4));
     for (int i = 1; i <= ${FIELD_TAPS}; i++) {
       float x = float(i) * uStep;
       if (x > uReach) break;
-      vec3 w = exp(-x * x * inv);
-      sum += (texture2D(uSource, vUv + uDir * x).rgb + texture2D(uSource, vUv - uDir * x).rgb) * w;
+      vec4 w = exp(-x * x * inv);
+      sum += (texture2D(uSource, vUv + uDir * x) + texture2D(uSource, vUv - uDir * x)) * w;
       total += 2.0 * w;
     }
-    gl_FragColor = vec4(sum / total, 1.0);
+    gl_FragColor = sum / total;
   }
 `;
 
@@ -1015,8 +1110,13 @@ const lensCommon = `
     return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
   }
 
-  // Distance to the lens edge, negative inside.
+  // Distance to the lens edge, negative inside. Mask shapes read the distance the main pass left
+  // in the picture's alpha (see LENS_MASK_SHAPES).
   float lensSDF(vec2 frag) {
+    if (uShape >= 4) {
+      float k = 2.0 * (textureLod(uScene, frag / uRes, 0.0).a - 0.5);
+      return -sign(k) * k * k * ${LENS_MASK_RANGE}.0 * uRes.y / 100.0;
+    }
     vec2 p = frag - uCenter;
     if (uShape == 0) return length(p) - uSize;
     if (uShape == 1) {
@@ -1122,16 +1222,115 @@ const lensFinalSource = `#version 300 es
   }
 `;
 
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-}
-
 let refresh = () => {};
 let levelOf = () => 0;
+let drawWanted = false;
+let glassSurface = () => null;
+
+/* Glass elements over the hero (glass.js): each frame, that module fills this with one lens per
+   element whose glass is drawn here, in css px from the canvas's top left: { x, y (center),
+   halfHeight, aspect, round, shape (LENS_SHAPES index), blur, falloff, curve, dir (0 blur
+   inside, 1 at the edge), magnify, grain, grainSize, grainAnimate, frost, rim }, strengths
+   already applied. They draw through the same passes as the Lens blur effect. */
+export const heroLenses = [];
+
+/* The canvas glass is drawn into, while it can draw lenses (WebGL 2, the canvas showing a
+   picture); null otherwise, and glass elements fall back to their CSS version. */
+export function glassCanvas() {
+  return glassSurface();
+}
+
+/* Redraws the canvas on the next tick without uploading a new frame: for settings changed by
+   code (param-timeline.js), since the canvas only redraws by itself while an effect moves. */
+export function requestDraw() {
+  drawWanted = true;
+}
 let maskPreview = false;
+
+/* Effects timeline. For each sequence the playhead plays (SEQUENCES in hero-video.js: the awaken,
+   the menu rewind, the hold, the replay, the hover and so on), an effect can have a curve of keys
+   on that sequence's own clock, in seconds from its start: { t, v, ease }, v 0 to 1, `ease` (a
+   GSAP ease name) shaping the way to the next key. Before the first key the curve holds the first
+   value, after the last the last. While the sequence plays, the curve multiplies the effect's
+   strength, on top of its On switch, its drive, its No-glitch poses and its masks, so an effect
+   with no keys in a sequence runs as it always did (1). Changing sequence crossfades the curves
+   over SEQUENCE_FADE seconds, so an effect never jumps.
+   Saved in js/modules/hero-timeline.json as { sequence: { effect: [keys] } }, loaded at start;
+   the tuning panel edits `timeline` in place. Targets: every effect, the glass color and each
+   light layer. */
+export const TIMELINE_FILE = 'hero-timeline.json';
+export const timeline = {};
+export const TIMELINE_TARGETS = [
+  ...EFFECTS,
+  { value: 'reveal', label: 'Glass color' },
+  { value: 'glassEdge', label: 'Glass edge noise' },
+  { value: 'faceEdge', label: 'Face edge noise' },
+  ...VISOR_LAYERS.map(({ id, label }) => ({ value: id, label })),
+];
+export { SEQUENCES };
+const SEQUENCE_FADE = 0.2;
+
+const easeCache = new Map();
+const easeOf = (name) => {
+  if (!easeCache.has(name)) {
+    let fn;
+    try { fn = gsap.parseEase(name || 'none'); } catch { fn = null; }
+    easeCache.set(name, typeof fn === 'function' ? fn : (p) => p);
+  }
+  return easeCache.get(name);
+};
+
+/* A curve's value at `t` seconds (keys sorted by t); 1 with no keys. */
+export function curveAt(keys, t) {
+  if (!keys || !keys.length) return 1;
+  if (t <= keys[0].t) return keys[0].v;
+  for (let i = 1; i < keys.length; i += 1) {
+    const a = keys[i - 1];
+    const b = keys[i];
+    if (t <= b.t) {
+      const span = b.t - a.t;
+      const p = span > 0 ? (t - a.t) / span : 1;
+      return a.v + (b.v - a.v) * easeOf(a.ease)(p);
+    }
+  }
+  return keys[keys.length - 1].v;
+}
+
+/* Seconds into the sequence playing now, and its name, for the panel's playhead. */
+export function sequenceClock() {
+  const time = sequence.preview ?? gsap.ticker.time - sequence.start;
+  return { name: sequence.name, time, duration: sequence.duration, preview: sequence.preview !== null };
+}
+
+/* What Save writes to hero-timeline.json: sequences and effects with keys only. */
+export function timelineJSON() {
+  const out = {};
+  Object.entries(timeline).forEach(([name, tracks]) => {
+    Object.entries(tracks || {}).forEach(([effect, keys]) => {
+      if (!keys || !keys.length) return;
+      out[name] ??= {};
+      out[name][effect] = keys.map(({ t, v, ease }) => ({ t: +t.toFixed(3), v: +v.toFixed(3), ease: ease || 'none' }));
+    });
+  });
+  return `${JSON.stringify(out, null, 2)}
+`;
+}
+
+/* Resolves once hero-timeline.json has been read (or found missing). */
+export const timelineReady = fetch(new URL(`./${TIMELINE_FILE}`, import.meta.url), { cache: 'no-store' })
+  .then((response) => (response.ok ? response.json() : {}))
+  .catch(() => ({}))
+  .then((saved) => {
+    Object.entries(saved || {}).forEach(([name, tracks]) => {
+      timeline[name] = {};
+      Object.entries(tracks || {}).forEach(([effect, keys]) => {
+        if (Array.isArray(keys)) timeline[name][effect] = keys
+          .filter((key) => Number.isFinite(key?.t) && Number.isFinite(key?.v))
+          .map(({ t, v, ease }) => ({ t, v, ease: ease || 'none' }))
+          .sort((a, b) => a.t - b.t);
+      });
+    });
+  });
 
 /* Re-applies `params`. */
 export function update() {
@@ -1167,21 +1366,47 @@ export function init() {
   if (!gl) return;
   const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 
-  // Every program reads the triangle from attribute 0, so one buffer setup serves them all.
-  const link = (vertexText, fragmentText) => {
-    const vertex = compile(gl, gl.VERTEX_SHADER, vertexText);
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentText);
-    if (!vertex || !fragment) return null;
-    const linked = gl.createProgram();
-    gl.attachShader(linked, vertex);
-    gl.attachShader(linked, fragment);
-    gl.bindAttribLocation(linked, 0, 'position');
-    gl.linkProgram(linked);
-    return gl.getProgramParameter(linked, gl.LINK_STATUS) ? linked : null;
-  };
+  // Every program, started now (the lens's only with WebGL 2). Each reads the triangle from
+  // attribute 0, so one buffer setup serves them all.
+  const pairs = [[vertexSource, fragmentSource], [vertexSource, fieldExtractSource], [vertexSource, fieldBlurSource]];
+  if (isWebGL2) pairs.push([lensVertexSource, lensHorizontalSource], [lensVertexSource, lensFinalSource]);
+  // They compile in the background (core/gl-programs.js), during the preloader, which counts them.
+  const started = new Map(pairs.map(([vertexText, fragmentText]) => [fragmentText, startProgram(gl, vertexText, fragmentText, 'position')]));
 
+  // The scene's state, followed from now: the build below may only run after these events.
+  document.addEventListener('preloader:complete', () => { scene.awakening = true; });
+  document.addEventListener('hero:follow', (event) => { if (event.detail.active) scene.awakening = false; });
+  document.addEventListener('menu:toggle', (event) => {
+    scene.menuOpen = event.detail.open;
+    if (!scene.menuOpen) scene.awakening = true; // closing the menu replays the awaken
+  });
+
+  // The video file is chosen now, as hero-video.js waits on it (see chooseSource in build). The
+  // stacked file is hidden until the canvas draws it, so its ungraded color never shows; if the
+  // shaders fail, the live file comes back.
+  const liveSrc = video.getAttribute('src');
+  const fallBack = () => {
+    if (liveSrc && video.getAttribute('src') !== liveSrc) video.src = liveSrc;
+    video.style.opacity = '';
+  };
+  if (params.stackOn === true && params.webglOn !== false) {
+    video.src = STACK_SRC;
+    video.style.opacity = '0';
+  }
+
+  const fragments = [...started.keys()];
+  whenProgramsDone(gl, [...started.values()], (linked) => {
+    const link = (vertexText, fragmentText) => linked[fragments.indexOf(fragmentText)] ?? null;
+    if (!build({ container, video, canvas, gl, isWebGL2, link, liveSrc })) fallBack();
+  }, gsap.ticker);
+}
+
+const scene = { awakening: false, menuOpen: false };
+
+/* The rest of init, once the programs have linked. False if the main program failed. */
+function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const program = link(vertexSource, fragmentSource);
-  if (!program) return;
+  if (!program) return false;
   gl.useProgram(program);
 
   // One oversized triangle covers the whole canvas.
@@ -1240,7 +1465,7 @@ export function init() {
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
@@ -1358,7 +1583,6 @@ export function init() {
   // the panel, the context lost, or `stackOn` false) the live black and white file plays, as it
   // did before, so nobody sees the bright, ungraded color master. A switch keeps the playhead's
   // time; hero-video.js keeps steering it.
-  const liveSrc = video.getAttribute('src');
   const isStacked = () => video.currentSrc.includes(STACK_FILE);
   const chooseSource = () => {
     const url = params.stackOn === true && params.webglOn !== false && !lost ? STACK_SRC : liveSrc;
@@ -1378,18 +1602,15 @@ export function init() {
   const drivers = { velocity: 0, cursor: 0, scroll: 0, awaken: 0, rewind: 0, start: 0, end: 0 };
   // Per effect, how far "No glitch" poses fade it out right now: 1 on such a pose, 0 clear of one.
   const clean = Object.fromEntries(EFFECTS.map(({ value }) => [value, 0]));
+  // The effects timeline's multiplier per target (see `timeline`), and the values it fades from
+  // when the sequence changes.
+  const sequenceScale = Object.fromEntries(TIMELINE_TARGETS.map(({ value }) => [value, 1]));
+  let sequenceFrom = { ...sequenceScale };
+  let sequenceStart = null;
   let moving = 0; // 1 while the playhead moves, fading over REST_FADE once it stops
-  let menuOpen = false;
-  let awakening = false; // from the preloader, or a menu close, until following starts
   let cursorTravel = 0; // css px the pointer moved since the last tick
   let lastPointer = null;
   let lastVideoTime = null;
-  document.addEventListener('preloader:complete', () => { awakening = true; });
-  document.addEventListener('hero:follow', (event) => { if (event.detail.active) awakening = false; });
-  document.addEventListener('menu:toggle', (event) => {
-    menuOpen = event.detail.open;
-    if (!menuOpen) awakening = true; // closing the menu replays the awaken
-  });
   // Tearing state: where the tracking band is, how far the picture has rolled (0 to 1), and the
   // cursor's height on the canvas (0 bottom to 1 top) with how present it is (fades out while
   // the pointer is outside the window).
@@ -1466,8 +1687,14 @@ export function init() {
     };
 
     const time = video.currentTime;
-    const velocity = lastVideoTime === null ? 0 : (time - lastVideoTime) / dt;
+    // In a timeline preview the head's speed comes from the move's own curve at the scrubbed
+    // moment, so a paused or dragged scrub shows the effects as they are in motion.
+    const velocity = previewMotion.active ? previewMotion.velocity
+      : lastVideoTime === null ? 0 : (time - lastVideoTime) / dt;
     lastVideoTime = time;
+    const previewing = previewMotion.active ? sequence.name : null;
+    const inAwaken = previewing ? previewing === 'awaken' || previewing === 'replay' : scene.awakening;
+    const inRewind = previewing ? previewing === 'rewind' : scene.menuOpen;
     approach('velocity', Math.max(-1, Math.min(1, velocity / FULL_HEAD_SPEED)));
 
     approach('cursor', Math.min(1, cursorTravel / dt / FULL_CURSOR_SPEED));
@@ -1475,8 +1702,8 @@ export function init() {
 
     const box = container.getBoundingClientRect();
     approach('scroll', box.height ? Math.max(0, Math.min(1, -box.top / box.height)) : 0);
-    approach('awaken', awakening ? 1 : 0);
-    approach('rewind', menuOpen ? Math.abs(drivers.velocity) : 0);
+    approach('awaken', inAwaken ? 1 : 0);
+    approach('rewind', inRewind ? Math.abs(drivers.velocity) : 0);
 
     // Start and end of the current move, in frames from each end, faded out at rest. The video's
     // time only changes when its frame does, so a crawling head reads as stop-start; the eased
@@ -1499,7 +1726,7 @@ export function init() {
       const fade = Math.max(0, 1 - Math.abs(time - at) / cleanReach);
       listed.forEach((effect) => { if (effect in cleanNow) cleanNow[effect] = Math.max(cleanNow[effect], fade); });
     });
-    if (awakening && move.to !== null) {
+    if (inAwaken && move.to !== null) {
       // The whole scene, or only near its first frame (where the move set off) and/or its last.
       const at = cleanList(params.awakenCleanAt);
       const near = (frame) => Math.max(0, 1 - Math.abs(time - frame) / cleanReach);
@@ -1527,6 +1754,22 @@ export function init() {
       if (Math.abs(target - rollPos) < 0.0005) rollPos = 0;
     }
     cursorPresence += ((cursorInside ? 1 : 0) - cursorPresence) * ease;
+
+    // Effects timeline: the current sequence's curves, crossfaded from the last sequence's values.
+    // A timeline preview reads its own clock and shows the curves exactly, with no crossfade.
+    const now = gsap.ticker.time;
+    if (sequence.start !== sequenceStart) {
+      sequenceStart = sequence.start;
+      sequenceFrom = { ...sequenceScale };
+    }
+    const clock = sequence.preview ?? now - sequence.start;
+    const fade = sequence.preview !== null ? 1 : Math.min(1, (now - sequence.start) / SEQUENCE_FADE);
+    const mix = fade * fade * (3 - 2 * fade);
+    const tracks = sequence.name ? timeline[sequence.name] : null;
+    TIMELINE_TARGETS.forEach(({ value: id }) => {
+      const target = curveAt(tracks?.[id], clock);
+      sequenceScale[id] = sequenceFrom[id] + (target - sequenceFrom[id]) * mix;
+    });
   };
 
   const driveValue = (drive) => {
@@ -1549,8 +1792,15 @@ export function init() {
     if (reducedMotion) return 0;
     const driven = String(drive ?? '').split(',')
       .reduce((most, name) => Math.max(most, driveValue(name.trim())), 0);
-    return driven * (1 - (clean[effect] ?? 0));
+    return driven * (1 - (clean[effect] ?? 0)) * (sequenceScale[effect] ?? 1);
   };
+
+  // The glass edge noise's strength, 0 to 1 (its drive; 'glassEdge' on the effects timeline).
+  const glassNoiseLevel = () => (params.glassShapeOn === true && Number(params.glassNoise) > 0
+    ? levelOf(params.glassNoiseDrive, 'glassEdge') : 0);
+  // The same for her face's edge noise ('faceEdge' on the timeline).
+  const faceNoiseLevel = () => (params.faceShapeOn === true && Number(params.faceNoise) > 0
+    ? levelOf(params.faceNoiseDrive, 'faceEdge') : 0);
 
   // How strongly an effect runs right now, 0 to 1, from its `<group>On` and `<group>Drive`.
   const strength = (group) => (params[`${group}On`] === true ? levelOf(params[`${group}Drive`], group) : 0);
@@ -1587,79 +1837,145 @@ export function init() {
     };
   };
 
+  // Glass elements can be drawn here while the canvas shows the picture and lenses are possible.
+  glassSurface = () => (lens !== null && params.webglOn !== false && hasFrame && !lost && visible ? canvas : null);
+
+  // The Lens blur effect's mask shape (LENS_MASK_SHAPES), or 0: only on the stacked file.
+  const lensMaskShape = () => (frameStacked && field && lensActive() ? LENS_MASK_SHAPES[params.lensShape] ?? 0 : 0);
+
   // The lens draws while it is on and has strength, or always in its tuning views.
   const lensActive = () => lens !== null && params.lensOn === true
     && (strength('lens') > 0.001 || (params.lensView !== 'composite' && !reducedMotion));
 
-  // The two lens passes, reading the main pass from lens.scene. Lengths go to device px.
-  const drawLens = () => {
-    const s = strength('lens');
+  // Every lens to draw this frame, in device px with the origin bottom left: the Lens blur
+  // effect's, then one per glass element over the hero (heroLenses, from glass.js).
+  const lensSpecs = () => {
+    const specs = [];
     const width = canvas.width;
     const height = canvas.height;
-    const percent = height / 100;
-    const shape = Math.max(0, LENS_SHAPES.indexOf(params.lensShape));
-    const size = Math.max(params.lensSize, 1) * percent * 0.5;
-    const aspect = shape === 1 ? Math.max(params.lensAspect, 0.1) : 1;
-    const sigma = Math.max(params.lensBlur, 0) * percent * s;
-    const center = { x: lensPos.x * width, y: (1 - lensPos.y) * height };
-    const setShared = (target) => {
-      const at = (name) => lens.at(target, name);
-      gl.uniform2f(at('uRes'), width, height);
-      gl.uniform1f(at('uPx'), pixelRatio);
-      gl.uniform2f(at('uCenter'), center.x, center.y);
-      gl.uniform1i(at('uShape'), shape);
-      gl.uniform1f(at('uSize'), size);
-      gl.uniform1f(at('uAspect'), aspect);
-      gl.uniform1f(at('uRound'), Math.max(params.lensRound, 0) * percent);
-      gl.uniform1f(at('uSigma'), sigma);
-      gl.uniform1f(at('uFalloff'), Math.max(params.lensFalloff, 0) * percent);
-      gl.uniform1f(at('uCurve'), Math.max(params.lensCurve, 0.05));
-      gl.uniform1i(at('uDir'), params.lensDirection === 'blur at the edge' ? 1 : 0);
-    };
+    if (lensActive()) {
+      const s = strength('lens');
+      const percent = height / 100;
+      const shape = Math.max(0, LENS_SHAPES.indexOf(params.lensShape));
+      specs.push({
+        center: { x: lensPos.x * width, y: (1 - lensPos.y) * height },
+        shape,
+        size: Math.max(params.lensSize, 1) * percent * 0.5,
+        aspect: shape === 1 ? Math.max(params.lensAspect, 0.1) : 1,
+        round: Math.max(params.lensRound, 0) * percent,
+        sigma: Math.max(params.lensBlur, 0) * percent * s,
+        falloff: Math.max(params.lensFalloff, 0) * percent,
+        curve: Math.max(params.lensCurve, 0.05),
+        dir: params.lensDirection === 'blur at the edge' ? 1 : 0,
+        magnify: Math.max(params.lensMagnify, 0) * s,
+        view: Math.max(0, LENS_VIEWS.indexOf(params.lensView)),
+        grain: Math.max(params.lensGrain, 0) * s,
+        grainSize: Math.max(params.lensGrainSize, 0.5) * pixelRatio,
+        animate: params.lensGrainAnimate === true,
+        frost: Math.max(params.lensFrost, 0) * s,
+        rim: Math.max(params.lensRim, 0) * s,
+      });
+    }
+    if (heroLenses.length) {
+      const box = canvas.getBoundingClientRect();
+      const k = box.width ? width / box.width : pixelRatio;
+      heroLenses.forEach((g) => specs.push({
+        center: { x: g.x * k, y: height - g.y * k },
+        shape: g.shape,
+        size: Math.max(g.halfHeight, 1) * k,
+        aspect: g.shape === 1 ? Math.max(g.aspect, 0.01) : 1,
+        round: Math.max(g.round, 0) * k,
+        sigma: Math.max(g.blur, 0) * k,
+        falloff: Math.max(g.falloff, 0) * k,
+        curve: Math.max(g.curve, 0.05),
+        dir: g.dir,
+        magnify: Math.max(g.magnify, 0),
+        view: 0,
+        grain: Math.max(g.grain, 0),
+        grainSize: Math.max(g.grainSize, 0.5) * k,
+        animate: g.grainAnimate === true,
+        frost: Math.max(g.frost, 0),
+        rim: Math.max(g.rim, 0),
+      }));
+    }
+    return specs;
+  };
 
+  // The two lens passes for each lens, reading the main pass from lens.scene. The first lens's
+  // final pass covers the screen (the plain picture outside it); later ones only their own box.
+  const drawLens = (specs) => {
+    const width = canvas.width;
+    const height = canvas.height;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, lens.scene.texture);
     gl.generateMipmap(gl.TEXTURE_2D);
 
-    // Horizontal pass, only over the lens's box: the shape, plus the vertical blur's reach and a
-    // margin for the mip levels it reads.
-    const reachX = shape === 1 ? size * aspect : size * 1.25;
-    const reachY = size * 1.25;
-    const margin = Math.max(1, (sigma * 3) / 20) * 2 + 4 * pixelRatio;
-    const left = Math.max(0, Math.floor(center.x - reachX - margin));
-    const bottom = Math.max(0, Math.floor(center.y - reachY - sigma * 3 - margin));
-    const right = Math.min(width, Math.ceil(center.x + reachX + margin));
-    const top = Math.min(height, Math.ceil(center.y + reachY + sigma * 3 + margin));
-    gl.bindFramebuffer(gl.FRAMEBUFFER, lens.blurH.buffer);
-    gl.useProgram(lens.horizontal);
-    setShared(lens.horizontal);
-    gl.uniform1i(lens.at(lens.horizontal, 'uScene'), 0);
-    gl.uniform1f(lens.at(lens.horizontal, 'uMagnify'), Math.max(params.lensMagnify, 0) * s);
-    if (right > left && top > bottom) {
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(left, bottom, right - left, top - bottom);
+    specs.forEach((spec, index) => {
+      const { center, shape, size, aspect, sigma } = spec;
+      const setShared = (target) => {
+        const at = (name) => lens.at(target, name);
+        gl.uniform2f(at('uRes'), width, height);
+        gl.uniform1f(at('uPx'), pixelRatio);
+        gl.uniform2f(at('uCenter'), center.x, center.y);
+        gl.uniform1i(at('uShape'), shape);
+        gl.uniform1f(at('uSize'), size);
+        gl.uniform1f(at('uAspect'), aspect);
+        gl.uniform1f(at('uRound'), spec.round);
+        gl.uniform1f(at('uSigma'), sigma);
+        gl.uniform1f(at('uFalloff'), spec.falloff);
+        gl.uniform1f(at('uCurve'), spec.curve);
+        gl.uniform1i(at('uDir'), spec.dir);
+      };
+
+      // The lens's box: the shape, plus the vertical blur's reach and a margin for the mip
+      // levels it reads. The horizontal pass only runs inside it.
+      const reachX = shape === 1 ? size * aspect : size * 1.25;
+      const reachY = size * 1.25;
+      const margin = Math.max(1, (sigma * 3) / 20) * 2 + 4 * pixelRatio;
+      const whole = shape >= 4; // a mask shape: anywhere on the canvas
+      const left = whole ? 0 : Math.max(0, Math.floor(center.x - reachX - margin));
+      const bottom = whole ? 0 : Math.max(0, Math.floor(center.y - reachY - sigma * 3 - margin));
+      const right = whole ? width : Math.min(width, Math.ceil(center.x + reachX + margin));
+      const top = whole ? height : Math.min(height, Math.ceil(center.y + reachY + sigma * 3 + margin));
+      const hasBox = right > left && top > bottom;
+      if (!hasBox && index > 0) return;
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lens.blurH.buffer);
+      gl.useProgram(lens.horizontal);
+      setShared(lens.horizontal);
+      gl.uniform1i(lens.at(lens.horizontal, 'uScene'), 0);
+      gl.uniform1f(lens.at(lens.horizontal, 'uMagnify'), spec.magnify);
+      if (hasBox) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(left, bottom, right - left, top - bottom);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, lens.blurH.texture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.activeTexture(gl.TEXTURE0);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.useProgram(lens.final);
+      setShared(lens.final);
+      const at = (name) => lens.at(lens.final, name);
+      gl.uniform1i(at('uScene'), 0);
+      gl.uniform1i(at('uBlurH'), 1);
+      gl.uniform1i(at('uView'), spec.view);
+      gl.uniform1f(at('uGrain'), spec.grain);
+      gl.uniform1f(at('uGrainSize'), spec.grainSize);
+      const k = spec.animate ? Math.floor(gsap.ticker.time * 24) : 0;
+      gl.uniform2f(at('uSeed'), ((k + index * 7) * 37) % 1000, ((k + index * 7) * 91) % 1000);
+      gl.uniform1f(at('uFrost'), spec.frost);
+      gl.uniform1f(at('uRim'), spec.rim);
+      if (index > 0) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(left, bottom, right - left, top - bottom);
+      }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disable(gl.SCISSOR_TEST);
-    }
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, lens.blurH.texture);
-    gl.generateMipmap(gl.TEXTURE_2D);
-
-    // Final pass to the screen.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.useProgram(lens.final);
-    setShared(lens.final);
-    const at = (name) => lens.at(lens.final, name);
-    gl.uniform1i(at('uScene'), 0);
-    gl.uniform1i(at('uBlurH'), 1);
-    gl.uniform1i(at('uView'), Math.max(0, LENS_VIEWS.indexOf(params.lensView)));
-    gl.uniform1f(at('uGrain'), Math.max(params.lensGrain, 0) * s);
-    gl.uniform1f(at('uGrainSize'), Math.max(params.lensGrainSize, 0.5) * pixelRatio);
-    const k = params.lensGrainAnimate === true ? Math.floor(gsap.ticker.time * 24) : 0;
-    gl.uniform2f(at('uSeed'), (k * 37) % 1000, (k * 91) % 1000);
-    gl.uniform1f(at('uFrost'), Math.max(params.lensFrost, 0) * s);
-    gl.uniform1f(at('uRim'), Math.max(params.lensRim, 0) * s);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
     gl.useProgram(program);
   };
 
@@ -1718,7 +2034,7 @@ export function init() {
     const index = Math.max(0, VISOR_VIEWS.indexOf(params.visorView));
     return maskPreview && index === 0 ? VISOR_VIEWS.indexOf('masks over picture') : index;
   };
-  const MASK_VIEWS = { 6: ['display'], 7: ['rim'], 8: ['inner'], 9: ['outer'], 10: ['cast'], 11: ['outside'], 12: DERIVED_MASKS, 13: ['display'] };
+  const MASK_VIEWS = { 3: ['face'], 5: ['glass'], 6: ['display'], 7: ['rim'], 8: ['inner'], 9: ['outer'], 10: ['cast'], 11: ['outside'], 12: DERIVED_MASKS, 13: ['display'] };
   const masksInUse = () => {
     const used = new Set(MASK_VIEWS[viewIndex()] || []);
     if (revealLevel() > 0) cleanList(params.glassMask).forEach((name) => used.add(name));
@@ -1737,16 +2053,25 @@ export function init() {
   const fieldSigmas = (coverY) => {
     const perPct = (field.height * coverY) / 100;
     const p = (key) => Math.max(0, Number(params[key]) || 0);
+    const shapeNeed = params.glassShapeOn === true
+      ? Math.abs(Number(params.glassInset) || 0) + p('glassFeather') / 2 + p('glassNoise') + p('glassBlocks') : 0;
     const nearNeed = Math.max(p('maskInset') + p('maskInsetSoft') / 2,
-      Math.abs(Number(params.maskRimOffset) || 0) + p('maskRimWidth') / 2 + p('maskRimSoft'));
+      Math.abs(Number(params.maskRimOffset) || 0) + p('maskRimWidth') / 2 + p('maskRimSoft'), shapeNeed);
     const nearPct = Math.min(1.5, Math.max(0.3, nearNeed / 2));
-    const reach = Math.max(nearNeed, p('maskInnerReach'), p('maskOuterReach'), p('maskOutsideGap') + p('maskOutsideSoft') / 2);
+    // A lens shaped like the face or glass needs its falloff's depth (the face's single blur tops
+    // out at 2.5%, about 7% deep).
+    const lensNeed = (shape) => (lensMaskShape() === shape ? p('lensFalloff') : 0);
+    const faceNeed = Math.max(Math.abs(Number(params.faceInset) || 0) + p('faceFeather') / 2 + p('faceNoise') + p('faceBlocks'),
+      lensNeed(LENS_MASK_SHAPES.face) * 0.8);
+    const reach = Math.max(nearNeed, p('maskInnerReach'), p('maskOuterReach'), p('maskOutsideGap') + p('maskOutsideSoft') / 2,
+      lensNeed(LENS_MASK_SHAPES.glass));
     const texels = (pct) => Math.max(1, pct * perPct);
     const near = texels(nearPct);
     return {
       near,
       far: Math.max(near * 1.5, texels(reach / 2.5)),
       cast: texels(Math.max(p('maskCastSpread'), p('maskCastLength') / 16)),
+      face: texels(Math.min(2.5, Math.max(0.3, faceNeed / 2))),
       perPct,
     };
   };
@@ -1757,7 +2082,7 @@ export function init() {
     const width = Math.max(8, Math.round(video.videoWidth * FIELD_SCALE));
     const height = Math.max(8, Math.round((video.videoHeight / 2) * FIELD_SCALE));
     sizeField(width, height);
-    const key = `${latest}|${maskSource()}|${matteLevels().join(',')}|${sigma.near.toFixed(3)}|${sigma.far.toFixed(3)}|${sigma.cast.toFixed(3)}`;
+    const key = `${latest}|${maskSource()}|${matteLevels().join(',')}|${sigma.near.toFixed(3)}|${sigma.far.toFixed(3)}|${sigma.cast.toFixed(3)}|${sigma.face.toFixed(3)}`;
     if (key === field.key) return;
     field.key = key;
 
@@ -1773,10 +2098,10 @@ export function init() {
     gl.bindTexture(gl.TEXTURE_2D, frames[latest]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const reach = 3 * Math.max(sigma.near, sigma.far, sigma.cast);
+    const reach = 3 * Math.max(sigma.near, sigma.far, sigma.cast, sigma.face);
     gl.useProgram(field.blur);
     gl.uniform1i(field.blurAt.uSource, 0);
-    gl.uniform3f(field.blurAt.uSigma, sigma.near, sigma.far, sigma.cast);
+    gl.uniform4f(field.blurAt.uSigma, sigma.near, sigma.far, sigma.cast, sigma.face);
     gl.uniform1f(field.blurAt.uReach, reach);
     gl.uniform1f(field.blurAt.uStep, Math.max(1, reach / FIELD_TAPS));
     [[field.a, field.b, [1 / width, 0]], [field.b, field.a, [0, 1 / height]]].forEach(([from, to, dir]) => {
@@ -1794,11 +2119,14 @@ export function init() {
   const visorUniforms = (cover) => {
     // Masks first: they may remake the field, which uses its own programs and targets.
     const used = frameStacked && field ? masksInUse() : new Set();
-    const fieldOn = [...used].some((name) => DERIVED_MASKS.includes(name));
+    // A reshaped glass is rebuilt from the field, so any mask in use needs it then.
+    const fieldOn = [...used].some((name) => DERIVED_MASKS.includes(name)) || (params.glassShapeOn === true && used.size > 0)
+      || (params.faceShapeOn === true && used.has('face')) || lensMaskShape() > 0;
     if (fieldOn) {
       const sigma = fieldSigmas(cover[1]);
       updateField(sigma);
       gl.uniform3f(uniform.uFieldSigma, sigma.near, sigma.far, sigma.cast);
+      gl.uniform1f(uniform.uFaceSigma, sigma.face);
       gl.uniform1f(uniform.uFieldToPct, 1 / sigma.perPct);
       gl.activeTexture(gl.TEXTURE4);
       gl.bindTexture(gl.TEXTURE_2D, field.a.texture);
@@ -1814,6 +2142,16 @@ export function init() {
     gl.uniform4f(uniform.uMaskCast, Math.max(0, n('maskCastLength')), (n('maskCastAngle') * Math.PI) / 180,
       Math.max(0.05, n('maskCastCurve')), used.has('cast') && n('maskCastLength') > 0 ? 1 : 0);
 
+    gl.uniform4f(uniform.uGlassShape, params.glassShapeOn === true ? 1 : 0, n('glassInset'), Math.max(0, n('glassFeather')),
+      Math.max(0, n('glassNoise')) * glassNoiseLevel());
+    const block = Math.max(0, n('glassBlocks')) / 100;
+    gl.uniform4f(uniform.uGlassNoise, Math.max(0.1, n('glassNoiseSize')), n('glassNoiseSpeed'),
+      params.glassShapeOn === true && block > 0 ? (block * canvas.height) / canvas.width : 0, block);
+    gl.uniform4f(uniform.uFaceShape, params.faceShapeOn === true ? 1 : 0, n('faceInset'), Math.max(0, n('faceFeather')),
+      Math.max(0, n('faceNoise')) * faceNoiseLevel());
+    const faceBlock = Math.max(0, n('faceBlocks')) / 100;
+    gl.uniform4f(uniform.uFaceNoise, Math.max(0.1, n('faceNoiseSize')), n('faceNoiseSpeed'),
+      params.faceShapeOn === true && faceBlock > 0 ? (faceBlock * canvas.height) / canvas.width : 0, faceBlock);
     gl.uniform1f(uniform.uRimBand, params.maskRimMode === 'band' ? 1 : 0);
     const fxFlags = FX_MASKED.map((effect) => maskFlags(params[`${effect}Mask`]));
     gl.uniform4f(uniform.uFxAll, ...FX_MASKED.map((effect) => (cleanList(params[`${effect}Mask`]).length ? 0 : 1)));
@@ -1867,7 +2205,8 @@ export function init() {
 
   const draw = () => {
     if (!video.videoWidth || !canvas.width) return;
-    const withLens = lensActive();
+    const specs = lens ? lensSpecs() : [];
+    const withLens = specs.length > 0;
     gl.useProgram(program);
     // The picture's size: in the stacked file, one pane (half the frame's height).
     const paneHeight = video.videoHeight / (frameStacked ? 2 : 1);
@@ -1875,6 +2214,7 @@ export function init() {
     const cover = [canvas.width / (video.videoWidth * scale), canvas.height / (paneHeight * scale)];
     gl.uniform2f(uniform.uCover, cover[0], cover[1]);
     visorUniforms(cover); // before binding the lens's target: it may draw the mask field
+    gl.uniform1f(uniform.uLensMask, withLens ? lensMaskShape() : 0);
     if (withLens) {
       sizeTarget(lens.scene, canvas.width, canvas.height);
       sizeTarget(lens.blurH, canvas.width, canvas.height);
@@ -1913,7 +2253,7 @@ export function init() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, frames[latest]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (withLens) drawLens();
+    if (withLens) drawLens(specs);
   };
 
   // The split and interlace show only while they still read an older frame than the current one.
@@ -1988,13 +2328,18 @@ export function init() {
     }
     if (!hasFrame || lost || !visible || params.webglOn === false) return;
     const tear = tearUniforms();
-    const effectOn = rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
+    // A moving glass edge (its noise animates, or its drive changes it) redraws every tick too.
+    const edgeMoving = frameStacked && ((glassNoiseLevel() > 0.001
+      && (Number(params.glassNoiseSpeed) !== 0 || params.glassNoiseDrive !== 'always'))
+      || (faceNoiseLevel() > 0.001 && (Number(params.faceNoiseSpeed) !== 0 || params.faceNoiseDrive !== 'always')));
+    const effectOn = edgeMoving || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     // A driven color reveal or light layer fades in and out, so redraw while it changes.
     const reveal = frameStacked ? VISOR_LAYERS.reduce((sum, { id }) => sum + layerLevel(id), revealLevel()) : 0;
     const revealChanged = Math.abs(reveal - lastReveal) > 0.001;
     lastReveal = reveal;
-    if (effectOn || effectWasOn || revealChanged) draw();
+    if (effectOn || effectWasOn || revealChanged || drawWanted) draw();
+    drawWanted = false;
     effectWasOn = effectOn;
   });
 
@@ -2010,4 +2355,5 @@ export function init() {
     chooseSource();
     show();
   };
+  return true;
 }

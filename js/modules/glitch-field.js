@@ -19,8 +19,10 @@
  * `params` holds the live values; call `update()` after changing them.
  */
 
+import { startProgram, deferRenderer } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
 import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
+import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
 
 /* Where the field shows on the hero: everywhere, or cut to the glass matte (the stacked file's
    blue channel, through hero-glitch.js's matteBlack and matteWhite), so her face inside the
@@ -166,6 +168,7 @@ uniform sampler2D uMatte; // the hero's stacked frame, for the glass matte
 uniform vec2 uCover; // the share of the frame's pane the canvas shows
 uniform float uMask; // index in FIELD_MASKS (0 everywhere)
 uniform vec2 uMatteLv; // the glass matte's black and white points
+${MASK_SHAPE_GLSL}
 
 float faceAt(vec2 frag){
   vec2 v = (frag / uRes - .5) * uCover + .5;
@@ -255,31 +258,14 @@ void main(){
   // Cut to the glass, or to everything but it: transparent elsewhere (premultiplied).
   float a = 1.;
   if (uMask > .5) {
-    float g = uMask < 2.5 ? glassAt(frag) : faceAt(frag);
+    // Reshaped by the Glass shape or Face shape settings when they're on (mask-shape.js).
+    vec2 at = frag / uRes;
+    float g = uMask < 2.5 ? shapedMask(0.0, at, uCover, glassAt(frag)) : shapedMask(1.0, at, uCover, faceAt(frag));
     a = mod(uMask, 2.) > .5 ? g : 1. - g; // odd indices are inside
   }
   gl_FragColor = vec4(max(col, 0.) * a, a);
 }
 `;
-
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-}
-
-// Both programs read the triangle from attribute 0.
-function link(gl, vertex, fragmentSource) {
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  if (!fragment) return null;
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.bindAttribLocation(program, 0, 'aPos');
-  gl.linkProgram(program);
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
-}
 
 const locate = (gl, program, names) => Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)]));
 
@@ -294,11 +280,13 @@ export function createFieldRenderer(canvas, matte = null) {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
 
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  if (!vertex) return null;
-  const cellProgram = link(gl, vertex, cellSource);
-  const screenProgram = link(gl, vertex, screenSource);
-  if (!cellProgram || !screenProgram) return null;
+  // The programs compile in the background (core/gl-programs.js); until they are done the
+  // renderer draws nothing.
+  const programs = [cellSource, screenSource].map((fragment) => startProgram(gl, vertexSource, fragment));
+  return deferRenderer(gl, programs, ([cellProgram, screenProgram]) => buildFieldRenderer(canvas, gl, matte, cellProgram, screenProgram));
+}
+
+function buildFieldRenderer(canvas, gl, matte, cellProgram, screenProgram) {
 
   const shared = ['uTime', 'uBurst', 'uBoost', 'uSeed', 'uCutRate', 'uJitterFps', 'uDensity'];
   const cellUniform = locate(gl, cellProgram, [...shared, 'uGrid']);
@@ -331,6 +319,8 @@ export function createFieldRenderer(canvas, matte = null) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   let hasMatte = false;
   let matteDirty = true;
+  const shaper = createMaskShaper(gl); // reshapes the glass or face mask, as hero-glitch.js does
+  let frameCount = 0;
   let masked = false; // the last draw used the mask
   const stacked = () => matte instanceof HTMLVideoElement && matte.currentSrc.includes(STACK_FILE);
   function upload() {
@@ -343,6 +333,7 @@ export function createFieldRenderer(canvas, matte = null) {
     gl.activeTexture(gl.TEXTURE0);
     hasMatte = true;
     matteDirty = false;
+    frameCount += 1;
   }
 
   const renderer = { lost: false, draw, upload, markDirty: () => { matteDirty = true; } };
@@ -399,6 +390,18 @@ export function createFieldRenderer(canvas, matte = null) {
     gl.uniform2f(cellUniform.uGrid, grid.x, grid.y);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    // The mask needs the stacked file's matte pane. A reshaped mask's field is remade here,
+    // before the screen pass sets its own state.
+    const mask = stacked() ? Math.max(0, FIELD_MASKS.indexOf(settings.mask)) : 0;
+    masked = mask > 0;
+    if (masked) upload();
+    const useMask = masked && hasMatte ? mask : 0;
+    const paneWidth = matte?.videoWidth || 1;
+    const paneHeight = (matte?.videoHeight || 2) / 2;
+    const paneScale = Math.max(canvas.width / paneWidth, canvas.height / paneHeight);
+    const cover = [canvas.width / (paneWidth * paneScale), canvas.height / (paneHeight * paneScale)];
+    if (useMask) shaper.prepare(matteTex, frameCount, paneWidth, paneHeight, cover[1], maskTarget(useMask));
+
     // Pass 2: the screen.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -417,17 +420,10 @@ export function createFieldRenderer(canvas, matte = null) {
     gl.uniform1f(screenUniform.uGlow, settings.glow);
     gl.uniform1f(screenUniform.uVignette, settings.vignette);
     gl.uniform1f(screenUniform.uGrain, settings.grain);
-    // The mask needs the stacked file's matte pane.
-    const mask = stacked() ? Math.max(0, FIELD_MASKS.indexOf(settings.mask)) : 0;
-    masked = mask > 0;
-    if (masked) upload();
-    const useMask = masked && hasMatte ? mask : 0;
     gl.uniform1f(screenUniform.uMask, useMask);
     if (useMask) {
-      const width = matte.videoWidth || 1;
-      const height = (matte.videoHeight || 2) / 2;
-      const scale = Math.max(canvas.width / width, canvas.height / height);
-      gl.uniform2f(screenUniform.uCover, canvas.width / (width * scale), canvas.height / (height * scale));
+      gl.uniform2f(screenUniform.uCover, cover[0], cover[1]);
+      shaper.apply(screenProgram, 2, canvas.width, canvas.height);
       const black = Math.max(0, Number(glitch.matteBlack) || 0);
       gl.uniform2f(screenUniform.uMatteLv, black, Math.max(black + 0.01, Number(glitch.matteWhite) || 1));
       gl.uniform1i(screenUniform.uMatte, 1);

@@ -8,12 +8,15 @@ import './core/setup.js';
 import { init as initHeroVideo } from './modules/hero-video.js';
 import { init as initHeroGaze } from './modules/hero-gaze.js';
 import { init as initHeroGlitch } from './modules/hero-glitch.js';
+import { init as initParamTimeline } from './modules/param-timeline.js';
 import { init as initGlitchField } from './modules/glitch-field.js';
 import { init as initBitmapLayer } from './modules/bitmap-layer.js';
 import { init as initAsciiLayer } from './modules/ascii-layer.js';
 import { init as initFxTargets } from './modules/fx-targets.js';
+import { init as initGlass } from './modules/glass.js';
 import { init as initHeroNoise } from './modules/hero-noise.js';
 import { init as initCursor } from './modules/cursor.js';
+import { init as initScrollbar } from './modules/scrollbar.js';
 import { init as initMenuToggle } from './modules/menu-toggle.js';
 import { init as initNavExpand } from './modules/nav-expand.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
@@ -22,15 +25,18 @@ import { init as initHeroIntro } from './modules/hero-intro.js';
 import { init as initStatement } from './modules/statement.js';
 import { init as initPreloader } from './modules/preloader.js';
 
-initHeroGlitch(); // first: it picks the hero's video file (stacked or live) before the others wait on it
+initParamTimeline(); // before every effect's tick: keyed settings are applied first in each frame
+initHeroGlitch(); // first of the modules: it picks the hero's video file (stacked or live) before the others wait on it
 initHeroVideo();
 initHeroGaze();
 initGlitchField(); // after hero-glitch: it reads that module's drives each tick
 initBitmapLayer(); // likewise, and after the field so its canvas stacks above it
 initAsciiLayer(); // likewise, above the bitmap layer
+initGlass(); // the lens blur as glass on any element marked data-glass; after hero-glitch, which draws it over the hero
 initFxTargets(); // effects on any element marked data-fx; after hero-glitch, whose drives it reads
 initHeroNoise();
 initCursor();
+initScrollbar();
 initMenuToggle();
 initNavExpand();
 initNavBackdrop();

@@ -20,7 +20,9 @@
  * it under No glitch. Nothing is drawn while its strength is 0.
  */
 
+import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
+import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
 import { driveLevel, STACK_FILE, params as glitch } from './hero-glitch.js';
 
 /* Where the layer shows: everywhere, or cut to the glass matte (blue, through hero-glitch.js's
@@ -49,7 +51,7 @@ export const ASCII_SETS = {
 export const params = {
   on: true, // show the layer over the hero video
   drive: 'always', // what sets its strength (comma-separated DRIVES, as for the glitch effects)
-  opacity: 0.16, // 0 to 1; the layer's opacity at full strength
+  opacity: 0.19, // 0 to 1; the layer's opacity at full strength
   blend: 'plus-lighter', // CSS mix-blend-mode against the video
   mask: 'inside her face', // one of ASCII_MASKS
   backing: 0.16, // 0 to 1; black behind the glyphs inside the mask (0 the video shows between them)
@@ -92,6 +94,7 @@ uniform float uStacked, uCount, uBlack, uWhite, uGamma, uInvert, uCutoff, uDim, 
 uniform float uRate, uTime, uEffect, uMode, uDither, uDotSize, uDotRound, uDotScale, uMask, uBacking, uFootage;
 uniform vec2 uMatte; // the glass matte's black and white points
 uniform vec3 uInk;
+${MASK_SHAPE_GLSL}
 
 float hash(vec2 p, float s){ return fract(sin(dot(p, vec2(127.1, 311.7)) + s * 74.7) * 43758.5453); }
 
@@ -128,7 +131,8 @@ void main(){
   vec2 q = gl_FragCoord.xy / uRes;
   float a = 1.0;
   if (uMask > 0.5) {
-    float g = uMask < 2.5 ? glassAt(q) : faceAt(q);
+    // Reshaped by the Glass shape or Face shape settings when they're on (mask-shape.js).
+    float g = uMask < 2.5 ? shapedMask(0.0, q, uCover, glassAt(q)) : shapedMask(1.0, q, uCover, faceAt(q));
     a = mod(uMask, 2.0) > 0.5 ? g : 1.0 - g; // odd indices are inside
   }
   if (a < 0.004) discard;
@@ -187,13 +191,6 @@ void main(){
 }
 `;
 
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
-}
-
 let refresh = () => {};
 
 /* Re-applies `params`. */
@@ -209,15 +206,13 @@ export function init() {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return;
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  if (!vertex || !fragment) return;
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.bindAttribLocation(program, 0, 'aPos');
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+  // The program compiles in the background (core/gl-programs.js); the layer starts once it's done.
+  whenProgramsDone(gl, [startProgram(gl, vertexSource, fragmentSource)], ([program]) => {
+    if (program) build({ container, video, canvas, gl, program });
+  }, gsap.ticker);
+}
+
+function build({ container, video, canvas, gl, program }) {
   gl.useProgram(program);
   const uniform = Object.fromEntries(['uVideo', 'uAtlas', 'uRes', 'uCell', 'uCover', 'uStacked', 'uCount', 'uBlack',
     'uWhite', 'uGamma', 'uInvert', 'uCutoff', 'uDim', 'uDimLevel', 'uFlicker', 'uRate', 'uTime', 'uEffect', 'uMode',
@@ -241,6 +236,8 @@ export function init() {
     return texture;
   };
   const videoTex = makeTexture();
+  const shaper = createMaskShaper(gl); // reshapes the glass or face mask, as hero-glitch.js does
+  let frameCount = 0; // changes with each uploaded frame, so the shaper knows when to remake its field
   const atlasTex = makeTexture();
 
   // The atlas: every character of the set in a row, white on transparent, one cell each (cells
@@ -282,7 +279,9 @@ export function init() {
     pointerEvents: 'none',
     opacity: '0',
   });
-  const below = [...container.querySelectorAll(':scope > canvas')].pop();
+  // Above the other picture layers, under the grain (which may have been added first, since each
+  // layer is built when its shader is ready).
+  const below = [...container.querySelectorAll(':scope > canvas:not([data-layer="grain"])')].pop();
   if (below) below.after(canvas);
   else container.prepend(canvas);
 
@@ -303,6 +302,7 @@ export function init() {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     dirty = false;
     hasFrame = true;
+    frameCount += 1;
   };
   ['loadeddata', 'seeked'].forEach((type) => video.addEventListener(type, () => {
     dirty = true;
@@ -333,13 +333,15 @@ export function init() {
       canvas.width = w;
       canvas.height = h;
     }
-    gl.viewport(0, 0, w, h);
     updateAtlas();
 
     const isStacked = stacked();
     const paneW = video.videoWidth;
     const paneH = video.videoHeight / (isStacked ? 2 : 1);
     const scale = Math.max(w / paneW, h / paneH);
+    const maskIndex = isStacked ? Math.max(0, ASCII_MASKS.indexOf(params.mask)) : 0;
+    if (shaper.prepare(videoTex, frameCount, paneW, paneH, h / (paneH * scale), maskTarget(maskIndex))) gl.useProgram(program);
+    gl.viewport(0, 0, w, h);
     const cellH = Math.max(3, Number(params.size) || 12) * ratio;
     const dots = params.mode === 'dots';
     const still = reducedMotion.matches;
@@ -365,7 +367,8 @@ export function init() {
     gl.uniform1f(uniform.uDotSize, clamp(params.dotSize, 0.05, 1.5));
     gl.uniform1f(uniform.uDotRound, clamp(params.dotRound, 0, 1));
     gl.uniform1f(uniform.uDotScale, clamp(params.dotScale, 0, 1));
-    gl.uniform1f(uniform.uMask, isStacked ? Math.max(0, ASCII_MASKS.indexOf(params.mask)) : 0);
+    gl.uniform1f(uniform.uMask, maskIndex);
+    shaper.apply(program, 2, w, h);
     gl.uniform1f(uniform.uBacking, clamp(params.backing, 0, 1));
     gl.uniform1f(uniform.uFootage, clamp(params.footageColor, 0, 1));
     const black = Math.max(0, Number(glitch.matteBlack) || 0);
