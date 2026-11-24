@@ -26,7 +26,7 @@
 
 import { startProgram, deferRenderer } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
-import { driveLevel, STACK_FILE, STACK_COLS, STACK_ROWS, params as glitch } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, STACK_PANES, STACK_SIZE, stackPane, params as glitch } from './hero-glitch.js';
 
 /* Where the layer shows on the hero: everywhere, or cut to the glass matte (the stacked file's
    blue channel, through the same Levels as hero-glitch.js's masks: matteBlack, matteWhite), so
@@ -284,8 +284,8 @@ function buildBitmapRenderer(canvas, gl, source, stateProgram, screenProgram) {
   // pane; only that pane is read.
   const stacked = () => source instanceof HTMLVideoElement && source.currentSrc.includes(STACK_FILE);
   const sourceSize = () => ({
-    width: (source?.videoWidth || source?.naturalWidth || 1) / (stacked() ? STACK_COLS : 1),
-    height: (source?.videoHeight || source?.naturalHeight || 1) / (stacked() ? STACK_ROWS : 1),
+    width: stacked() ? stackPane(source, 0).width : (source?.videoWidth || source?.naturalWidth || 1),
+    height: stacked() ? stackPane(source, 0).height : (source?.videoHeight || source?.naturalHeight || 1),
   });
   const ready = () => source && (source instanceof HTMLVideoElement
     ? source.readyState >= 2 && !source.seeking
@@ -371,8 +371,13 @@ function buildBitmapRenderer(canvas, gl, source, stateProgram, screenProgram) {
     const { width, height } = sourceSize();
     const scale = Math.max(canvas.width / width, canvas.height / height);
     gl.uniform2f(stateUniform.uCover, canvas.width / (width * scale), canvas.height / (height * scale));
-    if (stacked()) gl.uniform4f(stateUniform.uPane, 1 / STACK_COLS, 1 / STACK_ROWS, 0, (STACK_ROWS - 1) / STACK_ROWS);
-    else gl.uniform4f(stateUniform.uPane, 1, 1, 0, 0);
+    if (stacked()) {
+      const [x, y, w, h] = STACK_PANES[0];
+      gl.uniform4f(stateUniform.uPane, w / STACK_SIZE[0], h / STACK_SIZE[1], x / STACK_SIZE[0], 1 - (y + h) / STACK_SIZE[1]);
+    }
+    else {
+      gl.uniform4f(stateUniform.uPane, 1, 1, 0, 0);
+    }
     gl.uniform1f(stateUniform.uTick, tick);
     gl.uniform1f(stateUniform.uDt, dt);
     gl.uniform1f(stateUniform.uRefresh, settings.refresh);

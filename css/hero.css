@@ -107,3 +107,25 @@ h1.intro-title {
     font-size: 14px;
     letter-spacing: 25px;
 }
+
+/* The hero picture is never enlarged past the footage's own size (the 2400 x 1080 color pane of
+   the stacked file): on larger screens it stays at 100% and is centred in the
+   space above the 90px band. The layers (picture canvas, overlays, grain, the video) set their
+   own inline box; these caps win over it. */
+.intro-video-container {
+  --hero-video-max-w: 2400px;
+  --hero-video-max-h: 1080px;
+}
+.intro-video-container > canvas,
+.intro-video-container > video {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 90px !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: calc(100% - 90px) !important;
+  max-width: var(--hero-video-max-w);
+  max-height: var(--hero-video-max-h);
+  margin: auto !important;
+}

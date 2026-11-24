@@ -23,7 +23,7 @@
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
-import { driveLevel, STACK_FILE, STACK_COLS, STACK_ROWS, params as glitch } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, stackPane, params as glitch } from './hero-glitch.js';
 
 /* Where the layer shows: everywhere, or cut to the glass matte (blue, through hero-glitch.js's
    matteBlack and matteWhite). Only the stacked file has the matte; on the live file it shows
@@ -336,8 +336,8 @@ function build({ container, video, canvas, gl, program }) {
     updateAtlas();
 
     const isStacked = stacked();
-    const paneW = video.videoWidth / (isStacked ? STACK_COLS : 1);
-    const paneH = video.videoHeight / (isStacked ? STACK_ROWS : 1);
+    const paneW = isStacked ? stackPane(video, 0).width : video.videoWidth;
+    const paneH = isStacked ? stackPane(video, 0).height : video.videoHeight;
     const scale = Math.max(w / paneW, h / paneH);
     const maskIndex = isStacked ? Math.max(0, ASCII_MASKS.indexOf(params.mask)) : 0;
     if (shaper.prepare(videoTex, frameCount, paneW, paneH, h / (paneH * scale), maskTarget(maskIndex))) gl.useProgram(program);

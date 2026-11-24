@@ -22,7 +22,7 @@
 
 import { startProgram, programsDone, linkedProgram } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
-import { params as glitch, driveLevel, STACK_ROWS, STACK_GLSL } from './hero-glitch.js';
+import { params as glitch, driveLevel, STACK_SIZE, STACK_GLSL } from './hero-glitch.js';
 
 const FIELD_SCALE = 0.25;
 const FIELD_TAPS = 32;
@@ -269,7 +269,7 @@ export function createMaskShaper(gl) {
       gl.bindTexture(gl.TEXTURE_2D, source);
       gl.uniform1i(extractAt.uVideo, 0);
       gl.uniform2f(extractAt.uTexel, 1 / width, 1 / height);
-      gl.uniform1f(extractAt.uPaneEdge, 1 / Math.max(paneHeight * STACK_ROWS, 1));
+      gl.uniform1f(extractAt.uPaneEdge, 1 / STACK_SIZE[1]);
       gl.uniform2f(extractAt.uLevels, black, white);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 

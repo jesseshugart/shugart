@@ -1,8 +1,8 @@
 {
-  "about": "Layout of gaze-stack-1600.mp4, the stacked scrub file for the visor hero. Fifth version (2026-11-24): a 2 x 2 grid (a column of four would pass the 2304 px height limit of many hardware H.264 decoders), with depth and its baked slopes. Built by Build/depth/build_stack.py from color-master.mov, subject-matte.mov, face-matte.mov (feathered: Gaussian blur, sigma 1.5 px at 2400 wide), visor-glass-matte.mov and Build/depth/out/depth_raw_vitl.npy. Kept locally: gaze-stack-1600-v4.mp4 (three panes in a column) and -v3 (two panes).",
+  "about": "Layout of gaze-stack-1600.mp4, the stacked scrub file for the visor hero. Sixth version (2026-11-24): the color master at its full 2400 x 1080, with the mattes and the depth (and its slopes) below at half size, 2400 x 1620 overall (inside common hardware H.264 decoder limits). Built by Build/depth/build_stack.py (the earlier 2 x 2 build is build_stack_grid.py). Kept locally: -v5 (2 x 2, 3200 x 1440), -v4, -v3.",
   "file": "gaze-stack-1600.mp4",
-  "width": 3200,
-  "height": 1440,
+  "width": 2400,
+  "height": 1620,
   "frames": 310,
   "frame_rate": "30000/1001 (stamped to match the FPS constant in hero-video.js; the source frames are 30 fps)",
   "encoding": "H.264 High, yuv420p, every frame a keyframe, CRF 18, no audio",
@@ -10,15 +10,15 @@
     "color": {
       "x": 0,
       "y": 0,
-      "width": 1600,
-      "height": 720,
-      "content": "color master: full color, ungraded, on the light gradient backdrop"
+      "width": 2400,
+      "height": 1080,
+      "content": "color master at its full size, ungraded, on the light gradient backdrop"
     },
     "mattes": {
-      "x": 1600,
-      "y": 0,
-      "width": 1600,
-      "height": 720,
+      "x": 0,
+      "y": 1080,
+      "width": 1200,
+      "height": 540,
       "channels": {
         "red": "subject matte: her silhouette including the tether",
         "green": "face matte: her face under the glass (the glass matte intersected with a hand-animated face edge, so it never extends outside the glass). From face-matte.mov, feathered in the build.",
@@ -26,42 +26,24 @@
       }
     },
     "depth": {
-      "x": 0,
-      "y": 720,
-      "width": 1600,
-      "height": 720,
-      "content": "depth from Video Depth Anything Large (CC-BY-NC-4.0), gray (read the green channel), near is white; one range over the whole clip, the subject's 2nd to 99.9th percentile of the model's inverse depth (1150 to 1978): the closest frames don't clip, the back of the helmet may sit at 0, the backdrop reads far, near 0. Upscaled from 1200 x 540 (bicubic)."
-    },
-    "slopes": {
-      "x": 1600,
-      "y": 720,
-      "width": 1600,
-      "height": 720,
-      "content": "the depth's slope, baked from the float depth after an edge-aware smoothing (bilateral: d 9, sigmaColor 0.03 depth units, sigmaSpace 3 px), central differences with replicated edges; a 9 px band inside her outline is first replaced by her inner surface carried outward, so her outline doesn't read as a cliff. Red across (rightward), green up the frame, in depth units (0 to 1) per pane height, 0.5 + 0.5 * slope / 5.323 (the 99th percentile inside her, away from her outline; STACK_SLOPE_SCALE in hero-glitch.js); blue 0.5. Measured: shading from these slopes after compression has a fine texture of 5.5, against 8.2 from the float depth and 40 from the 8-bit depth pane."
+      "x": 1200,
+      "y": 1080,
+      "width": 1200,
+      "height": 540,
+      "channels": {
+        "green": "depth from Video Depth Anything Large (CC-BY-NC-4.0), near is white, the subject's 2nd to 99.9th percentile (1150 to 1978), at the model's own 1200 x 540",
+        "red": "slope across (rightward), baked from the float depth after a 7 px band inside her outline is refilled from her inner surface and a bilateral smoothing; depth units per pane height, 0.5 + 0.5 * slope / 5.284",
+        "blue": "slope up the frame, the same way"
+      }
     }
   },
   "measured_after_compression": {
-    "subject_red": {
-      "mean_error_of_255": 0.6,
-      "pixels_on_wrong_side_of_edge_percent": 0.056
-    },
-    "face_green": {
-      "mean_error_of_255": 0.06,
-      "pixels_on_wrong_side_of_edge_percent": 0.009
-    },
-    "glass_blue": {
-      "mean_error_of_255": 0.18,
-      "pixels_on_wrong_side_of_edge_percent": 0.028
-    },
-    "note": "Measured on frames 40, 150 and 260 against each source pass at 1600 x 720 (face against its blurred pass).",
-    "depth": {
-      "mean_error_of_255": 0.29,
-      "p99_error_of_255": 2.0
-    },
-    "against_third_version": "color pane 0.92 of 255 mean, mattes 0.04 to 0.10: the same content re-encoded from the sources"
+    "slopes": "mean error 0.146, p99 0.93 (slope units, scale 5.28)",
+    "depth": "mean error 1.6 of 255 (it shares the pane with the slopes, so chroma subsampling mixes a little in)",
+    "note": "frame 150, inside her"
   },
   "visor_track": "visor-track.json: four corners, bounds and center of the full glass per frame, in 2400x1080 pixel coordinates.",
   "frames_note": "310 frames: three repeated frames at the segment join were removed from the 313-frame upscale. Pose timecodes tuned on the 312-frame live file may sit a few frames off after the 5 second mark.",
-  "readers": "Every reader takes its pane from STACK_COLS, STACK_ROWS and stackUv() in hero-glitch.js (pane 0 color, 1 mattes, 2 depth, 3 slopes, left to right, top to bottom).",
-  "size_bytes": 37107000
+  "readers": "Every reader takes its pane from STACK_PANES, stackPane() and the GLSL stackUv() in hero-glitch.js (pane 0 color, 1 mattes, 2 depth and slopes).",
+  "size_bytes": 45737000
 }

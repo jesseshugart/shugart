@@ -100,32 +100,41 @@ const LENS_MASK_RANGE = 20;
 export const LENS_DIRECTIONS = ['blur inside', 'blur at the edge'];
 export const LENS_VIEWS = ['composite', 'falloff mask', 'blur only', 'grain only'];
 
-/* The visor's stacked scrub file (VISOR-BRIEF.md, Assets delivered): 1600 x 1440, the color
-   master, the mattes (red subject, green her face under the glass, blue the whole glass), depth and its baked slopes, in a 2 x 2 grid (STACK_COLS, STACK_ROWS).
-   It is only ever shown through this canvas, which grades it; without WebGL, or with the
-   canvas off, the live black and white file plays instead. */
+/* The visor's stacked scrub file (VISOR-BRIEF.md, Assets delivered), 2400 x 1620: the color
+   master at its full 2400 x 1080 on top; below it, at half that size, the mattes (red subject,
+   green her face under the glass, blue the whole glass) and the depth pane (green the depth from
+   Video Depth Anything Large, near is white; red and blue its slopes across and up, baked from
+   the float depth, in depth units per pane height: 0.5 + 0.5 * slope / STACK_SLOPE_SCALE).
+   2400 x 1620 stays inside common hardware H.264 decoder limits. It is only ever shown through
+   this canvas, which grades it; without WebGL, or with the canvas off, the live black and white
+   file plays instead. Built by Build/depth/build_stack.py. */
 export const STACK_FILE = 'gaze-stack-1600.mp4';
-/* Its panes, in a 2 x 2 grid read left to right, top to bottom (3200 x 1440; a column of four
-   would pass the 2304 px height limit of many hardware H.264 decoders): 0 the color master,
-   1 the mattes (red subject, green her face under the glass, blue the glass), 2 depth (Video
-   Depth Anything Large, gray, near is white), 3 the depth's slopes, baked from the float depth
-   (red across, green up, in depth units per pane height: 0.5 + 0.5 * slope / STACK_SLOPE_SCALE).
-   Every reader takes its pane through stackUv() below, so a change of layout changes only this.
-   Built by Build/depth/build_stack.py. */
-export const STACK_COLS = 2;
-export const STACK_ROWS = 2;
-export const STACK_PANES = STACK_COLS * STACK_ROWS;
-export const STACK_SLOPE_SCALE = 5.323; // from build_stack.py's run (out/stack-depth-range.json)
-/* GLSL: a uv within a pane (0 to 1, y up) to a uv within the frame, for a pane numbered left to
-   right, top to bottom. Frames are uploaded flipped, so the top row is the top of the texture.
-   edge keeps the read off the seams between panes. */
+/* Its panes in pixels, [x, y, width, height] from the top left: 0 color, 1 mattes, 2 depth and
+   slopes. All three have the color master's proportions, so one cover fit serves them all.
+   Every reader takes its pane through stackPane() or the GLSL stackUv(), so a change of layout
+   changes only this. */
+export const STACK_SIZE = [2400, 1620];
+export const STACK_PANES = [[0, 0, 2400, 1080], [0, 1080, 1200, 540], [1200, 1080, 1200, 540]];
+export const STACK_SLOPE_SCALE = 5.284; // from build_stack.py's run (out/stack-depth-range.json)
+/* A pane of a frame, in the video's own pixels: { x, y, width, height } (y from the top). */
+export function stackPane(video, pane) {
+  const [x, y, w, h] = STACK_PANES[pane];
+  const kx = (video?.videoWidth || STACK_SIZE[0]) / STACK_SIZE[0];
+  const ky = (video?.videoHeight || STACK_SIZE[1]) / STACK_SIZE[1];
+  return { x: x * kx, y: y * ky, width: w * kx, height: h * ky };
+}
+const glslRect = (pane) => {
+  const [x, y, w, h] = STACK_PANES[pane];
+  const [W, H] = STACK_SIZE;
+  // In texture uv, y up (frames are uploaded flipped): left, bottom, width, height.
+  return `vec4(${(x / W).toFixed(6)}, ${(1 - (y + h) / H).toFixed(6)}, ${(w / W).toFixed(6)}, ${(h / H).toFixed(6)})`;
+};
+/* GLSL: a uv within a pane (0 to 1, y up) to a uv within the frame. edge (a share of the frame)
+   keeps the read off the seams between panes. */
 export const STACK_GLSL = `
 vec2 stackUv(vec2 v, float pane, float edge) {
-  vec2 size = vec2(1.0 / ${STACK_COLS}.0, 1.0 / ${STACK_ROWS}.0);
-  float col = mod(pane, ${STACK_COLS}.0);
-  float row = floor(pane / ${STACK_COLS}.0);
-  vec2 lo = vec2(col, ${STACK_ROWS}.0 - 1.0 - row) * size;
-  return clamp(lo + v * size, lo + edge, lo + size - edge);
+  vec4 r = pane < 0.5 ? ${glslRect(0)} : (pane < 1.5 ? ${glslRect(1)} : ${glslRect(2)});
+  return clamp(r.xy + v * r.zw, r.xy + edge, r.xy + r.zw - edge);
 }
 `;
 const STACK_SRC = `./assets/video/gaze-final/${STACK_FILE}`;
@@ -398,7 +407,7 @@ export const params = {
   relightAimFlip: false, // reverse the aim (cursor high: light from below)
   relightView: 'composite', // one of RELIGHT_VIEWS
   relightMode: 'color mask', // one of RELIGHT_MODES
-  relightMaskFrom: 1.0, // light level (light times Intensity) where color starts to show
+  relightMaskFrom: 1, // light level (light times Intensity) where color starts to show
   relightMaskTo: 2.3, // light level where it is fully shown
   relightMaskExposure: 0, // the revealed color's exposure, stops
   relightMaskSaturation: 1, // its saturation
@@ -689,8 +698,10 @@ const fragmentSource = `
   float depthAt(vec2 screen) {
     if (screen.x < 0.0 || screen.x > 1.0) return 0.0;
     vec2 uv = (screen - 0.5) * uCover + 0.5;
-    uv = stackUv(uv, 2.0, uPaneEdge);
-    return texture2D(uVideo, uv).g;
+    vec2 d = stackUv(uv, 2.0, uPaneEdge);
+    // The pane stores her depth carried past her outline (so the encoder sees no cliff); the
+    // subject matte puts the backdrop back far.
+    return texture2D(uVideo, d).g * texture2D(uVideo, stackUv(uv, 1.0, uPaneEdge)).r;
   }
 
   // The depth's slope at a point on screen, baked from the float depth (pane 3): across and up,
@@ -698,8 +709,8 @@ const fragmentSource = `
   vec2 slopeAt(vec2 screen) {
     if (screen.x < 0.0 || screen.x > 1.0) return vec2(0.0);
     vec2 uv = (screen - 0.5) * uCover + 0.5;
-    uv = stackUv(uv, 3.0, uPaneEdge);
-    return (texture2D(uVideo, uv).rg - 0.5) * ${(2 * STACK_SLOPE_SCALE).toFixed(3)};
+    uv = stackUv(uv, 2.0, uPaneEdge);
+    return (texture2D(uVideo, uv).rb - 0.5) * ${(2 * STACK_SLOPE_SCALE).toFixed(3)};
   }
 
   // Inverse error function (Giles' single precision approximation).
@@ -2532,8 +2543,9 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   // Remakes the field from the current frame when the frame or the blurs have changed. Leaves the
   // main program in use and the screen (or nothing) bound; the caller binds its own target after.
   const updateField = (sigma) => {
-    const width = Math.max(8, Math.round((video.videoWidth / STACK_COLS) * FIELD_SCALE));
-    const height = Math.max(8, Math.round((video.videoHeight / STACK_ROWS) * FIELD_SCALE));
+    const mattes = stackPane(video, 1);
+    const width = Math.max(8, Math.round(mattes.width * FIELD_SCALE * 2));
+    const height = Math.max(8, Math.round(mattes.height * FIELD_SCALE * 2));
     sizeField(width, height);
     const key = `${latest}|${maskSource()}|${matteLevels().join(',')}|${sigma.near.toFixed(3)}|${sigma.far.toFixed(3)}|${sigma.cast.toFixed(3)}|${sigma.face.toFixed(3)}`;
     if (key === field.key) return;
@@ -2662,8 +2674,9 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const withLens = specs.length > 0;
     gl.useProgram(program);
     // The picture's size: in the stacked file, one pane.
-    const paneWidth = video.videoWidth / (frameStacked ? STACK_COLS : 1);
-    const paneHeight = video.videoHeight / (frameStacked ? STACK_ROWS : 1);
+    const pane = frameStacked ? stackPane(video, 0) : { width: video.videoWidth, height: video.videoHeight };
+    const paneWidth = pane.width;
+    const paneHeight = pane.height;
     const scale = Math.max(canvas.width / paneWidth, canvas.height / paneHeight);
     const cover = [canvas.width / (paneWidth * scale), canvas.height / (paneHeight * scale)];
     gl.uniform2f(uniform.uCover, cover[0], cover[1]);

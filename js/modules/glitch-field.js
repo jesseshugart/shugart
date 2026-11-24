@@ -21,7 +21,7 @@
 
 import { startProgram, deferRenderer } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
-import { driveLevel, STACK_FILE, STACK_COLS, STACK_ROWS, params as glitch } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, stackPane, params as glitch } from './hero-glitch.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
 
 /* Where the field shows on the hero: everywhere, or cut to the glass matte (the stacked file's
@@ -396,8 +396,8 @@ function buildFieldRenderer(canvas, gl, matte, cellProgram, screenProgram) {
     masked = mask > 0;
     if (masked) upload();
     const useMask = masked && hasMatte ? mask : 0;
-    const paneWidth = (matte?.videoWidth || STACK_COLS) / STACK_COLS;
-    const paneHeight = (matte?.videoHeight || STACK_ROWS) / STACK_ROWS;
+    const paneWidth = stackPane(matte, 0).width;
+    const paneHeight = stackPane(matte, 0).height;
     const paneScale = Math.max(canvas.width / paneWidth, canvas.height / paneHeight);
     const cover = [canvas.width / (paneWidth * paneScale), canvas.height / (paneHeight * paneScale)];
     if (useMask) shaper.prepare(matteTex, frameCount, paneWidth, paneHeight, cover[1], maskTarget(useMask));

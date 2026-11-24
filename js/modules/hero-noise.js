@@ -31,7 +31,7 @@
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap, MOTION } from '../core/setup.js';
 import { parseTimecode } from './hero-video.js';
-import { STACK_FILE, STACK_COLS, STACK_ROWS } from './hero-glitch.js';
+import { STACK_FILE, stackPane } from './hero-glitch.js';
 
 /* The effect groups that have a time-range set, and the values each one swaps. */
 export const RANGES = {
@@ -244,11 +244,10 @@ function build({ container, canvas, gl, program }) {
   const stacked = () => video && video.currentSrc.includes(STACK_FILE);
   const copyDepth = () => {
     if (!stacked() || video.readyState < 2 || video.seeking || video.currentTime === copiedTime) return;
-    const paneW = video.videoWidth / STACK_COLS;
-    const paneH = video.videoHeight / STACK_ROWS;
-    // Pane 2 (depth) is the second row's first column; pane 1 (mattes) the first row's second.
-    copyContext.drawImage(video, 0, paneH, paneW, paneH, 0, 0, COPY_W, COPY_H);
-    copyContext.drawImage(video, paneW, 0, paneW, paneH, COPY_W, 0, COPY_W, COPY_H);
+    const depth = stackPane(video, 2);
+    const mattes = stackPane(video, 1);
+    copyContext.drawImage(video, depth.x, depth.y, depth.width, depth.height, 0, 0, COPY_W, COPY_H);
+    copyContext.drawImage(video, mattes.x, mattes.y, mattes.width, mattes.height, COPY_W, 0, COPY_W, COPY_H);
     gl.bindTexture(gl.TEXTURE_2D, depthTexture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, copy);
     copiedTime = video.currentTime;
@@ -258,8 +257,7 @@ function build({ container, canvas, gl, program }) {
   // The share of a pane the canvas shows, as the hero canvas covers it.
   const coverOf = () => {
     if (!video || !video.videoWidth || !canvas.width) return [1, 1];
-    const paneW = video.videoWidth / STACK_COLS;
-    const paneH = video.videoHeight / STACK_ROWS;
+    const { width: paneW, height: paneH } = stackPane(video, 0);
     const scale = Math.max(canvas.width / paneW, canvas.height / paneH);
     return [canvas.width / (paneW * scale), canvas.height / (paneH * scale)];
   };
