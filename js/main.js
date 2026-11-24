@@ -17,6 +17,7 @@ import { init as initGlass } from './modules/glass.js';
 import { init as initHeroNoise } from './modules/hero-noise.js';
 import { init as initCursor } from './modules/cursor.js';
 import { init as initScrollbar } from './modules/scrollbar.js';
+import { init as initFluidCursor } from './modules/fluid-cursor.js';
 import { init as initMenuToggle } from './modules/menu-toggle.js';
 import { init as initNavExpand } from './modules/nav-expand.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
@@ -37,6 +38,7 @@ initFxTargets(); // effects on any element marked data-fx; after hero-glitch, wh
 initHeroNoise();
 initCursor();
 initScrollbar();
+initFluidCursor(); // the cursor trail over the page (pixels or smoke)
 initMenuToggle();
 initNavExpand();
 initNavBackdrop();

@@ -39,6 +39,7 @@
  */
 
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
+import { trail } from './fluid-cursor.js';
 import { gsap, reducedMotion } from '../core/setup.js';
 import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion } from './hero-video.js';
 import { POSES, params as gaze } from './hero-gaze.js';
@@ -85,6 +86,10 @@ export const RELIGHT_VIEWS = ['composite', 'surface', 'light only', 'shadows onl
 export const RELIGHT_MODES = ['light', 'color mask', 'light and color'];
 /* Where Relight's light comes from: a point at the cursor, or a sun whose direction the cursor's
    place on the screen sets (high: from above, shining south). */
+/* What Relight's light does when the cursor leaves the window: stays where the cursor left and
+   dims out, as if off into the distance (fade out); goes out past the nearest edge (stay off);
+   or glides back to its rest position (rest). */
+export const RELIGHT_LEAVES = ['fade out', 'stay off', 'rest'];
 export const RELIGHT_AIMS = ['at the cursor', 'aimed by the cursor'];
 
 /* The objects the Lens blur effect can take the shape of (its Objects choice). The geometric
@@ -236,8 +241,8 @@ export const params = {
   // The grade defaults were fitted to the live file (within about 2 of 255 on her).
   gradeBlack: 0.1, // Levels input black point, 0 to 1
   gradeWhite: 0.98, // Levels input white point
-  gradeGamma: 0.56, // under 1 darkens the mid tones
-  gradeOut: 0.44, // Levels output white: the brightest the picture gets
+  gradeGamma: 0.55, // under 1 darkens the mid tones
+  gradeOut: 0.38, // Levels output white: the brightest the picture gets
   // Background: everything outside her and the visor (not the subject matte, not the glass).
   // Applied after the black and white grade; Backdrop above is its brightness.
   heroSides: 'page', // one of HERO_SIDES
@@ -260,7 +265,7 @@ export const params = {
   bgDarkenX: 50, // radial: centre, % across
   bgDarkenY: 50, // radial: centre, % down
   bgDarkenSize: 'farthest-corner', // radial: one of DARKEN_SIZES
-  backdrop: 1.01, // brightness of everything outside the subject matte, against the graded value (1 unchanged)
+  backdrop: 0.82, // brightness of everything outside the subject matte, against the graded value (1 unchanged)
   visorView: 'composite', // one of VISOR_VIEWS; the others are for tuning
   revealOn: true, // the footage's own color returns on the glass (the visor matte)
   revealAmount: 1, // 0 to 1; how much color returns there
@@ -298,7 +303,7 @@ export const params = {
   // own distance field (the field's alpha channel). Like the glass shape, this canvas only.
   faceShapeOn: true,
   faceInset: 1.65, // how far the face's edge moves inward (+, contracts) or outward (-)
-  faceFeather: 4.25, // width of its soft edge
+  faceFeather: 3.7, // width of its soft edge
   faceNoise: 0, // edge noise: how far moving noise pushes the edge in and out
   faceNoiseSize: 0.7, // edge noise: size of its bumps
   faceNoiseSpeed: 0.5, // edge noise: how fast it moves (0 holds it still)
@@ -315,8 +320,8 @@ export const params = {
   maskOuterReach: 0.1, // outer falloff: 1 at the edge, 0 this far outside
   maskOuterCurve: 2, // outer falloff: as the inner curve
   maskOutsideGap: 0, // outside: starts this far out from the glass's edge
-  maskOutsideSoft: 0.9, // outside: width of its soft edge (0 follows the matte's own edge)
-  maskCastLength: 14.5, // face cast: how far down the light carries
+  maskOutsideSoft: 0, // outside: width of its soft edge (0 follows the matte's own edge)
+  maskCastLength: 17.5, // face cast: how far down the light carries
   maskCastSpread: 0, // face cast: blur of the cast shape, so it spreads as it falls
   maskCastAngle: -40, // face cast: degrees from straight down (+ toward her right of screen)
   maskCastCurve: 2.3, // face cast: fade along its length; over 1 fades sooner
@@ -342,7 +347,7 @@ export const params = {
   timeSplitOn: true, // red and blue come from earlier frames than green, so motion leaves color ghosts
   timeSplitFrames: 8, // how many video frames blue trails green (red trails half as far); merges at rest
   timeSplitDrive: 'always',
-  timeSplitMask: 'glass', // VISOR_MASKS it is limited to (comma-separated); empty runs it everywhere
+  timeSplitMask: 'display', // VISOR_MASKS it is limited to (comma-separated); empty runs it everywhere
   interlaceOn: false, // alternate rows show the current frame and an earlier one; combs apart in motion
   interlaceFrames: 2, // how many video frames behind the alternate rows are; they catch up at rest
   interlaceRows: 3, // css pixels per row
@@ -450,21 +455,24 @@ export const params = {
   // cursor light can shape her. Her only (the subject matte). Stacked file only.
   relightOn: true,
   relightDrive: 'always',
-  relightIntensity: 2.6, // the light's strength
+  relightIntensity: 3.25, // the light's strength
   relightColor: '#fff1e2', // its color
-  relightAmbient: 0.35, // how bright her unlit side stays (1 leaves the footage's own lighting)
-  relightHeight: 0.18, // the light's height above her, in hero heights
-  relightSize: 0.12, // the light's radius, hero heights: 0 a point (hard, splotchy), larger a soft box
-  relightRadius: 0.9, // falloff distance, in hero heights
-  relightRelief: 0.25, // how deep her depth range is, in hero heights (more: stronger shading)
-  relightDetail: 0, // fine detail from the picture's brightness (pores, edges, lips)
+  relightAmbient: 1, // how bright her unlit side stays (1 leaves the footage's own lighting)
+  relightHeight: 0.47, // the light's height above her, in hero heights
+  relightSize: 0.23, // the light's radius, hero heights: 0 a point (hard, splotchy), larger a soft box
+  relightRadius: 1.09, // falloff distance, in hero heights
+  relightRelief: 0.45, // how deep her depth range is, in hero heights (more: stronger shading)
+  relightDetail: 0.38, // fine detail from the picture's brightness (pores, edges, lips)
   relightBaked: true, // the surface from the slopes baked from the float depth (smooth, crisp edges); off works them out from the 8-bit depth
   relightSmooth: 2, // css px the surface is smoothed over: more keeps only the broad forms (the 8-bit way needs about 12)
-  relightSpecular: 0.3, // highlight strength
-  relightShininess: 28, // highlight tightness
-  relightShadow: 0.75, // shadow strength
-  relightSoftness: 0.015, // shadow edge softness, in hero heights
+  relightSpecular: 0.82, // highlight strength
+  relightShininess: 63, // highlight tightness
+  relightShadow: 0.35, // shadow strength
+  relightSoftness: 0.021, // shadow edge softness, in hero heights
   relightSteps: 14, // shadow samples toward the light (up to 24)
+  relightLeave: 'fade out', // one of RELIGHT_LEAVES
+  relightFadeOut: 1.4, // seconds the light takes to dim out when the cursor leaves (fade out)
+  relightFadeIn: 0.5, // seconds it takes to come back up when the cursor returns
   relightFollow: true, // the light follows the cursor (fine pointers); else it sits at X and Y
   relightX: 0.3, // rest position, 0 left to 1 right (also where it goes when the pointer leaves)
   relightY: 0.3, // 0 top to 1 bottom
@@ -474,20 +482,35 @@ export const params = {
   relightAimFlip: false, // reverse the aim (cursor high: light from below)
   relightView: 'composite', // one of RELIGHT_VIEWS
   relightMode: 'color mask', // one of RELIGHT_MODES
-  relightMaskFrom: 1, // light level (light times Intensity) where color starts to show
-  relightMaskTo: 2.3, // light level where it is fully shown
+  relightMaskFrom: 1.57, // light level (light times Intensity) where color starts to show
+  relightMaskTo: 2.5, // light level where it is fully shown
   relightMaskExposure: 0, // the revealed color's exposure, stops
   relightMaskSaturation: 1, // its saturation
   relightMaskAbove: true, // shown at full strength over the page's darken overlay
-  relightMaskTone: 0.25, // 0: the color at the grey treatment's own brightness (hue and saturation only, no heavy lights or darks); 1: the footage's own lighting
+  relightMaskTone: 0.37, // 0: the color at the grey treatment's own brightness (hue and saturation only, no heavy lights or darks); 1: the footage's own lighting
   relightMaskSpecular: 0, // how much the highlight shapes the mask (it opens most where surfaces catch the light); nothing is added as light
   relightMaskCurve: 1, // mask contrast: above 1 keeps the reveal on the brightest, most squarely lit surfaces
-  relightMaskSurface: 0.5, // how much her forms shape the light for the mask: 0 a pool fading with distance only, 1 fully shaped
+  relightMaskBlur: 10, // lens blur on the mask, css px (0 off); only in the band at the bottom
+  relightMaskBlurTop: 27, // the band's top, % of the hero's height from the bottom
+  relightMaskBlurFeather: 20, // % over which the blur fades out below Top
+  relightMaskBlurNoise: 1, // 0 smooth, 1 grainy (the samples spread by noise)
+  relightMaskBlurAnimate: false, // the noise changes every frame
+  relightMaskBlurSamples: 10, // samples (up to 16; each reads the mask again)
+  relightMaskSurface: 0.27, // how much her forms shape the light for the mask: 0 a pool fading with distance only, 1 fully shaped
   // Pixel reveal: the cursor uncovers the footage's color behind the black and white grade
   // through a grid of square cells pinned to the screen. Each cell remembers how close and how
   // recently the cursor passed (the trail, 0 to 1); each object (background, her, the glass,
   // her face) shows its color where the trail passes its own threshold (reach: 1 opens wide
   // around the cursor, near 0 only right under it) at its own amount. Stacked file only.
+  // Trail reveal: the cursor trail (fluid-cursor.js) as a mask; where its cells are, the black
+  // and white lifts and the footage's color shows. Per region amounts, like the pixel reveal.
+  trailOn: true,
+  trailGain: 1.6, // mask strength from the trail's density
+  trailTone: 0.25, // 0 the color at the grey's brightness, 1 the footage's own lighting
+  trailExposure: 0, // stops
+  trailSaturation: 1,
+  trailAbove: true, // shown at full strength over the darken overlay
+  trailBg: 1, trailSubject: 1, trailGlass: 1, trailFace: 1, // per region amounts
   pixOn: false,
   pixDrive: 'always',
   pixCell: 14, // cell size, css px
@@ -694,7 +717,9 @@ const fragmentSource = `
   uniform float uRelightBaked; // 1: slopes from the baked pane
   uniform float uRelightSize; // the light's radius, hero heights (0 a point)
   uniform vec2 uRelightMaskShape; // highlight in the mask, contrast curve
-  uniform vec4 uRelightAim; // aimed (0/1), tilt (radians), flip (1 or -1), 0
+  uniform vec4 uRelightBlur; // mask lens blur: radius (device px), samples, band top, feather (0 to 1 from the bottom)
+  uniform vec2 uRelightBlurNoise; // noise amount, seed
+  uniform vec4 uRelightAim; // aimed (0/1), tilt (radians), flip (1 or -1), presence (the fade out, 0 to 1)
   uniform vec4 uRelightMask; // mode (RELIGHT_MODES index), from, to, above the darken overlay
   uniform vec4 uRelightMaskColor; // exposure gain, saturation, tone, surface shaping
   uniform sampler2D uPixTrail; // the pixel reveal's trail, one texel per cell, row 0 at the bottom
@@ -702,6 +727,11 @@ const fragmentSource = `
   uniform vec4 uPixObj; // amount per object: background, her, glass, face
   uniform vec4 uPixReach; // reach per object
   uniform vec4 uPixLook; // dither, flicker share, flicker rate, 0
+  uniform sampler2D uTrail; // the cursor trail's canvas (unit 6); its alpha is the mask
+  uniform vec4 uTrailMap; // hero uv to trail uv: offset x, scale x, offset y, scale y
+  uniform vec4 uTrailOn; // strength (0 skips), gain, tone, above the darken overlay
+  uniform vec4 uTrailObj; // background, her, glass, face
+  uniform vec2 uTrailColor; // exposure gain, saturation
   uniform vec4 uPixColor; // exposure gain, saturation, above the darken overlay, strength (0 skips)
   uniform float uLensMask; // 0, or the lens's mask shape (LENS_MASK_SHAPES): its distance goes in the alpha
   uniform vec3 uFieldSigma; // each channel's blur, in field texels
@@ -1020,9 +1050,9 @@ const fragmentSource = `
     return sum / 10.0;
   }
   // Applies the cursor light to s (the graded picture) where she is (k, the subject matte).
-  vec3 relight(vec3 s, vec2 uv, float k, vec3 color) {
-    float aspect = uResolution.x / max(uResolution.y, 1.0);
-    vec2 px = 1.0 / max(uResolution, vec2(1.0));
+  // Relight's facing at a point: the slope of the depth (baked, or from the 8-bit depth), plus
+  // fine detail from the picture's brightness.
+  vec3 relightNormal(vec2 uv, float aspect, vec2 px) {
     // Facing from the slope of a smoothed depth, over the smoothing radius, so the depth's 8-bit
     // steps and compression ripples don't read as topology.
     vec2 r = px * max(uRelightSmooth, 1.0);
@@ -1045,9 +1075,10 @@ const fragmentSource = `
     float lx = lumaOf(sampleFrom(uVideo, uv + vec2(e.x, 0.0))) - lumaOf(sampleFrom(uVideo, uv - vec2(e.x, 0.0)));
     float ly = lumaOf(sampleFrom(uVideo, uv + vec2(0.0, e.y))) - lumaOf(sampleFrom(uVideo, uv - vec2(0.0, e.y)));
     slope += vec2(lx, ly) * uRelightGeo.y * 6.0;
-    vec3 n = normalize(vec3(-slope, 1.0));
-
-    vec3 p = surfaceAt(uv, aspect);
+    return normalize(vec3(-slope, 1.0));
+  }
+  // Where the light sits for a surface point p (at the cursor, or aimed by it).
+  vec3 relightLight(vec3 p, float aspect) {
     vec3 lightPos = vec3(uRelightPos.x * aspect, uRelightPos.y, uRelightGeo.x + uRelightPos.z);
     if (uRelightAim.x > 0.5) {
       // Aimed: the cursor's offset from the screen's centre sets the direction the light comes
@@ -1059,6 +1090,42 @@ const fragmentSource = `
       vec3 from = vec3(across * sin(lean), cos(lean));
       lightPos = p + from * length(lightPos - p);
     }
+    return lightPos;
+  }
+  // The color mask at a point, 0 to 1 (see relight()), with the subject matte there.
+  float relightMaskAt(vec2 uv, float aspect, vec2 px) {
+    vec3 n = relightNormal(uv, aspect, px);
+    vec3 p = surfaceAt(uv, aspect);
+    vec3 lightPos = relightLight(p, aspect);
+    vec3 toLight = lightPos - p;
+    float dist = length(toLight);
+    vec3 axis = toLight / max(dist, 0.0001);
+    vec3 side = normalize(cross(axis, abs(axis.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(axis, side);
+    float diffuse = 0.0;
+    float spec = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float f = (float(i) + 0.5) / 8.0;
+      float a = float(i) * 2.3999632;
+      vec3 l = normalize(lightPos + (side * cos(a) + up * sin(a)) * sqrt(f) * uRelightSize - p);
+      diffuse += max(dot(n, l), 0.0);
+      spec += pow(max(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 0.0), max(uRelight.w, 1.0));
+    }
+    diffuse /= 8.0;
+    spec = spec / 8.0 * uRelight.z;
+    float falloff = 1.0 / (1.0 + pow(dist / max(uRelightGeo.z, 0.01), 2.0));
+    float level = (mix(1.0, diffuse, uRelightMaskColor.w) + spec * uRelightMaskShape.x) * falloff * uRelight.x;
+    return pow(smoothstep(uRelightMask.y, max(uRelightMask.z, uRelightMask.y + 0.001), level), max(uRelightMaskShape.y, 0.05))
+      * mattesAt(uv).r;
+  }
+
+  vec3 relight(vec3 s, vec2 uv, float k, vec3 color) {
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
+    vec2 px = 1.0 / max(uResolution, vec2(1.0));
+    vec3 n = relightNormal(uv, aspect, px);
+
+    vec3 p = surfaceAt(uv, aspect);
+    vec3 lightPos = relightLight(p, aspect);
     vec3 toLight = lightPos - p;
     float dist = length(toLight);
     // An area light: light and highlight averaged over 8 points on a disc of Light size (a
@@ -1095,11 +1162,29 @@ const fragmentSource = `
     }
     float shadow = mix(1.0, lit, uRelightShadow.x);
 
+    k *= uRelightAim.w; // fading out: the whole effect dims evenly, after the mask's thresholds
     float light = diffuse * falloff * shadow;
     // The color mask: the light's brightness alone (how squarely each surface faces it and how
     // far it is), no shadow and no highlight; brightest is most transparent, 0 to 1.
     float level = (mix(1.0, diffuse, uRelightMaskColor.w) + spec * uRelightMaskShape.x) * falloff * uRelight.x;
     float mask = pow(smoothstep(uRelightMask.y, max(uRelightMask.z, uRelightMask.y + 0.001), level), max(uRelightMaskShape.y, 0.05)) * k;
+    // Mask lens blur: in the band at the bottom of the hero (full below Top minus Feather, none
+    // above Top), the mask is averaged over a disc, like an out of focus lens, its samples turned
+    // and spread by noise (a golden-angle spiral). Only the mask: the picture stays sharp.
+    float blurBand = 1.0 - smoothstep(uRelightBlur.z - uRelightBlur.w, uRelightBlur.z, uv.y);
+    float blurRadius = uRelightBlur.x * blurBand;
+    if (blurRadius > 0.5 && k > 0.0) {
+      float n1 = hash(gl_FragCoord.xy + uRelightBlurNoise.y);
+      float turn = n1 * 6.2831853 * uRelightBlurNoise.x;
+      float sum = mask;
+      for (int i = 0; i < 16; i++) {
+        if (float(i) >= uRelightBlur.y) break;
+        float kk = (float(i) + mix(0.5, fract(n1 * 7.13 + float(i) * 0.618), uRelightBlurNoise.x)) / uRelightBlur.y;
+        float ang = float(i) * 2.3999632 + turn;
+        sum += relightMaskAt(uv + vec2(cos(ang), sin(ang)) * sqrt(kk) * blurRadius * px, aspect, px);
+      }
+      mask = sum / (uRelightBlur.y + 1.0);
+    }
     if (uRelightShadow.z > 0.5 && uRelightShadow.z < 1.5) return n * 0.5 + 0.5;
     if (uRelightShadow.z > 1.5 && uRelightShadow.z < 2.5) return uRelightColor * (light * uRelight.x + spec * falloff * shadow) * k;
     if (uRelightShadow.z > 2.5 && uRelightShadow.z < 3.5) return vec3(shadow) * k;
@@ -1188,6 +1273,23 @@ const fragmentSource = `
     }
 
     // Pixel reveal: the footage's own color in the cells the cursor's trail opens, under the lights.
+    // Trail reveal: the cursor trail's cells uncover the footage's color.
+    if (uTrailOn.x > 0.0) {
+      vec2 tuv = vec2(uTrailMap.x + uv.x * uTrailMap.y, uTrailMap.z + uv.y * uTrailMap.w);
+      float tm = clamp(texture2D(uTrail, tuv).a * uTrailOn.y, 0.0, 1.0);
+      float wFace = m.face;
+      float wGlass = m.glass * (1.0 - m.face);
+      float wHer = m.subject * (1.0 - m.glass);
+      float wBack = 1.0 - max(m.subject, m.glass);
+      tm *= dot(vec4(wBack, wHer, wGlass, wFace), uTrailObj) * uTrailOn.x;
+      if (tm > 0.0) {
+        vec3 ratio = mix(vec3(1.0), color / max(lumaOf(color), 0.004), uTrailColor.y);
+        vec3 tinted = lumaOf(s) * ratio;
+        vec3 own = mix(vec3(lumaOf(color)), color, uTrailColor.y);
+        vec3 c = clamp(mix(tinted, own, uTrailOn.z) * uTrailColor.x, 0.0, 1.0);
+        s = layerOver(s, c, tm, 0.0, uTrailOn.w);
+      }
+    }
     float px = pixelReveal(m);
     if (px > 0.0) {
       vec3 c = color * uPixColor.x;
@@ -1901,11 +2003,12 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uRelightMaskColor', 'uRelightAim', 'uRelightMaskShape', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uRelightMaskColor', 'uRelightAim', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
   gl.uniform1i(gl.getUniformLocation(program, 'uPixTrail'), 5);
+  gl.uniform1i(gl.getUniformLocation(program, 'uTrail'), 6);
 
   // Visor mask field (see fieldExtractSource): two render targets at FIELD_SCALE of the pane,
   // half float where it can be rendered to (WebGL 2 with EXT_color_buffer_float), else 8 bit.
@@ -2106,11 +2209,34 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const steerLight = () => {
     let x = Number(params.relightX);
     let y = Number(params.relightY);
-    if (params.relightFollow === true && finePointer.matches && cursorInside && pointerClient) {
+    // Over the page's scrollbar the light holds where the cursor last was on the page (the
+    // pointer often crosses it on the way out or in at the right edge), rather than resting.
+    if (params.relightFollow === true && finePointer.matches && (cursorInside || (overScrollbar && !pointerOutside)) && pointerClient) {
       const box = canvas.getBoundingClientRect();
       if (box.width && box.height) {
         x = (pointerClient.x - box.left) / box.width;
         y = (pointerClient.y - box.top) / box.height;
+      }
+    } else if (params.relightFollow === true && params.relightLeave === 'fade out' && pointerOutside && pointerClient) {
+      // Fading out: the light stays where the cursor left while it dims.
+      const box = canvas.getBoundingClientRect();
+      if (box.width && box.height) {
+        x = (pointerClient.x - box.left) / box.width;
+        y = (pointerClient.y - box.top) / box.height;
+      }
+    } else if (params.relightFollow === true && params.relightLeave === 'stay off' && pointerOutside && pointerClient) {
+      // Left the window: out past the edge nearest where the cursor left, until it returns.
+      const box = canvas.getBoundingClientRect();
+      if (box.width && box.height) {
+        x = (pointerClient.x - box.left) / box.width;
+        y = (pointerClient.y - box.top) / box.height;
+        const edges = [x, 1 - x, y, 1 - y];
+        const nearest = edges.indexOf(Math.min(...edges));
+        const OUT = 0.6; // a share of the picture past the edge, beyond the light's reach
+        if (nearest === 0) x = -OUT;
+        else if (nearest === 1) x = 1 + OUT;
+        else if (nearest === 2) y = -OUT;
+        else y = 1 + OUT;
       }
     }
     const lag = Math.max(0, Number(params.relightLag) || 0);
@@ -2132,12 +2258,18 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       Object.assign(lightPos, lightTarget);
     }
   };
+  // The light's presence, 0 to 1: dims when the cursor leaves the window (fade out), comes back
+  // up when it returns. Multiplies the light's intensity, so the color mask fades with it.
+  const lightPresence = { v: 1 };
+  let presenceShown = 1;
+  const presenceMoving = () => Math.abs(lightPresence.v - presenceShown) > 1e-4;
   // Whether the light moved since the last draw (the canvas only redraws while something moves).
   const lightMoving = () => Math.abs(lightPos.x - lightShown.x) > 1e-4 || Math.abs(lightPos.y - lightShown.y) > 1e-4;
 
   window.addEventListener('pointermove', (event) => {
     // Over an element marked data-hero-ignore (the tuning panel), the pointer counts as gone,
     // and its next move outside starts a fresh reading rather than a jump.
+    overScrollbar = event.target instanceof Element && event.target.closest('.scrollbar') !== null;
     if (event.target instanceof Element && event.target.closest('[data-hero-ignore]')) {
       cursorInside = false;
       lastPointer = null;
@@ -2150,7 +2282,51 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     if (box.height) cursorY = 1 - (event.clientY - box.top) / box.height;
     cursorInside = true;
   }, { passive: true });
-  document.addEventListener('mouseout', (event) => { if (!event.relatedTarget) cursorInside = false; });
+  let pointerOutside = false; // the cursor has left the window (not just gone over a panel)
+  let overScrollbar = false; // the pointer is over the page's scrollbar (see steerLight)
+  document.addEventListener('mouseout', (event) => {
+    if (event.relatedTarget) return;
+    cursorInside = false;
+    overScrollbar = false;
+    pointerOutside = true;
+    if (params.relightLeave === 'fade out') {
+      gsap.to(lightPresence, { v: 0, duration: Math.max(0.05, Number(params.relightFadeOut) || 1.4), ease: 'sine.inOut', overwrite: true });
+    }
+  });
+  // Coming back in: the light starts just outside the edge where the cursor enters (off the
+  // picture, so the jump never shows) and glides in with it, rather than sweeping across from
+  // where the cursor left.
+  window.addEventListener('pointermove', (event) => {
+    // Coming in over a data-hero-ignore element (the scrollbar at the right edge, a panel) still
+    // counts as outside: otherwise the light glides to its rest point there, then back to the
+    // cursor once it reaches the page.
+    if (pointerOutside && event.target instanceof Element && event.target.closest('[data-hero-ignore]')) return;
+    if (pointerOutside && params.relightLeave !== 'rest') {
+      const box = canvas.getBoundingClientRect();
+      if (box.width && box.height) {
+        let x = (event.clientX - box.left) / box.width;
+        let y = (event.clientY - box.top) / box.height;
+        if (params.relightLeave === 'fade out') {
+          // It starts right where the cursor enters (it was dimmed, so the jump never shows)
+          // and comes back up.
+          gsap.to(lightPresence, { v: 1, duration: Math.max(0.05, Number(params.relightFadeIn) || 0.5), ease: 'sine.out', overwrite: true });
+        } else {
+          const edges = [x, 1 - x, y, 1 - y];
+          const nearest = edges.indexOf(Math.min(...edges));
+          if (nearest === 0) x = -0.6;
+          else if (nearest === 1) x = 1.6;
+          else if (nearest === 2) y = -0.6;
+          else y = 1.6;
+        }
+        gsap.killTweensOf(lightPos);
+        lightPos.x = x;
+        lightPos.y = y;
+        lightMoveLag = null; // the glide is remade from here
+        lightTarget = { x: NaN, y: NaN };
+      }
+    }
+    pointerOutside = false;
+  }, { passive: true });
 
   // Pixel reveal trail: a value per cell (0 to 1), pinned to the canvas, row 0 at the bottom
   // like gl_FragCoord. Each tick it fades by the trail time and takes the brush along the
@@ -2243,6 +2419,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const relightUniforms = () => {
     const view = Math.max(0, RELIGHT_VIEWS.indexOf(params.relightView));
     const s = frameStacked ? strength('relight') : 0;
+    presenceShown = lightPresence.v;
     const n = (key) => Math.max(0, Number(params[key]) || 0);
     gl.uniform4f(uniform.uRelight, n('relightIntensity') * s, Math.min(n('relightAmbient'), 1), n('relightSpecular'), Math.max(n('relightShininess'), 1));
     gl.uniform3f(uniform.uRelightPos, lightPos.x, 1 - lightPos.y, n('relightHeight'));
@@ -2253,13 +2430,55 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform1f(uniform.uRelightBaked, params.relightBaked === false ? 0 : 1);
     gl.uniform1f(uniform.uRelightSize, Math.max(0, Number(params.relightSize) || 0));
     gl.uniform2f(uniform.uRelightMaskShape, Math.max(0, Number(params.relightMaskSpecular) || 0), Math.max(0.05, Number(params.relightMaskCurve) || 1));
+    gl.uniform4f(uniform.uRelightBlur, Math.max(0, Number(params.relightMaskBlur) || 0) * pixelRatio,
+      Math.min(16, Math.max(1, Math.round(Number(params.relightMaskBlurSamples) || 10))),
+      Math.min(1, Math.max(0, (Number(params.relightMaskBlurTop) || 0) / 100)), Math.max(0.001, (Number(params.relightMaskBlurFeather) || 0) / 100));
+    gl.uniform2f(uniform.uRelightBlurNoise, Math.min(1, Math.max(0, Number(params.relightMaskBlurNoise) || 0)),
+      params.relightMaskBlurAnimate === true ? (Math.floor(gsap.ticker.time * 30) * 7.31) % 997 : 0);
     gl.uniform4f(uniform.uRelightAim, params.relightAim === 'aimed by the cursor' ? 1 : 0,
-      (Math.min(89, Math.max(0, Number(params.relightTilt) || 0)) * Math.PI) / 180, params.relightAimFlip === true ? -1 : 1, 0);
+      (Math.min(89, Math.max(0, Number(params.relightTilt) || 0)) * Math.PI) / 180, params.relightAimFlip === true ? -1 : 1,
+      params.relightLeave === 'fade out' ? lightPresence.v : 1);
     gl.uniform4f(uniform.uRelightMask, Math.max(0, RELIGHT_MODES.indexOf(params.relightMode)),
       Number(params.relightMaskFrom) || 0, Number(params.relightMaskTo) || 0, params.relightMaskAbove === true ? 1 : 0);
     gl.uniform4f(uniform.uRelightMaskColor, 2 ** (Number(params.relightMaskExposure) || 0), Math.max(0, Number(params.relightMaskSaturation) || 0),
       Math.min(1, Math.max(0, Number(params.relightMaskTone) || 0)), Math.min(1, Math.max(0, Number(params.relightMaskSurface) || 0)));
     lightShown = { ...lightPos };
+  };
+
+  // Trail reveal: the trail's canvas copied in (texture unit 6) while it draws, and its uniforms.
+  const trailTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE6);
+  gl.bindTexture(gl.TEXTURE_2D, trailTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  gl.activeTexture(gl.TEXTURE0);
+  let trailWasLive = false;
+  const trailActive = () => frameStacked && params.trailOn === true && trail.canvas !== null && trail.canvas.width > 0;
+  const trailUniforms = () => {
+    const live = trailActive() && trail.live();
+    let strength = 0;
+    if (live || trailWasLive) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, trailTex);
+      if (live) {
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, trail.canvas);
+        strength = 1;
+      }
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    trailWasLive = live;
+    const box = canvas.getBoundingClientRect();
+    const W = Math.max(window.innerWidth, 1);
+    const H = Math.max(window.innerHeight, 1);
+    gl.uniform4f(uniform.uTrailMap, box.left / W, box.width / W, 1 - (box.top + box.height) / H, box.height / H);
+    const n = (key) => Math.max(0, Number(params[key]) || 0);
+    gl.uniform4f(uniform.uTrailOn, strength, n('trailGain'), Math.min(1, n('trailTone')), params.trailAbove === true ? 1 : 0);
+    gl.uniform4f(uniform.uTrailObj, n('trailBg'), n('trailSubject'), n('trailGlass'), n('trailFace'));
+    gl.uniform2f(uniform.uTrailColor, 2 ** (Number(params.trailExposure) || 0), n('trailSaturation'));
   };
 
   const pixUniforms = () => {
@@ -2891,6 +3110,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform2f(uniform.uCover, cover[0], cover[1]);
     visorUniforms(cover); // before binding the lens's target: it may draw the mask field
     pixUniforms();
+    trailUniforms();
     relightUniforms();
     gl.uniform1f(uniform.uLensMask, specs.length ? lensMaskShape() : 0);
     if (withLens) {
@@ -3015,7 +3235,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const edgeMoving = frameStacked && ((glassNoiseLevel() > 0.001
       && (Number(params.glassNoiseSpeed) !== 0 || params.glassNoiseDrive !== 'always'))
       || (faceNoiseLevel() > 0.001 && (Number(params.faceNoiseSpeed) !== 0 || params.faceNoiseDrive !== 'always')));
-    const effectOn = edgeMoving || focusActive() || pix.active || (frameStacked && strength('relight') > 0 && lightMoving()) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
+    const effectOn = edgeMoving || focusActive() || (trailActive() && trail.live()) || pix.active || (frameStacked && strength('relight') > 0 && (lightMoving() || presenceMoving())) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     // A driven color reveal or light layer fades in and out, so redraw while it changes.
     const reveal = frameStacked ? VISOR_LAYERS.reduce((sum, { id }) => sum + layerLevel(id), revealLevel()) : 0;

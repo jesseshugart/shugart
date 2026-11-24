@@ -38,6 +38,7 @@ export function init() {
 
   const pointer = { x: 0, y: 0 };
   let seen = false; // has the mouse moved yet; until then the circle stays hidden
+  let left = false; // the pointer has left the window; its next move puts the circle there at once
 
   const onMove = (event) => {
     if (event.pointerType === 'touch') return;
@@ -50,6 +51,14 @@ export function init() {
       seen = true;
       gsap.set(circle, { x: pointer.x, y: pointer.y });
       gsap.to(circle, { opacity: 1, duration: 0.2, ease: 'power2.out' });
+    }
+
+    // Back in the window: start from where the pointer enters, not glide from where it left.
+    if (left) {
+      left = false;
+      moveX(pointer.x, pointer.x);
+      moveY(pointer.y, pointer.y);
+      return;
     }
 
     moveX(pointer.x);
@@ -94,7 +103,10 @@ export function init() {
 
   window.addEventListener('pointermove', onMove, { passive: true });
   document.addEventListener('pointerover', onOver);
-  document.addEventListener('mouseleave', hide);
+  document.addEventListener('mouseleave', () => {
+    left = true;
+    hide();
+  });
   document.addEventListener('mouseenter', show);
   if (!reducedMotion) gsap.ticker.add(shrinkWithLag);
 }
