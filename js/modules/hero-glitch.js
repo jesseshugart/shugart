@@ -192,6 +192,11 @@ export const VISOR_LAYERS = [
 export const REVEAL_MODES = ['layer', 'natural', 'levels'];
 
 /* Blend modes for the glass layer against the black and white picture under it. */
+/* The darkening layer's blend modes (CSS mix-blend-mode) and fills. */
+export const DARKEN_BLENDS = ['darken', 'multiply', 'normal', 'color-burn', 'overlay', 'soft-light', 'hard-light',
+  'luminosity', 'color', 'screen', 'lighten', 'difference', 'exclusion'];
+export const DARKEN_FILLS = ['solid', 'linear gradient', 'radial gradient'];
+export const DARKEN_SIZES = ['closest-side', 'farthest-side', 'closest-corner', 'farthest-corner'];
 export const GLASS_BLENDS = ['normal', 'screen', 'add', 'lighten', 'overlay', 'soft light', 'multiply', 'color'];
 
 /* The effects in the main WebGL pass, which the glass layer can take or leave (glassEffects). The
@@ -214,6 +219,27 @@ export const params = {
   gradeWhite: 0.98, // Levels input white point
   gradeGamma: 0.56, // under 1 darkens the mid tones
   gradeOut: 0.44, // Levels output white: the brightest the picture gets
+  // Background: everything outside her and the visor (not the subject matte, not the glass).
+  // Applied after the black and white grade; Backdrop above is its brightness.
+  bgOn: true,
+  bgContrast: 1, // contrast around Pivot (1 unchanged)
+  bgPivot: 0.18, // the grey level contrast turns around
+  bgColor: 0, // how much of the footage's own color returns on it (0 black and white, 1 its color)
+  bgTint: '#4173b4', // a color laid over it (color blend: its hue at the picture's brightness)
+  bgTintAmount: 0, // 0 to 1
+  bgDarkenColor: '#0c0c0c', // the page's darken overlay over the whole hero (.overlay.intro-video): its color
+  bgDarkenOpacity: 0.2, // and opacity (of the whole layer)
+  bgDarkenBlend: 'normal', // one of DARKEN_BLENDS
+  bgDarkenFill: 'solid', // one of DARKEN_FILLS; a gradient runs from Color to Color 2
+  bgDarkenColor2: '#0c0c0c', // the gradient's second color
+  bgDarkenAlpha1: 1, // the first color's own opacity, 0 to 1 (gradients)
+  bgDarkenAlpha2: 0, // the second color's own opacity
+  bgDarkenStart: 0, // where the first color ends, % along the gradient
+  bgDarkenEnd: 100, // where the second color begins
+  bgDarkenAngle: 180, // linear: degrees, 0 toward the top, 90 toward the right, 180 toward the bottom
+  bgDarkenX: 50, // radial: centre, % across
+  bgDarkenY: 50, // radial: centre, % down
+  bgDarkenSize: 'farthest-corner', // radial: one of DARKEN_SIZES
   backdrop: 1.01, // brightness of everything outside the subject matte, against the graded value (1 unchanged)
   visorView: 'composite', // one of VISOR_VIEWS; the others are for tuning
   revealOn: true, // the footage's own color returns on the glass (the visor matte)
@@ -221,8 +247,8 @@ export const params = {
   revealSaturation: 0.76, // 0 gray, 1 the footage's color, up to 2 for more
   revealMode: 'layer', // one of REVEAL_MODES
   // The glass layer (revealMode 'layer'). revealAmount is its opacity, revealSaturation its saturation.
-  glassExposure: -1.4, // stops: -1 halves the brightness, 1 doubles it
-  glassContrast: 1, // around the mid tone; 1 unchanged
+  glassExposure: -0.85, // stops: -1 halves the brightness, 1 doubles it
+  glassContrast: 1.29, // around the mid tone; 1 unchanged
   glassBlend: 'normal', // one of GLASS_BLENDS
   glassEffects: 'timeSplit, interlace, tear, rgb', // the GLASS_EFFECTS that reach the glass; the rest leave it intact
   glassAboveDarken: true, // the glass shows at full strength over the page's darken overlay (.overlay.intro-video)
@@ -234,7 +260,7 @@ export const params = {
   // resolution, so the green matte's sharp edge bleeds into the blue: the glass dips to about 0.8
   // along the green matte's edge (now her face's outline), a ghost of it. Everything above the white point counts as glass.
   maskSource: 'glass (blue)', // one of MASK_SOURCES: the matte every derived mask (and the Glass mask) is built from
-  matteBlack: 0.26, // the glass matte's black point, 0 to 1 (clears compression traces outside it)
+  matteBlack: 0.27, // the glass matte's black point, 0 to 1 (clears compression traces outside it)
   matteWhite: 0.48, // its white point (fills the dip along the old green edge)
   // Glass shape: reshapes the glass mask itself, rebuilt from its distance field, so the Glass mask
   // and every mask derived from it (display, rim, falloffs, outside) follow. Off, the matte is used
@@ -244,15 +270,15 @@ export const params = {
   glassInset: 0.05, // how far the edge moves inward (+, contracts the glass) or outward (-)
   glassFeather: 0, // width of its soft edge (0 keeps it crisp, antialiased)
   glassNoise: 0, // edge noise: how far moving noise pushes the edge in and out
-  glassNoiseSize: 1.1, // edge noise: size of its bumps
+  glassNoiseSize: 0.3, // edge noise: size of its bumps
   glassNoiseSpeed: 0.35, // edge noise: how fast it moves (0 holds it still)
   glassNoiseDrive: 'always', // what sets the edge noise's strength (DRIVES, comma-separated)
   glassBlocks: 0, // blocky edge: the edge is read in square blocks this size (0 off)
   // Face shape: the same for her face mask (the green matte, 'face' in every Masks list), from its
   // own distance field (the field's alpha channel). Like the glass shape, this canvas only.
   faceShapeOn: true,
-  faceInset: 0.45, // how far the face's edge moves inward (+, contracts) or outward (-)
-  faceFeather: 1.95, // width of its soft edge
+  faceInset: 1.65, // how far the face's edge moves inward (+, contracts) or outward (-)
+  faceFeather: 4.25, // width of its soft edge
   faceNoise: 0, // edge noise: how far moving noise pushes the edge in and out
   faceNoiseSize: 0.7, // edge noise: size of its bumps
   faceNoiseSpeed: 0.5, // edge noise: how fast it moves (0 holds it still)
@@ -277,11 +303,11 @@ export const params = {
   maskCastSkipGlass: true, // face cast: not on the glass itself, only below and around it
 
   // Light layers (VISOR_LAYERS), all off to start.
-  outShadeOn: true, outShadeMask: 'glass, display, rim, inner, outer, cast, outside, face', outShadeColor: '#4173b4', outShadeAmount: 0,
-  outShadeBlend: 'normal', outShadeSurface: 0.69, outShadeSubject: true, outShadeAboveDarken: true, outShadeDrive: 'always',
-  faceLightOn: true, faceLightMask: 'cast', faceLightColor: '#88c6ce', faceLightAmount: 0.17,
+  outShadeOn: true, outShadeMask: 'glass, display, rim, inner, outer, cast, outside, face', outShadeColor: '#28292a', outShadeAmount: 0.24,
+  outShadeBlend: 'multiply', outShadeSurface: 0.47, outShadeSubject: true, outShadeAboveDarken: true, outShadeDrive: 'always',
+  faceLightOn: true, faceLightMask: 'cast', faceLightColor: '#81b0ee', faceLightAmount: 0.36,
   faceLightBlend: 'lighten', faceLightSurface: 0.61, faceLightSubject: true, faceLightAboveDarken: false, faceLightDrive: 'always',
-  displayLightOn: true, displayLightMask: 'display, cast', displayLightColor: '#7fd4ff', displayLightAmount: 0.44,
+  displayLightOn: true, displayLightMask: 'display, cast', displayLightColor: '#7fd4ff', displayLightAmount: 0.65,
   displayLightBlend: 'color', displayLightSurface: 0.27, displayLightSubject: false, displayLightAboveDarken: true, displayLightDrive: 'always',
   glowOn: false, glowMask: 'outer', glowColor: '#7fd4ff', glowAmount: 0.5,
   glowBlend: 'add', glowSurface: 0, glowSubject: false, glowAboveDarken: true, glowDrive: 'always',
@@ -596,6 +622,8 @@ const fragmentSource = `
   ${STACK_GLSL}
   uniform vec4 uGrade; // Levels: input black, input white, gamma, output white
   uniform float uBackdrop; // brightness outside the subject matte
+  uniform vec4 uBg; // on, contrast, pivot, color return
+  uniform vec4 uBgTint; // tint color, amount
   uniform float uReveal; // 0 to 1, color returned through the visor matte
   uniform float uRevealSat;
   uniform float uRevealMode; // index in REVEAL_MODES
@@ -1055,6 +1083,17 @@ const fragmentSource = `
     return result;
   }
 
+  // The Background item: contrast, the footage's own color and a tint, outside her and the glass
+  // (w, 0 to 1). c is the graded picture there, footage the color master.
+  vec3 background(vec3 c, vec3 footage, float w) {
+    if (uBg.x < 0.5 || w <= 0.0) return c;
+    vec3 r = max((c - uBg.z) * uBg.y + uBg.z, 0.0);
+    vec3 ratio = footage / max(lumaOf(footage), 0.004);
+    r = mix(r, clamp(lumaOf(r) * ratio, 0.0, 1.0), uBg.w);
+    r = mix(r, blendMode(r, uBgTint.rgb, 7.0), uBgTint.a);
+    return mix(c, r, w);
+  }
+
   vec3 visor(vec3 color, vec2 uv, vec3 glass, vec2 glassUv) {
     Masks m = masksAt(uv);
     if (viewIs(1.0)) return color;
@@ -1079,7 +1118,8 @@ const fragmentSource = `
 
     float luma = lumaOf(color);
     float gray = levels(luma);
-    vec3 base = vec3(gray) * mix(uBackdrop, 1.0, m.subject);
+    float bgW = 1.0 - max(m.subject, m.glass);
+    vec3 base = background(vec3(gray) * mix(uBackdrop, 1.0, m.subject), color, bgW);
     vec3 s;
     if (uRevealMode < 0.5) {
       // Layer: the glass's own color, graded on its own and blended over the picture.
@@ -1102,7 +1142,7 @@ const fragmentSource = `
         tinted = max(mix(vec3(gray), graded, uRevealSat), 0.0);
       }
       float cover = pickMask(m, uGlassMaskA, uGlassMaskB) * uReveal;
-      s = darkenOverlay(mix(vec3(gray), tinted, cover) * mix(uBackdrop, 1.0, m.subject));
+      s = darkenOverlay(background(mix(vec3(gray), tinted, cover) * mix(uBackdrop, 1.0, m.subject), color, bgW));
     }
 
     // Pixel reveal: the footage's own color in the cells the cursor's trail opens, under the lights.
@@ -1765,7 +1805,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const uniform = {};
   ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
-    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uReveal',
+    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
     'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uRelightMaskColor', 'uRelightAim', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
@@ -2455,10 +2495,34 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   // mix-blend-mode darken), read from its computed style: its gray level and opacity. [0, 0]
   // when it's missing, hidden or not a darken blend.
   const overlayEl = document.querySelector('.overlay.intro-video');
+  const applyDarken = () => {
+    if (!overlayEl) return;
+    const rgba = (hex, alpha) => {
+      const [r, g, b] = hexColor(hex || '#000000').map((v) => Math.round(v * 255));
+      return `rgba(${r}, ${g}, ${b}, ${Math.min(1, Math.max(0, Number(alpha)))})`;
+    };
+    const fill = DARKEN_FILLS.includes(params.bgDarkenFill) ? params.bgDarkenFill : 'solid';
+    if (fill === 'solid') {
+      overlayEl.style.backgroundImage = '';
+      overlayEl.style.backgroundColor = params.bgDarkenColor || '';
+    } else {
+      const stops = `${rgba(params.bgDarkenColor, params.bgDarkenAlpha1)} ${Number(params.bgDarkenStart) || 0}%, `
+        + `${rgba(params.bgDarkenColor2, params.bgDarkenAlpha2)} ${Number(params.bgDarkenEnd) || 0}%`;
+      overlayEl.style.backgroundColor = 'transparent';
+      overlayEl.style.backgroundImage = fill === 'linear gradient'
+        ? `linear-gradient(${Number(params.bgDarkenAngle) || 0}deg, ${stops})`
+        : `radial-gradient(${DARKEN_SIZES.includes(params.bgDarkenSize) ? params.bgDarkenSize : 'farthest-corner'} at ${Number(params.bgDarkenX) || 0}% ${Number(params.bgDarkenY) || 0}%, ${stops})`;
+    }
+    overlayEl.style.opacity = Number.isFinite(Number(params.bgDarkenOpacity)) ? String(params.bgDarkenOpacity) : '';
+    overlayEl.style.mixBlendMode = DARKEN_BLENDS.includes(params.bgDarkenBlend) ? params.bgDarkenBlend : 'darken';
+  };
+  applyDarken();
   const darkenLevel = () => {
     if (!overlayEl) return [0, 0];
     const style = getComputedStyle(overlayEl);
-    if (style.mixBlendMode !== 'darken' || style.display === 'none') return [0, 0];
+    // Layers drawn 'above the darken overlay' undo a flat darken only; with a gradient or another
+    // blend they are simply under it like everything else.
+    if (style.mixBlendMode !== 'darken' || style.display === 'none' || style.backgroundImage !== 'none') return [0, 0];
     const rgb = (style.backgroundColor.match(/[\d.]+/g) || []).map(Number);
     if (rgb.length < 3) return [0, 0];
     const alpha = rgb.length > 3 ? rgb[3] : 1;
@@ -2652,6 +2716,10 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform4f(uniform.uGrade, Number(params.gradeBlack), Number(params.gradeWhite), Number(params.gradeGamma),
       Number(params.gradeOut));
     gl.uniform1f(uniform.uBackdrop, Number(params.backdrop));
+    gl.uniform4f(uniform.uBg, params.bgOn === false ? 0 : 1, Math.max(0, Number(params.bgContrast) || 0),
+      Number(params.bgPivot) || 0, Math.min(1, Math.max(0, Number(params.bgColor) || 0)));
+    const bgTint = hexColor(params.bgTint || '#000000');
+    gl.uniform4f(uniform.uBgTint, bgTint[0], bgTint[1], bgTint[2], Math.min(1, Math.max(0, Number(params.bgTintAmount) || 0)));
     gl.uniform1f(uniform.uReveal, Math.max(0, Math.min(1, Number(params.revealAmount))) * revealLevel());
     gl.uniform1f(uniform.uRevealSat, Math.max(0, Number(params.revealSaturation)));
     gl.uniform1f(uniform.uVisorView, viewIndex());
@@ -2822,6 +2890,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   });
 
   refresh = () => {
+    applyDarken();
     if (params.webglOn !== false) dirty = true;
     chooseSource();
     show();
