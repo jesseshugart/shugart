@@ -23,3 +23,6 @@ assets/video/**/*.mov
 # export (see VISOR-BRIEF.md). The layout and track JSON files stay committed.
 assets/video/gaze-final/*.mp4
 assets/video/gaze-final/depth/
+
+# Search box shared by the local-only panels
+js/modules/panel-search.js

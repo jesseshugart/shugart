@@ -31,7 +31,7 @@
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap, MOTION } from '../core/setup.js';
 import { parseTimecode } from './hero-video.js';
-import { STACK_FILE, stackPane } from './hero-glitch.js';
+import { STACK_FILE, stackPane, heroFit } from './hero-glitch.js';
 
 /* The effect groups that have a time-range set, and the values each one swaps. */
 export const RANGES = {
@@ -258,8 +258,7 @@ function build({ container, canvas, gl, program }) {
   const coverOf = () => {
     if (!video || !video.videoWidth || !canvas.width) return [1, 1];
     const { width: paneW, height: paneH } = stackPane(video, 0);
-    const scale = Math.max(canvas.width / paneW, canvas.height / paneH);
-    return [canvas.width / (paneW * scale), canvas.height / (paneH * scale)];
+    return heroFit(canvas, paneW, paneH).cover;
   };
 
   // What changes over time; the motion branch below moves these, a still frame keeps them at rest.
