@@ -236,8 +236,39 @@ export function init() {
   const playhead = { time: 0 };
   const mm = gsap.matchMedia();
 
+  // Seeks are never interrupted. Setting currentTime while a seek is running cancels it, and
+  // when decoding takes longer than a tick (a big, sharp screen keeps the GPU busy with the
+  // effects) nearly every seek was cancelled before showing a frame: the picture moved in
+  // bursts, several hundred ms apart. Now a time asked for mid-seek waits, only the newest is
+  // kept, and it is sought the moment the running seek finishes.
+  let pendingTime = null;
+  const seekTo = (time) => {
+    if (!Number.isFinite(time)) return;
+    if (video.seeking) {
+      pendingTime = time;
+      return;
+    }
+    pendingTime = null;
+    if (Math.abs(video.currentTime - time) < 1e-4) return;
+    video.currentTime = time;
+  };
+  // After every other seeked listener has run (hero-glitch.js and the overlay layers copy the
+  // frame there, and skip it if the video is seeking again), so a task, not a microtask.
+  video.addEventListener('seeked', () => {
+    if (pendingTime === null) return;
+    setTimeout(() => {
+      if (pendingTime === null || video.seeking) return;
+      const time = pendingTime;
+      pendingTime = null;
+      seekTo(time);
+    }, 0);
+  });
+  // A new source (hero-glitch.js switching files) drops a pending time; the file's own
+  // loadedmetadata handler restores the playhead.
+  video.addEventListener('emptied', () => { pendingTime = null; });
+
   mm.add(MOTION.reduce, () => {
-    metadata.then(() => { video.currentTime = stillTime(); });
+    metadata.then(() => seekTo(stillTime()));
   });
 
   mm.add(MOTION.allow, () => {
@@ -246,7 +277,7 @@ export function init() {
     let menuOpen = false;
     let mode = 'idle'; // what drives the playhead: 'awaken', 'follow' or 'held'
 
-    const seek = () => { if (Number.isFinite(playhead.time)) video.currentTime = playhead.time; };
+    const seek = () => seekTo(playhead.time);
 
     // Follow: a critically damped spring (the "smooth damp" used for game cameras). It
     // keeps its speed from one frame to the next, so it eases out of a start and glides
@@ -288,7 +319,7 @@ export function init() {
       steps = stepTimeline((n) => {
         stepShown = n;
         shownFrame = Math.min(frame + n, lastFrame());
-        if (Number.isFinite(shownFrame)) video.currentTime = (shownFrame + 0.5) / FPS;
+        if (Number.isFinite(shownFrame)) seekTo((shownFrame + 0.5) / FPS);
       }, () => { steps = null; });
     };
 
