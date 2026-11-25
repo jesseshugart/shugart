@@ -193,6 +193,14 @@ export function seekPreview(time) { previewApi.seek(time); }
 export function endPreview() { previewApi.end(); }
 let previewApi = { start: () => null, seek: () => {}, end: () => {} };
 
+/* Frame lock, for the tuning panel: holds her on one frame (counted from 0) until released, so
+   effects can be edited against a still picture. While locked nothing else moves the playhead
+   (menu, hover, awaken, following); releasing hands it back as the page wants it. */
+export const frameLock = { frame: null, total: 0 };
+export function lockFrame(frame) { lockApi.lock(frame); }
+export function releaseFrame() { lockApi.release(); }
+let lockApi = { lock: () => {}, release: () => {} };
+
 /* Plays a sequence again, for previewing it from the tuning panel: 'awaken' and 'replay' replay
    the awaken (as after the preloader or after the menu, menu closed); 'rewind' and 'hold' open
    the menu and 'replay' closes it, through the menu button so the nav follows. Others do nothing. */
@@ -435,6 +443,7 @@ export function init() {
     };
 
     const startFollow = () => {
+      if (frameLock.frame !== null) return;
       tween = null;
       mode = 'follow';
       velocity = 0;
@@ -455,6 +464,7 @@ export function init() {
     // frame 1 rather than 0: the stacked file's frame 1 repeats frame 0, so starting on 0 held
     // the same picture for two frames before anything moved.
     const awaken = (replay = false) => {
+      if (frameLock.frame !== null) return;
       if (tween) tween.kill();
       stopFollow();
       mode = 'awaken';
@@ -509,6 +519,7 @@ export function init() {
     let lastRewindFrom = null; // where the last real menu rewind set off, for its preview
 
     const goTo = (time, onComplete, name) => {
+      if (frameLock.frame !== null) return;
       if (tween) tween.kill();
       stopFollow();
       mode = 'held';
@@ -657,6 +668,7 @@ export function init() {
 
     const onHoverIn = () => {
       pointerOver = true;
+      if (frameLock.frame !== null) return;
       startHover();
     };
 
@@ -716,6 +728,28 @@ export function init() {
       const h = 1 / 60;
       previewMotion.velocity = (at(time + h) - at(time - h)) / (2 * h);
     };
+    lockApi = {
+      lock(frame) {
+        if (!started) return;
+        if (previewMotion.active) previewApi.end();
+        if (tween) tween.kill();
+        tween = null;
+        stopFollow();
+        const total = Math.max(1, Math.floor((video.duration || 0) * FPS) - 1);
+        frameLock.total = total;
+        frameLock.frame = Math.max(0, Math.min(total, Math.round(Number(frame) || 0)));
+        mode = 'held';
+        playhead.time = (frameLock.frame + 0.5) / FPS;
+        seek();
+      },
+      release() {
+        if (frameLock.frame === null) return;
+        frameLock.frame = null;
+        mode = 'held';
+        if (menuOpen) goTo(0, hold, 'rewind');
+        else startFollow();
+      },
+    };
     previewApi = {
       start(name) {
         if (!started || !SEQUENCES.some(({ value }) => value === name)) return null;
@@ -769,6 +803,8 @@ export function init() {
       rebuild = () => {};
       replaySequence = () => {};
       previewApi = { start: () => null, seek: () => {}, end: () => {} };
+      lockApi = { lock: () => {}, release: () => {} };
+      frameLock.frame = null;
       previewMotion.active = false;
     };
   });

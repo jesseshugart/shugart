@@ -15,6 +15,11 @@
   inset: 0;
   z-index: 0;
   mix-blend-mode: lighten;
+  /* Pinned to the top and never taller than the picture's cap (HERO_MAX_HEIGHT in
+     hero-glitch.js, 1080) plus the 90px its video and canvases leave below, so on a tall window
+     the picture starts at the top edge, not centred. */
+  bottom: auto;
+  height: min(100%, 1170px);
 }
 
 

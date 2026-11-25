@@ -1,0 +1,102 @@
+/**
+ * Face rig masks from paintings: watches references/ and turns each painting into its part's
+ * mask in assets/video/gaze-final/rig/, so a saved painting shows on the next page reload.
+ *
+ * Paint soft green over assets/video/gaze-final/held-frame.png (darkening the frame first reads
+ * best), keep it 2400 x 1080, and save it in references/ under the part's name:
+ *   cheek-paint.png      -> rig/cheek.png
+ *   lip-paint.png        -> rig/upper-lip.png
+ *   lower-lip-paint.png  -> rig/lower-lip.png
+ *   jaw-paint.png        -> rig/jaw.png
+ *   nose-paint.png       -> rig/nose.png
+ *
+ * The mask is white with the paint as its transparency: each pixel's green above its red and
+ * blue, against the painting's strongest stroke (so lighter paint moves less, and the faintest
+ * haze, under about a tenth of the strongest, counts as none). The mask it replaces is kept in
+ * rig/backup/ with the time it was replaced.
+ *
+ *   node tools/rig-watch.mjs           watch, converting each painting as it is saved
+ *   node tools/rig-watch.mjs --once    convert every painting once and stop
+ *
+ * Needs ffmpeg and ffprobe on the PATH.
+ */
+
+import { watch, existsSync, statSync, mkdirSync, copyFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const IN = join(ROOT, 'references');
+const RIG = join(ROOT, 'assets', 'video', 'gaze-final', 'rig');
+const BACKUP = join(RIG, 'backup');
+const PARTS = {
+  'cheek-paint.png': 'cheek.png',
+  'lip-paint.png': 'upper-lip.png',
+  'lower-lip-paint.png': 'lower-lip.png',
+  'jaw-paint.png': 'jaw.png',
+  'nose-paint.png': 'nose.png',
+};
+const SIZE = '2400,1080';
+const HAZE = 12; // green below this (of 255) is the picture's own tint, never paint
+const FULL = 0.92; // the strongest stroke's share that already counts as full strength
+
+const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
+const greenness = "clip(g(X,Y)-max(r(X,Y),b(X,Y)),0,255)";
+
+function convert(name) {
+  const from = join(IN, name);
+  const to = join(RIG, PARTS[name]);
+  if (!existsSync(from)) return;
+  const size = run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', from]).trim();
+  if (size !== SIZE) {
+    console.log(`${name}: skipped, it is ${size.replace(',', ' x ')}; paint on held-frame.png at 2400 x 1080`);
+    return;
+  }
+  // The strongest stroke: the largest greenness anywhere.
+  const stats = execFileSync('ffmpeg', ['-v', 'error', '-i', from, '-vf',
+    `format=rgb24,geq=r='${greenness}':g='${greenness}':b='${greenness}',format=gray,signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=-`,
+    '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const full = Number((stats.match(/YMAX=(\d+)/) || [])[1]);
+  if (!(full > HAZE + 4)) {
+    console.log(`${name}: skipped, no green paint found`);
+    return;
+  }
+  const span = Math.max(1, full * FULL - HAZE);
+  if (existsSync(to)) {
+    mkdirSync(BACKUP, { recursive: true });
+    const d = new Date();
+    const two = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+    copyFileSync(to, join(BACKUP, PARTS[name].replace('.png', `-${stamp}.png`)));
+  }
+  run('ffmpeg', ['-v', 'error', '-y', '-i', from, '-vf',
+    `format=rgba,geq=r=255:g=255:b=255:a='clip((${greenness}-${HAZE})/${span.toFixed(2)},0,1)*255'`,
+    '-frames:v', '1', to]);
+  console.log(`${name} -> rig/${PARTS[name]} (strongest stroke ${full}${full < 80 ? ', light paint: its faintest edge is trimmed' : ''})`);
+}
+
+if (process.argv.includes('--once')) {
+  Object.keys(PARTS).forEach(convert);
+} else {
+  // Saving a file fires several events; convert once it has settled, and only when it changed.
+  const seen = {};
+  const timers = {};
+  Object.keys(PARTS).forEach((name) => {
+    const file = join(IN, name);
+    if (existsSync(file)) seen[name] = statSync(file).mtimeMs;
+  });
+  watch(IN, (event, file) => {
+    if (!file || !PARTS[file]) return;
+    clearTimeout(timers[file]);
+    timers[file] = setTimeout(() => {
+      const path = join(IN, file);
+      if (!existsSync(path)) return;
+      const time = statSync(path).mtimeMs;
+      if (time === seen[file]) return;
+      seen[file] = time;
+      try { convert(file); } catch (error) { console.log(`${file}: failed, ${String(error.message).split('\n')[0]}`); }
+    }, 700);
+  });
+  console.log(`Watching references/ for ${Object.keys(PARTS).join(', ')}. Save a painting, then reload the page. Ctrl+C stops.`);
+}
