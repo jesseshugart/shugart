@@ -331,9 +331,14 @@ const pixelSource = `${head}
   }
 `;
 
+// #rrggbb or #rrggbbaa (the panel adds the alpha when under 1); hexAlpha reads the alpha.
 const hex = (value) => {
-  const n = parseInt(String(value).replace('#', ''), 16) || 0;
+  const n = parseInt(String(value).replace('#', '').slice(0, 6), 16) || 0;
   return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+};
+const hexAlpha = (value) => {
+  const text = String(value).replace('#', '');
+  return text.length === 8 ? (parseInt(text.slice(6), 16) || 0) / 255 : 1;
 };
 
 /* The trail's canvas and whether it is drawing, for the hero's color reveal (null until init). */
@@ -563,7 +568,7 @@ function build(canvas, gl, programs) {
     gl.uniform1f(at('uThreshold'), Math.min(0.95, Math.max(0, Number(params.pixelThreshold) || 0)));
     const flicker = Math.max(0, Number(params.pixelFlicker) || 0);
     gl.uniform1f(at('uSeed'), flicker > 0 ? (Math.floor(time * flicker) * 7.31) % 997 : 0);
-    gl.uniform1f(at('uOpacity'), Math.max(params.opacity, 0));
+    gl.uniform1f(at('uOpacity'), Math.max(params.opacity, 0) * hexAlpha(params.tint));
     gl.uniform3fv(at('uTint'), hex(params.tint));
     gl.uniform1f(at('uPrism'), Math.max(params.prism, 0));
     gl.uniform1f(at('uPrismScale'), params.prismScale);
@@ -579,7 +584,7 @@ function build(canvas, gl, programs) {
   const display = () => {
     const at = use('display');
     gl.uniform2fv(at('uTexel'), sim.film.read.texel);
-    gl.uniform1f(at('uOpacity'), Math.max(params.opacity, 0));
+    gl.uniform1f(at('uOpacity'), Math.max(params.opacity, 0) * hexAlpha(params.tint));
     gl.uniform1f(at('uBody'), Math.max(params.body, 0));
     gl.uniform3fv(at('uTint'), hex(params.tint));
     gl.uniform1f(at('uPrism'), Math.max(params.prism, 0));

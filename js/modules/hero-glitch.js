@@ -70,6 +70,8 @@ export const EFFECTS = [
   { value: 'ascii', label: 'ASCII layer' }, // the layer in ascii-layer.js, over the bitmap
   { value: 'pixel', label: 'Pixel reveal' },
   { value: 'relight', label: 'Relight' },
+  { value: 'display', label: 'Visor display' },
+  { value: 'parallax', label: 'Depth parallax' }, // the scene shifted by depth as the cursor moves (first, before every other stage) // the glass as a screen of vertical streams (visor stage)
   { value: 'focus', label: 'Focus' }, // a lens blur under noise, sharp inside a ring (after every other WebGL stage) // the cursor light on her, from the depth pane (visor stage) // the cursor's pixel grid uncovering the color (visor stage)
 ];
 
@@ -89,6 +91,31 @@ export const RELIGHT_MODES = ['light', 'color mask', 'light and color'];
 /* What Relight's light does when the cursor leaves the window: stays where the cursor left and
    dims out, as if off into the distance (fade out); goes out past the nearest edge (stay off);
    or glides back to its rest position (rest). */
+/* Touch: where it works. 'held frame' fades it out as the video moves off frame 1. */
+export const TOUCH_WHERE = ['face rig areas', 'everywhere', 'held frame'];
+/* Her skin outside the visor on the held frame (frame 1), white where skin, the same framing
+   as one pane of the stacked file (any size; it is stretched to the pane). Optional. */
+export const TOUCH_SKIN_FILE = './assets/video/gaze-final/skin-held-frame.png';
+/* Face rig on the held frame: parts of her face that answer the cursor's nearness. Each is a
+   soft zone pinned to the held first frame (x, y: 0 to 1 across and down the picture; size and
+   reach in picture heights) that moves one of RIG_MOVES ways: along its direction (angle, degrees,
+   0 right, 90 up), pushed away from the cursor, or flaring out from its centre (amount a share of
+   its size). Lips can hinge at the mouth corner (rigCornerX, rigCornerY), so it stays put. */
+export const RIG_PARTS = [
+  { id: 'rigNose', label: 'Nose', file: 'nose' }, // tip and wing as one piece around the nostril (the nostril itself never moves: it loses its shape)
+  { id: 'rigUpperLip', label: 'Upper lip', file: 'upper-lip' },
+  { id: 'rigLowerLip', label: 'Lower lip', file: 'lower-lip' },
+  { id: 'rigCheek', label: 'Cheek', file: 'cheek' },
+];
+/* A part's own area, cut out of the held frame: RIG_MASK_DIR/<file>.png, the frame's size, the
+   part opaque and everything else transparent. Used in place of the ellipse when present (and
+   its part's UseMask is on); its centre then comes from the mask. Up to four parts. */
+export const RIG_MASK_DIR = './assets/video/gaze-final/rig/';
+export const RIG_MOVES = ['along its direction', 'away from the cursor', 'flare'];
+/* What makes the parts move: touch (the cursor inside a part's area carries it along its path as
+   it moves, and it springs back when the cursor stops or leaves), or nearness (the closer the
+   cursor, the further it moves). */
+export const RIG_RESPONDS = ['touch', 'nearness'];
 export const RELIGHT_LEAVES = ['fade out', 'stay off', 'rest'];
 export const RELIGHT_AIMS = ['at the cursor', 'aimed by the cursor'];
 
@@ -161,7 +188,10 @@ vec2 stackUv(vec2 v, float pane, float edge) {
   return clamp(lo + v * size, lo + edge, lo + size - edge);
 }
 `;
-const STACK_SRC = `./assets/video/gaze-final/${STACK_FILE}`;
+// STACK_VERSION goes on the address so browsers fetch a rebuilt file of the same name instead of
+// a cached one; raise it whenever the file is rebuilt (7: slopes baked from unclipped depth).
+const STACK_VERSION = 7;
+const STACK_SRC = `./assets/video/gaze-final/${STACK_FILE}?v=${STACK_VERSION}`;
 
 /* Visor stage tuning views: the finished picture, or one of the stacked file's layers. */
 export const VISOR_VIEWS = ['composite', 'color master', 'subject matte', 'face matte (green)',
@@ -456,17 +486,17 @@ export const params = {
   relightOn: true,
   relightDrive: 'always',
   relightIntensity: 3.25, // the light's strength
-  relightColor: '#fff1e2', // its color
+  relightColor: '#ffffff', // its color
   relightAmbient: 1, // how bright her unlit side stays (1 leaves the footage's own lighting)
   relightHeight: 0.47, // the light's height above her, in hero heights
-  relightSize: 0.23, // the light's radius, hero heights: 0 a point (hard, splotchy), larger a soft box
+  relightSize: 0.305, // the light's radius, hero heights: 0 a point (hard, splotchy), larger a soft box
   relightRadius: 1.09, // falloff distance, in hero heights
   relightRelief: 0.45, // how deep her depth range is, in hero heights (more: stronger shading)
   relightDetail: 0.38, // fine detail from the picture's brightness (pores, edges, lips)
   relightBaked: true, // the surface from the slopes baked from the float depth (smooth, crisp edges); off works them out from the 8-bit depth
   relightSmooth: 2, // css px the surface is smoothed over: more keeps only the broad forms (the 8-bit way needs about 12)
-  relightSpecular: 0.82, // highlight strength
-  relightShininess: 63, // highlight tightness
+  relightSpecular: 0.68, // highlight strength
+  relightShininess: 73, // highlight tightness
   relightShadow: 0.35, // shadow strength
   relightSoftness: 0.021, // shadow edge softness, in hero heights
   relightSteps: 14, // shadow samples toward the light (up to 24)
@@ -479,6 +509,7 @@ export const params = {
   relightLag: 0.45, // seconds the light takes to catch up with the cursor
   relightAim: 'aimed by the cursor', // one of RELIGHT_AIMS
   relightTilt: 60, // degrees the light leans from straight on with the cursor at a screen edge (aimed)
+  relightTiltBelow: 60, // the most it leans to come from below (cursor low on the page); lower keeps light from below grazing
   relightAimFlip: false, // reverse the aim (cursor high: light from below)
   relightView: 'composite', // one of RELIGHT_VIEWS
   relightMode: 'color mask', // one of RELIGHT_MODES
@@ -504,6 +535,96 @@ export const params = {
   // around the cursor, near 0 only right under it) at its own amount. Stacked file only.
   // Trail reveal: the cursor trail (fluid-cursor.js) as a mask; where its cells are, the black
   // and white lifts and the footage's color shows. Per region amounts, like the pixel reveal.
+  // Touch: the cursor as a fingertip on her skin. A soft dent where it rests (the skin drawn in
+  // toward it, its walls shaded from the light's side), and the skin dragged along as it moves,
+  // springing back. Only on her skin: the skin mask (TOUCH_SKIN_FILE, her skin outside the visor
+  // on the held frame) if present, else her silhouette outside the glass. Stacked file only.
+  // Depth parallax: as the cursor moves, the picture shifts by its depth (the stacked file's depth
+  // pane, every frame): nearer parts further than far ones, around the focus depth, which stays
+  // still. Everything read from the frame moves with it (mattes, depth, the light). Stacked file.
+  parallaxOn: true,
+  parallaxDrive: 'always',
+  parallaxAmount: 0.012, // the furthest shift, in hero heights, at the window's edge
+  parallaxFocus: 0.45, // the depth that stays still (0 far to 1 near); nearer moves with the cursor, farther against it
+  parallaxVertical: 0.6, // how much the cursor's height moves it, against its sideways position
+  parallaxLag: 0.6, // seconds it takes to follow the cursor
+  parallaxInvert: false, // near parts move away from the cursor instead
+  parallaxSteps: 4, // refinements per pixel (more: cleaner edges where depth jumps)
+  // Visor display: the glass as a screen of vertical streams, her face forming out of them where
+  // it is bright, the whole display trailing her movement (visorDisplay in the shader, the cell
+  // pass in displaySource). WebGL 2 and the stacked file only.
+  displayOn: false,
+  displayDrive: 'always',
+  displayOpacity: 0.9, // how much of the glass the display covers (1 hides her face behind it)
+  displayBlend: 'normal', // one of GLASS_BLENDS
+  displayMask: 'glass', // the VISOR_MASKS it shows through (comma-separated)
+  displayAbove: true, // shown at full strength over the page's darken overlay
+  displayCell: 3, // a column's width, css px (the columns are pinned to the screen)
+  displayAspect: 2, // how far apart the streams' samples are down a column, times the width
+  displayLine: 0.4, // a line's width, a share of its column (the rest is the dark gap)
+  displayLineSoft: 0.2, // softness of the line's sides, a share of its column
+  displayGlow: 0.4, // the soft glow under the lines (the streams blurred across the columns)
+  displayBase: 0.55, // the streams' brightness where her face isn't (the field across the glass)
+  displayFace: 1.3, // how much her face's brightness brightens the streams
+  displayContours: 0.6, // her face's depth contours (rings of equal depth) brightening the streams
+  displayContourStep: 0.035, // depth between contour rings (depth runs 0 far to 1 near)
+  displayContourWidth: 0.3, // a ring's width, a share of the step
+  displaySeeThrough: 0.18, // her graded face showing through between the lines
+  displayShimmer: 0.35, // slow drifting brighter patches (the liquid crystal)
+  displayShimmerSize: 18, // their size, in columns
+  displayShimmerSpeed: 0.15, // how fast they drift and change
+  displayDrops: 0.12, // share of runs that are short, near white drops
+  displayDensify: 0.5, // how much her face fills the gaps between runs
+  displayFaceBlack: 0.08, // levels on her face's brightness
+  displayFaceWhite: 0.6,
+  displayBlur: 2.5, // the face smeared down the columns, in cells either way
+  displaySpeed: 9, // stream speed, cells per second (each column between half and all of it)
+  displayRun: 0.55, // share of a stream that is lit (long runs, short gaps)
+  displayPeriod: 14, // a run plus its gap, in cells
+  displayLag: 0.25, // seconds the face signal takes to catch up with her (the display trails her)
+  displayRise: 0.04, // seconds to light up (afterglow)
+  displayFade: 0.6, // seconds to fade (afterglow)
+  displayLow: '#061c52', // the ramp: unlit (the glass between the lines)
+  displayMid: '#14c8ff', // half lit
+  displayHigh: '#f0fdff', // fully lit
+  displayKeep: 0.6, // the glass's own highlights (chrome reflections) kept on top, 0 to 1
+  displayKeepFrom: 0.55, // footage brightness where they start
+  // Face rig (see RIG_PARTS): on the held frame only, since its parts are pinned to it.
+  rigOn: true,
+  rigRespond: 'touch', // one of RIG_RESPONDS
+  rigTouchGain: 3, // touch: how far the cursor's motion carries a part (per picture height a second)
+  rigFeather: 0.35, // the falloff at each area's perimeter, a share of its size (inside it, the part moves as one)
+  rigShow: false, // draw the parts' zones, reach and the mouth corner on screen, for placing them
+  rigSpring: 10, // how quickly the parts follow and spring back (per second)
+  rigBounce: 0.4, // 0 settles without overshoot, 1 wobbles
+  rigCornerX: 0.325, rigCornerY: 0.472, // the mouth corner, where hinged lips stay put
+  rigNoseOn: false, rigNoseX: 0.298, rigNoseY: 0.273, rigNoseSize: 0.05, rigNoseShape: 1, rigNoseRotate: 0, rigNoseReach: 0.16,
+  rigNoseUseMask: false, // use its mask file when present (see RIG_MASK_DIR)
+  rigNoseMove: 'away from the cursor', rigNoseAngle: 90, rigNoseAmount: 0.006, rigNoseHinge: false,
+  rigUpperLipOn: false, rigUpperLipX: 0.294, rigUpperLipY: 0.407, rigUpperLipSize: 0.075, rigUpperLipShape: 0.45, rigUpperLipRotate: -25, rigUpperLipReach: 0.18,
+  rigUpperLipUseMask: false, // use its mask file when present (see RIG_MASK_DIR)
+  rigUpperLipMove: 'along its direction', rigUpperLipAngle: 90, rigUpperLipAmount: 0.008, rigUpperLipHinge: true,
+  rigLowerLipOn: false, rigLowerLipX: 0.283, rigLowerLipY: 0.49, rigLowerLipSize: 0.075, rigLowerLipShape: 0.45, rigLowerLipRotate: -25, rigLowerLipReach: 0.18,
+  rigLowerLipUseMask: false, // use its mask file when present (see RIG_MASK_DIR)
+  rigLowerLipMove: 'along its direction', rigLowerLipAngle: -102, rigLowerLipAmount: 0.014, rigLowerLipHinge: true,
+  rigCheekOn: true, rigCheekX: 0.408, rigCheekY: 0.444, rigCheekSize: 0.21, rigCheekShape: 0.75, rigCheekRotate: 0, rigCheekReach: 0.28,
+  rigCheekUseMask: true, // use its mask file when present (see RIG_MASK_DIR)
+  rigCheekMove: 'along its direction', rigCheekAngle: 80, rigCheekAmount: 0.012, rigCheekHinge: false,
+  touchOn: true,
+  touchWhere: 'face rig areas', // one of TOUCH_WHERE: only inside the face rig's areas on the held frame, everywhere, or anywhere on the held frame
+  touchRadius: 0.05, // the fingertip's reach, hero heights
+  touchDent: 0.22, // how deep it presses (the skin drawn in toward it)
+  touchPress: 2.2, // the dent times this while the mouse button is held
+  touchNudge: 1, // how far moving drags the skin along
+  touchNudgeMax: 0.6, // the drag's limit, times the reach
+  touchSpring: 14, // how quickly the skin springs back (per second)
+  touchBounce: 0.35, // 0 settles without overshoot, 1 wobbles
+  touchFollow: 0.06, // seconds the fingertip lags the cursor
+  touchShade: 0.6, // shading of the dent's walls, from the light's side
+  touchShadeTurn: 0.5, // seconds the shading takes to turn when the light's direction changes
+  touchIn: 0.25, // seconds to settle onto the skin when the cursor arrives, and to lift off
+  touchSkinMask: true, // use the skin mask when it has loaded
+  touchGlass: 1, // 1: the visor glass is hard (never dents); 0: it dents with her
   trailOn: true,
   trailGain: 1.6, // mask strength from the trail's density
   trailTone: 0.25, // 0 the color at the grey's brightness, 1 the footage's own lighting
@@ -719,6 +840,7 @@ const fragmentSource = `
   uniform vec2 uRelightMaskShape; // highlight in the mask, contrast curve
   uniform vec4 uRelightBlur; // mask lens blur: radius (device px), samples, band top, feather (0 to 1 from the bottom)
   uniform vec2 uRelightBlurNoise; // noise amount, seed
+  uniform float uRelightBelow; // how far the light may lean to come from below, a share of Tilt (aimed)
   uniform vec4 uRelightAim; // aimed (0/1), tilt (radians), flip (1 or -1), presence (the fade out, 0 to 1)
   uniform vec4 uRelightMask; // mode (RELIGHT_MODES index), from, to, above the darken overlay
   uniform vec4 uRelightMaskColor; // exposure gain, saturation, tone, surface shaping
@@ -732,6 +854,32 @@ const fragmentSource = `
   uniform vec4 uTrailOn; // strength (0 skips), gain, tone, above the darken overlay
   uniform vec4 uTrailObj; // background, her, glass, face
   uniform vec2 uTrailColor; // exposure gain, saturation
+  uniform sampler2D uDisplay; // the display's cells (unit 8): b their lit value
+  uniform vec4 uDisplayGrid; // cell width and height (device px), columns, rows
+  uniform vec4 uDisplayLook; // strength (times opacity; 0 skips), line width, line softness (shares of a column), above the darken overlay
+  uniform vec2 uDisplayGlow; // the glow under the lines, her face seen through
+  uniform vec4 uDisplayMaskA; // VISOR_MASKS it shows through
+  uniform vec4 uDisplayMaskB;
+  uniform vec4 uDisplayLow; // the ramp's colors, and their alpha (fades the display there)
+  uniform vec4 uDisplayMid;
+  uniform vec4 uDisplayHigh;
+  uniform vec3 uDisplayKeep; // highlights kept, where they start, blend (GLASS_BLENDS index)
+  uniform vec4 uParallax; // shift at depth 1 from the focus (screen units x, y), focus depth, refinements (0 skips)
+  uniform vec4 uTouch; // fingertip x, y (screen, 0 to 1, y up), reach (hero heights), strength (0 skips)
+  uniform vec4 uTouchPush; // drag x, y (hero heights), dent depth, shading
+  uniform vec4 uTouchSkin; // skin mask loaded (1 or 0), glass hardness, light direction x, y (screen, y up)
+  uniform sampler2D uTouchMask; // the skin mask (unit 7), in pane coordinates
+  // Face rig, per part (RIG_PARTS), in the picture's coordinates (0 to 1, y up) and picture
+  // heights: centre x, y, size, on (1 or 0); moved by x, y, flare, hinged at the corner (1 or 0).
+  uniform vec4 uRigA[${RIG_PARTS.length}];
+  uniform vec4 uRigB[${RIG_PARTS.length}];
+  uniform vec4 uRigC; // mouth corner x, y; the picture's aspect; show the parts (1 or 0)
+  uniform vec4 uRigD[${RIG_PARTS.length}]; // its area: shape (height over width), rotation cos, sin; its mask's channel + 1 (0 the ellipse)
+  uniform sampler2D uRigMask; // the parts' masks, one per channel, feathered inward (unit 10)
+  uniform vec4 uRigE[${RIG_PARTS.length}]; // its path's direction x, y (for showing it); unused
+  uniform float uTouchParts; // 1: the touch dent only inside the parts' areas
+  uniform float uRigFeather; // the falloff band at each area's perimeter, a share of its size
+  uniform float uRigOn; // 1 while some part moves
   uniform vec4 uPixColor; // exposure gain, saturation, above the darken overlay, strength (0 skips)
   uniform float uLensMask; // 0, or the lens's mask shape (LENS_MASK_SHAPES): its distance goes in the alpha
   uniform vec3 uFieldSigma; // each channel's blur, in field texels
@@ -1085,6 +1233,7 @@ const fragmentSource = `
       // from (high: from above), leaning up to Tilt at the edges; it sits as far away as the
       // cursor's light would, so falloff and the pool around the cursor stay the same.
       vec2 o = (uRelightPos.xy - 0.5) * 2.0 * uRelightAim.z;
+      if (o.y < 0.0) o.y *= uRelightBelow; // from below it leans less (see relightTiltBelow)
       float lean = min(length(o), 1.0) * uRelightAim.y;
       vec2 across = length(o) > 0.0001 ? normalize(o) : vec2(0.0);
       vec3 from = vec3(across * sin(lean), cos(lean));
@@ -1272,6 +1421,43 @@ const fragmentSource = `
       s = darkenOverlay(background(mix(vec3(gray), tinted, cover) * mix(uBackdrop, 1.0, m.subject), color, bgW));
     }
 
+    // Visor display: a dash per cell, its length and color from the cell's lit value, with a
+    // dark gap between columns; the glass's own highlights kept on top.
+    if (uDisplayLook.x > 0.0) {
+      float k = pickMask(m, uDisplayMaskA, uDisplayMaskB) * uDisplayLook.x;
+      if (k > 0.0) {
+        // The column's value, smooth down the column (between its samples).
+        float column = floor(gl_FragCoord.x / uDisplayGrid.x);
+        float across = gl_FragCoord.x / uDisplayGrid.x - column; // 0 to 1 across the column
+        float down = gl_FragCoord.y / uDisplayGrid.y - 0.5;
+        float row = floor(down);
+        vec2 texel = 1.0 / uDisplayGrid.zw;
+        vec2 at = (vec2(column, row) + 0.5) * texel;
+        float v = mix(texture2D(uDisplay, at).b, texture2D(uDisplay, at + vec2(0.0, texel.y)).b, down - row);
+        // The line: a bright core across the column with soft sides, the rest a dark gap.
+        float halfLine = uDisplayLook.y * 0.5;
+        float line = 1.0 - smoothstep(halfLine, halfLine + max(uDisplayLook.z, 0.01), abs(across - 0.5));
+        // The glow: the streams blurred across a few columns and rows.
+        float glow = 0.0;
+        for (int i = -2; i <= 2; i++) {
+          vec2 gAt = at + vec2(float(i), 0.0) * texel;
+          glow += (texture2D(uDisplay, gAt).b + texture2D(uDisplay, gAt + vec2(0.0, texel.y * 2.0)).b
+            + texture2D(uDisplay, gAt - vec2(0.0, texel.y * 2.0)).b) * (3.0 - abs(float(i)));
+        }
+        glow /= 27.0;
+        float g = glow * uDisplayGlow.x;
+        float lit = clamp(v * line + g * 0.6, 0.0, 1.0);
+        vec4 ramp = lit < 0.5 ? mix(uDisplayLow, uDisplayMid, lit * 2.0) : mix(uDisplayMid, uDisplayHigh, lit * 2.0 - 1.0);
+        vec3 c = ramp.rgb;
+        k *= ramp.a;
+        // Her face seen through, between the lines: the graded picture under the display, tinted.
+        c += lumaOf(s) * uDisplayGlow.y * (1.0 - line * v) * mix(vec3(1.0), uDisplayMid.rgb, 0.8) * 1.5;
+        float keep = smoothstep(uDisplayKeep.y, 1.0, lumaOf(glass)) * uDisplayKeep.x;
+        c = max(c, glass * keep);
+        s = layerOver(s, c, k, uDisplayKeep.z, uDisplayLook.w);
+      }
+    }
+
     // Pixel reveal: the footage's own color in the cells the cursor's trail opens, under the lights.
     // Trail reveal: the cursor trail's cells uncover the footage's color.
     if (uTrailOn.x > 0.0) {
@@ -1402,11 +1588,145 @@ const fragmentSource = `
   // The picture at this pixel with the main pass's effects; use scales each, 0 (off) to 1: tear,
   // rgb, time split, interlace (a visor mask's value, so masked effects fade at its edge). uv
   // returns where it was read, after tearing.
+  // A face rig part's area at q (the picture's coordinates): its distance from the centre, 1 on
+  // the perimeter (an ellipse: size the half width, shape the height over it, rotated).
+  float rigArea(vec2 q, vec4 A, vec4 D) {
+    vec2 d = (q - A.xy) * vec2(uRigC.z, 1.0);
+    vec2 e = vec2(dot(d, vec2(D.y, D.z)), dot(d, vec2(-D.z, D.y)));
+    e.y /= max(D.x, 0.05);
+    return length(e) / max(A.z, 1e-4);
+  }
+
+  // A part's weight at q, 0 to 1: its mask (already feathered inward from its edge), else its
+  // ellipse feathered over the last uRigFeather of its size.
+  float rigWeight(vec2 q, vec4 A, vec4 D) {
+    if (D.w > 0.5) {
+      vec4 t = texture2D(uRigMask, q);
+      return D.w < 1.5 ? t.r : D.w < 2.5 ? t.g : D.w < 3.5 ? t.b : t.a;
+    }
+    return 1.0 - smoothstep(1.0 - uRigFeather, 1.0, rigArea(q, A, D));
+  }
+
+  // Depth parallax: where the picture is read from so that the point on screen at p shows what
+  // has shifted there by its depth. Solved by refining: guess, read the depth there, correct.
+  vec2 parallax(vec2 p) {
+    if (uParallax.w < 0.5 || uStack < 0.5) return p;
+    vec2 q = p;
+    for (int i = 0; i < 8; i++) {
+      if (float(i) >= uParallax.w) break;
+      q = p - uParallax.xy * (depthAt(q) - uParallax.z);
+    }
+    return q;
+  }
+
+  // Touch: where the picture is read from at p, with the fingertip's dent and drag, and how the
+  // dent's walls shade the color (1 none). Set once per pixel in main(), before picture().
+  vec2 touchUv;
+  float touchShade;
+  void touchWarp(vec2 p) {
+    touchUv = p;
+    touchShade = 1.0;
+    if (uStack < 0.5 || (uTouch.w <= 0.0 && uRigOn < 0.5)) return;
+    vec2 off = vec2(0.0); // screen units
+    float shade = 0.0;
+    // Where the fingertip may dent: everywhere, or only inside the face rig's areas.
+    float allowed = 1.0;
+    if (uTouchParts > 0.5 && uTouch.w > 0.0) {
+      vec2 q = (p - 0.5) * uCover + 0.5;
+      allowed = 0.0;
+      for (int i = 0; i < ${RIG_PARTS.length}; i++) {
+        if (uRigA[i].w < 0.5) continue;
+        allowed = max(allowed, rigWeight(q, uRigA[i], uRigD[i]));
+      }
+    }
+    // The fingertip.
+    if (uTouch.w > 0.0 && allowed > 0.0) {
+      float aspect = uResolution.x / uResolution.y;
+      vec2 d = (p - uTouch.xy) * vec2(aspect, 1.0); // hero heights
+      float R = max(uTouch.z, 0.001);
+      float r2 = dot(d, d) / (R * R);
+      if (r2 < 9.0) {
+        float dent = exp(-r2 * 2.0); // within the reach
+        float wide = exp(-r2 * 0.5); // the drag carries further
+        // Read from further out in the dent (the skin drawn in toward the fingertip), and from
+        // behind the drag (the skin carried along with it).
+        off += (d * uTouchPush.z * dent - uTouchPush.xy * wide) * uTouch.w * allowed / vec2(aspect, 1.0);
+        // The dent's walls: the side nearer the light falls into shadow, the far side catches it.
+        vec2 slope = d / R * 4.0 * uTouchPush.z * dent;
+        shade = dot(slope, uTouchSkin.zw) * uTouchPush.w * uTouch.w * allowed;
+      }
+    }
+    // The face rig, in the picture's coordinates (picture heights across and up).
+    if (uRigOn > 0.5) {
+      vec2 q = (p - 0.5) * uCover + 0.5;
+      vec2 k = vec2(uRigC.z, 1.0);
+      vec2 rigOff = vec2(0.0);
+      for (int i = 0; i < ${RIG_PARTS.length}; i++) {
+        vec4 A = uRigA[i];
+        vec4 B = uRigB[i];
+        if (A.w < 0.5) continue;
+        vec2 d = (q - A.xy) * k;
+        float w = rigWeight(q, A, uRigD[i]); // full inside, feathered to none at the perimeter
+        if (w <= 0.0) continue;
+        if (B.w > 0.5) {
+          // Hinged: nothing at the mouth corner, full at the part's centre and beyond.
+          float toCorner = length((A.xy - uRigC.xy) * k);
+          w *= smoothstep(0.0, 1.0, clamp(length((q - uRigC.xy) * k) / max(toCorner, 1e-4), 0.0, 1.0));
+        }
+        // Read from behind the move (the part carried along it), and from nearer the centre
+        // when flaring (the part grows outward).
+        rigOff -= (B.xy + d * B.z) * w;
+      }
+      off += rigOff / k / uCover;
+    }
+    if (dot(off, off) < 1e-12 && shade == 0.0) return;
+    // Her skin here: the skin mask, else her silhouette outside the glass.
+    vec3 m = mattesAt(p);
+    float skin = uTouchSkin.x > 0.5 ? texture2D(uTouchMask, (p - 0.5) * uCover + 0.5).r : m.r;
+    skin *= 1.0 - m.b * uTouchSkin.y;
+    if (skin <= 0.001) return;
+    // Never pull from the visor glass: the closer the point read from is to the glass, the less
+    // the warp moves, so the visor's edge stays where it is.
+    vec2 from = p + off * skin;
+    float hard = mattesAt(from).b * uTouchSkin.y;
+    touchUv = p + off * skin * (1.0 - hard);
+    touchShade = clamp(1.0 - shade * skin, 0.4, 1.6);
+  }
+
+  // The face rig's parts drawn over the picture, for placing them (rigShow): each part's size
+  // as a ring, the mouth corner as a dot.
+  vec3 rigOverlay(vec3 color, vec2 p) {
+    if (uRigC.w < 0.5 || uStack < 0.5) return color;
+    vec2 q = (p - 0.5) * uCover + 0.5;
+    vec2 k = vec2(uRigC.z, 1.0);
+    float px = uCover.y / uResolution.y; // one device px in picture heights
+    for (int i = 0; i < ${RIG_PARTS.length}; i++) {
+      vec4 A = uRigA[i];
+      if (A.w < 0.5) continue;
+      float r = rigArea(q, uRigA[i], uRigD[i]);
+      float ring = uRigD[i].w > 0.5 ? 0.0 : 1.0 - smoothstep(1.0 * px, 2.5 * px, abs(r - 1.0) * A.z * 0.8);
+      // A masked part: its area tinted.
+      if (uRigD[i].w > 0.5) color = mix(color, vec3(1.0, 0.25, 0.2), rigWeight(q, uRigA[i], uRigD[i]) * 0.45);
+      vec2 d = (q - A.xy) * k;
+      float dot0 = 1.0 - smoothstep(2.0 * px, 4.0 * px, length(d));
+      // The path: a line from the centre along its direction, half the part's size each way.
+      vec2 dir = uRigE[i].xy;
+      float along = dot(d, dir);
+      float path = (1.0 - smoothstep(0.8 * px, 2.0 * px, abs(dot(d, vec2(-dir.y, dir.x)))))
+        * step(abs(along), A.z * 0.6) * step(0.001, dot(dir, dir));
+      color = mix(color, vec3(1.0, 0.25, 0.2), max(ring, dot0) * 0.9);
+      color = mix(color, vec3(1.0, 0.85, 0.2), path * 0.9);
+    }
+    float c = length((q - uRigC.xy) * k);
+    color = mix(color, vec3(0.2, 1.0, 0.5), (1.0 - smoothstep(3.0 * px, 5.0 * px, c)) * 0.9);
+    return color;
+  }
+
   vec3 picture(vec4 use, out vec2 uv, inout float dim) {
-    uv = vUv;
+    uv = touchUv;
     if (use.x > 0.0 && (uTearShift > 0.0 || uRoll > 0.0 || uRollPos > 0.0)) {
       float tornDim = 1.0;
-      uv = mix(vUv, tear(vUv, tornDim), use.x);
+      uv = mix(touchUv, tear(touchUv, tornDim), use.x);
       dim *= mix(1.0, tornDim, use.x);
     }
 
@@ -1451,6 +1771,7 @@ const fragmentSource = `
   void main() {
     vec2 uv;
     float dim = 1.0;
+    touchWarp(parallax(vUv));
     vec4 weights = effectWeights();
     vec3 color = picture(weights, uv, dim);
 
@@ -1476,7 +1797,103 @@ const fragmentSource = `
       float k = clamp(d / ${LENS_MASK_RANGE}.0, -1.0, 1.0);
       alpha = 0.5 + 0.5 * sign(k) * sqrt(abs(k));
     }
-    gl_FragColor = vec4(color * dim, alpha);
+    gl_FragColor = vec4(rigOverlay(color * dim * touchShade, vUv), alpha);
+  }
+`;
+
+/* Visor display cell pass: one texel per display cell (see displayOn). r: her face signal at
+   the cell, smeared down the column and lagging behind her (displayLag); g: the brightness her
+   face and the drifting patches give the cell, lighting up fast and fading slowly (displayRise,
+   displayFade); b: the cell's lit value, the streams (never smeared) times that brightness.
+   Ping-pong between two targets, each reading the last. */
+const displaySource = `
+  precision highp float;
+  uniform sampler2D uVideo;
+  uniform sampler2D uPrev;
+  uniform vec2 uGrid; // columns, rows
+  uniform vec2 uCellUv; // one cell, in screen units (0 to 1 across the canvas)
+  uniform vec2 uCover;
+  uniform float uPaneEdge;
+  ${STACK_GLSL}
+  uniform vec4 uStream; // speed (cells per second), run, period (cells), time
+  uniform vec4 uFace; // black, white, gain, vertical blur (cells)
+  uniform vec4 uLevel; // base, densify, dither, drops
+  uniform vec4 uShimmer; // amount, size (columns), speed, a cell's height over its width
+  uniform vec3 uContour; // amount, step, width (share of the step)
+  uniform vec3 uRate; // this frame's share for the lag, the rise, the fade
+  varying vec2 vUv;
+  float hash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  void main() {
+    vec2 cell = floor(vUv * uGrid);
+    // Her face here, smeared down the column: brightness inside the face matte, averaged over
+    // a few cells up and down.
+    float face = 0.0;
+    float weight = 0.0;
+    for (int i = -4; i <= 4; i++) {
+      float w = exp(-float(i * i) / 8.0);
+      vec2 screen = (cell + vec2(0.5, 0.5 + float(i) / 4.0 * uFace.w)) * uCellUv;
+      vec2 p = (screen - 0.5) * uCover + 0.5;
+      if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) continue;
+      vec3 c = texture2D(uVideo, stackUv(p, 0.0, uPaneEdge)).rgb;
+      float matte = texture2D(uVideo, stackUv(p, 1.0, uPaneEdge)).g;
+      float l = clamp((dot(c, vec3(0.299, 0.587, 0.114)) - uFace.x) / max(uFace.y - uFace.x, 0.001), 0.0, 1.0);
+      face += l * matte * w;
+      weight += w;
+    }
+    face = weight > 0.0 ? face / weight : 0.0;
+    // Her face's depth contours: rings of equal depth inside the face matte, so her brow, eye
+    // sockets and nose read as bands of brighter streams.
+    if (uContour.x > 0.0) {
+      vec2 p = ((cell + 0.5) * uCellUv - 0.5) * uCover + 0.5;
+      if (p.x >= 0.0 && p.x <= 1.0 && p.y >= 0.0 && p.y <= 1.0) {
+        float depth = texture2D(uVideo, stackUv(p, 2.0, uPaneEdge)).g;
+        float matte = texture2D(uVideo, stackUv(p, 1.0, uPaneEdge)).g;
+        float f = fract(depth / max(uContour.y, 0.001));
+        float ring = 1.0 - smoothstep(0.0, max(uContour.z, 0.01), min(f, 1.0 - f) * 2.0);
+        face = max(face, ring * matte * uContour.x);
+      }
+    }
+    vec4 prev = texture2D(uPrev, vUv);
+    float dither = (hash(vUv * 917.0 + uStream.w * 13.0) - 0.5) * uLevel.z;
+    float lagged = clamp(mix(prev.r, face, uRate.x) + dither, 0.0, 1.0);
+    // Slow drifting patches over the whole display (the liquid crystal), round on screen.
+    vec2 np = vec2(cell.x, cell.y * uShimmer.w) / max(uShimmer.y, 1.0);
+    float t = uStream.w * uShimmer.z;
+    float patches = noise(np + vec2(t * 0.7, -t)) * 0.65 + noise(np * 2.1 - vec2(t, t * 0.4) + 9.0) * 0.35;
+    float shimmer = smoothstep(0.35, 0.9, patches) * uShimmer.x;
+
+    // The column's stream: runs moving down, each column at its own speed and phase.
+    float column = cell.x;
+    float speed = uStream.x * mix(0.5, 1.0, hash(vec2(column, 3.1)));
+    float period = max(uStream.z * mix(0.7, 1.3, hash(vec2(column, 7.7))), 1.0);
+    float pos = (cell.y + uStream.w * speed) / period + hash(vec2(column, 1.3));
+    float seg = floor(pos);
+    float along = fract(pos); // 0 at the run's leading (lower) end
+    float run = clamp(uStream.y + lagged * uLevel.y, 0.02, 1.0);
+    // Some runs are short near white drops.
+    float drop = step(1.0 - uLevel.w, hash(vec2(column, seg) + 5.3));
+    run = mix(run, min(run, 0.18), drop);
+    // Soft ends: bright at the leading (lower) end, fading up the tail.
+    float lit = smoothstep(0.0, 0.04, along) * (1.0 - smoothstep(run * 0.6, run, along));
+    float bright = mix(0.3, 1.0, hash(vec2(column, seg))) * mix(1.0, 0.4, along / run);
+    bright = mix(bright, 1.6, drop);
+    // The brightness her face and the patches give this cell, lighting up fast and fading
+    // slowly (the afterglow), so bright areas trail her; the streams run through it unsmeared.
+    float level = clamp(uLevel.x + lagged * uFace.z + shimmer, 0.0, 2.0) * 0.5;
+    float k = level > prev.g ? uRate.y : uRate.z;
+    float envelope = clamp(mix(prev.g, level, k) + dither, 0.0, 1.0);
+    float value = clamp(lit * bright * envelope * 2.0, 0.0, 1.0);
+    gl_FragColor = vec4(lagged, envelope, value, 1.0);
   }
 `;
 
@@ -1906,7 +2323,7 @@ export function init() {
   // Every program, started now (the lens's only with WebGL 2). Each reads the triangle from
   // attribute 0, so one buffer setup serves them all.
   const pairs = [[vertexSource, fragmentSource], [vertexSource, fieldExtractSource], [vertexSource, fieldBlurSource]];
-  if (isWebGL2) pairs.push([lensVertexSource, lensHorizontalSource], [lensVertexSource, lensFinalSource], [lensVertexSource, focusSource]);
+  if (isWebGL2) pairs.push([lensVertexSource, lensHorizontalSource], [lensVertexSource, lensFinalSource], [lensVertexSource, focusSource], [vertexSource, displaySource]);
   // They compile in the background (core/gl-programs.js), during the preloader, which counts them.
   const started = new Map(pairs.map(([vertexText, fragmentText]) => [fragmentText, startProgram(gl, vertexText, fragmentText, 'position')]));
 
@@ -2003,12 +2420,15 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uRelightMaskColor', 'uRelightAim', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDisplayGrid', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
   gl.uniform1i(gl.getUniformLocation(program, 'uPixTrail'), 5);
   gl.uniform1i(gl.getUniformLocation(program, 'uTrail'), 6);
+  gl.uniform1i(gl.getUniformLocation(program, 'uTouchMask'), 7);
+  gl.uniform1i(gl.getUniformLocation(program, 'uDisplay'), 8);
+  gl.uniform1i(gl.getUniformLocation(program, 'uRigMask'), 10);
 
   // Visor mask field (see fieldExtractSource): two render targets at FIELD_SCALE of the pane,
   // half float where it can be rendered to (WebGL 2 with EXT_color_buffer_float), else 8 bit.
@@ -2425,7 +2845,9 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform3f(uniform.uRelightPos, lightPos.x, 1 - lightPos.y, n('relightHeight'));
     gl.uniform4f(uniform.uRelightGeo, n('relightRelief'), n('relightDetail'), Math.max(n('relightRadius'), 0.01), n('relightSoftness'));
     gl.uniform3f(uniform.uRelightShadow, Math.min(n('relightShadow'), 1), Math.min(24, Math.max(1, Math.round(n('relightSteps')))), frameStacked && params.relightOn === true ? view : 0);
-    gl.uniform3fv(uniform.uRelightColor, hexColor(params.relightColor || '#ffffff'));
+    // Its alpha is how strongly the light is tinted (0 plain white light).
+    const lightTint = hexAlpha(params.relightColor || '#ffffff');
+    gl.uniform3fv(uniform.uRelightColor, hexColor(params.relightColor || '#ffffff').map((v) => 1 + (v - 1) * lightTint));
     gl.uniform1f(uniform.uRelightSmooth, Math.max(1, (Number(params.relightSmooth) || 1) * pixelRatio));
     gl.uniform1f(uniform.uRelightBaked, params.relightBaked === false ? 0 : 1);
     gl.uniform1f(uniform.uRelightSize, Math.max(0, Number(params.relightSize) || 0));
@@ -2435,6 +2857,9 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       Math.min(1, Math.max(0, (Number(params.relightMaskBlurTop) || 0) / 100)), Math.max(0.001, (Number(params.relightMaskBlurFeather) || 0) / 100));
     gl.uniform2f(uniform.uRelightBlurNoise, Math.min(1, Math.max(0, Number(params.relightMaskBlurNoise) || 0)),
       params.relightMaskBlurAnimate === true ? (Math.floor(gsap.ticker.time * 30) * 7.31) % 997 : 0);
+    const tilt = Math.min(89, Math.max(0, Number(params.relightTilt) || 0));
+    const below = Math.min(89, Math.max(0, Number.isFinite(Number(params.relightTiltBelow)) ? Number(params.relightTiltBelow) : tilt));
+    gl.uniform1f(uniform.uRelightBelow, tilt > 0 ? Math.min(1, below / tilt) : 1);
     gl.uniform4f(uniform.uRelightAim, params.relightAim === 'aimed by the cursor' ? 1 : 0,
       (Math.min(89, Math.max(0, Number(params.relightTilt) || 0)) * Math.PI) / 180, params.relightAimFlip === true ? -1 : 1,
       params.relightLeave === 'fade out' ? lightPresence.v : 1);
@@ -2479,6 +2904,513 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform4f(uniform.uTrailOn, strength, n('trailGain'), Math.min(1, n('trailTone')), params.trailAbove === true ? 1 : 0);
     gl.uniform4f(uniform.uTrailObj, n('trailBg'), n('trailSubject'), n('trailGlass'), n('trailFace'));
     gl.uniform2f(uniform.uTrailColor, 2 ** (Number(params.trailExposure) || 0), n('trailSaturation'));
+  };
+
+  // Touch: the skin mask (texture unit 7, loaded if the file exists), the fingertip's place, its
+  // press and the skin's drag (a spring), and their uniforms.
+  const touchTex = gl.createTexture();
+  let touchMaskReady = false;
+  gl.activeTexture(gl.TEXTURE7);
+  gl.bindTexture(gl.TEXTURE_2D, touchTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  gl.activeTexture(gl.TEXTURE0);
+  {
+    const image = new Image();
+    image.onload = () => {
+      if (gl.isContextLost()) return;
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, touchTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.activeTexture(gl.TEXTURE0);
+      touchMaskReady = true;
+      drawWanted = true;
+    };
+    image.onerror = () => {}; // no skin mask yet: her silhouette outside the glass stands in
+    image.src = TOUCH_SKIN_FILE;
+  }
+  const touch = {
+    x: NaN, y: NaN, // the fingertip, 0 to 1 from the canvas's top left (lags the cursor)
+    level: 0, // 0 lifted off to 1 resting; more while pressed
+    dragX: 0, dragY: 0, dragVX: 0, dragVY: 0, // the skin's drag (hero heights) and its speed
+    lastX: NaN, lastY: NaN, // the cursor last tick, hero heights
+    down: false,
+  };
+  window.addEventListener('pointerdown', (event) => { if (event.button === 0) touch.down = true; }, { passive: true });
+  window.addEventListener('pointerup', () => { touch.down = false; }, { passive: true });
+  window.addEventListener('blur', () => { touch.down = false; });
+  // How much of the held frame is on screen (the menu holds the start, playhead 0 to frame 1):
+  // 1 holding it, 0 three frames past it.
+  const heldness = () => {
+    const frame = video.currentTime * 30;
+    return 1 - Math.min(1, Math.max(0, (frame - 1.5) / 3));
+  };
+  const touchStrength = () => {
+    if (!frameStacked || params.touchOn !== true || !finePointer.matches) return 0;
+    if (params.touchWhere === 'face rig areas') return params.rigOn === true ? heldness() : 0;
+    return params.touchWhere === 'held frame' ? heldness() : 1;
+  };
+  const updateTouch = (dt) => {
+    const box = canvas.getBoundingClientRect();
+    const over = cursorInside && pointerClient && box.width > 0 && box.height > 0 && touchStrength() > 0;
+    const n = (key, fallback) => { const v = Number(params[key]); return Number.isFinite(v) ? v : fallback; };
+    // Settle on or lift off.
+    const press = touch.down ? Math.max(1, n('touchPress', 2.2)) : 1;
+    const goal = over ? press : 0;
+    const ease = 1 - Math.exp(-dt / Math.max(0.02, n('touchIn', 0.25) / 3));
+    touch.level += (goal - touch.level) * ease;
+    if (Math.abs(goal - touch.level) < 0.002) touch.level = goal;
+    let vx = 0;
+    let vy = 0;
+    if (over) {
+      const cx = (pointerClient.x - box.left) / box.width;
+      const cy = (pointerClient.y - box.top) / box.height;
+      if (!Number.isFinite(touch.x) || touch.level < 0.01) { touch.x = cx; touch.y = cy; }
+      const follow = 1 - Math.exp(-dt / Math.max(0.001, n('touchFollow', 0.06)));
+      touch.x += (cx - touch.x) * follow;
+      touch.y += (cy - touch.y) * follow;
+      // The cursor's speed, hero heights per second.
+      const hx = (pointerClient.x - box.left) / box.height;
+      const hy = (pointerClient.y - box.top) / box.height;
+      if (Number.isFinite(touch.lastX)) { vx = (hx - touch.lastX) / dt; vy = (hy - touch.lastY) / dt; }
+      touch.lastX = hx;
+      touch.lastY = hy;
+    } else {
+      touch.lastX = NaN;
+      touch.lastY = NaN;
+    }
+    // The skin's drag: pulled along by the cursor's motion, springing back (a damped spring).
+    const R = Math.max(0.001, n('touchRadius', 0.05));
+    const limit = R * Math.max(0, n('touchNudgeMax', 0.6));
+    let tx = vx * 0.04 * n('touchNudge', 1) * Math.min(1, touch.level);
+    let ty = vy * 0.04 * n('touchNudge', 1) * Math.min(1, touch.level);
+    const len = Math.hypot(tx, ty);
+    if (len > limit && len > 0) { tx *= limit / len; ty *= limit / len; }
+    const w = Math.max(0.5, n('touchSpring', 14));
+    const zeta = Math.max(0.1, 1 - Math.min(1, Math.max(0, n('touchBounce', 0.35))) * 0.85);
+    touch.dragVX += ((tx - touch.dragX) * w * w - 2 * zeta * w * touch.dragVX) * dt;
+    touch.dragVY += ((ty - touch.dragY) * w * w - 2 * zeta * w * touch.dragVY) * dt;
+    touch.dragX += touch.dragVX * dt;
+    touch.dragY += touch.dragVY * dt;
+    if (Math.abs(touch.dragX) + Math.abs(touch.dragY) + Math.abs(touch.dragVX) + Math.abs(touch.dragVY) < 1e-6) {
+      touch.dragX = 0;
+      touch.dragY = 0;
+      touch.dragVX = 0;
+      touch.dragVY = 0;
+    }
+  };
+  // Face rig: each part's response (0 to 1, a damped spring toward the cursor's nearness).
+  let lastCover = [1, 1];
+  let lastPaneAspect = 1600 / 720;
+  const rig = RIG_PARTS.map(() => ({ v: 0, vel: 0, lastX: 0, lastY: 1 }));
+  const rigCursor = { x: NaN, y: NaN, vx: 0, vy: 0 }; // the cursor in the picture (0 to 1, y up) and its speed (picture heights a second)
+  // How far inside a part's area the cursor is: 1 well inside, 0 on or past its perimeter.
+  // The parts' masks: each file found is drawn into one channel of a packed texture at half the
+  // frame's size, feathered inward (blurred, then only its inner half kept, so nothing past the
+  // edge moves), with a copy kept here for the cursor test and its centre for the hinge and path.
+  const RIG_MASK_W = 1200;
+  const RIG_MASK_H = 540;
+  const rigMasks = { images: {}, channel: {}, data: {}, centre: {}, key: '' };
+  const rigMaskTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE10);
+  gl.bindTexture(gl.TEXTURE_2D, rigMaskTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  gl.activeTexture(gl.TEXTURE0);
+  RIG_PARTS.forEach(({ id, file }) => {
+    const image = new Image();
+    image.onload = () => { rigMasks.images[id] = image; rigMasks.key = ''; };
+    image.onerror = () => {};
+    image.src = `${RIG_MASK_DIR}${file}.png`;
+  });
+  // Rebuilds the packed masks when the masks in use or the feather change.
+  const packRigMasks = () => {
+    const used = RIG_PARTS.filter(({ id }) => rigMasks.images[id] && params[`${id}UseMask`] !== false).slice(0, 4);
+    const feather = Math.min(1, Math.max(0.02, rigNum('rigFeather', 0.35)));
+    const key = `${used.map(({ id }) => id).join(',')}|${feather}|${used.map(({ id }) => rigNum(`${id}Size`, 0.05)).join(',')}`;
+    if (key === rigMasks.key) return;
+    rigMasks.key = key;
+    rigMasks.channel = {};
+    rigMasks.data = {};
+    rigMasks.centre = {};
+    const packed = new Uint8Array(RIG_MASK_W * RIG_MASK_H * 4);
+    const work = document.createElement('canvas');
+    work.width = RIG_MASK_W;
+    work.height = RIG_MASK_H;
+    const ctx = work.getContext('2d', { willReadFrequently: true });
+    used.forEach(({ id }, channel) => {
+      // The cutout's own alpha (its painted soft edges kept), times a blurred copy of it, so hard
+      // edges also fade inward over the feather (a share of the part's size, in mask pixels)
+      // while nothing past the cutout moves.
+      const blur = Math.max(0.5, feather * rigNum(`${id}Size`, 0.05) * RIG_MASK_H * 0.5);
+      ctx.clearRect(0, 0, RIG_MASK_W, RIG_MASK_H);
+      ctx.drawImage(rigMasks.images[id], 0, 0, RIG_MASK_W, RIG_MASK_H);
+      const own = ctx.getImageData(0, 0, RIG_MASK_W, RIG_MASK_H).data;
+      ctx.clearRect(0, 0, RIG_MASK_W, RIG_MASK_H);
+      ctx.filter = `blur(${blur.toFixed(1)}px)`;
+      ctx.drawImage(rigMasks.images[id], 0, 0, RIG_MASK_W, RIG_MASK_H);
+      ctx.filter = 'none';
+      const alpha = ctx.getImageData(0, 0, RIG_MASK_W, RIG_MASK_H).data;
+      const data = new Uint8Array(RIG_MASK_W * RIG_MASK_H);
+      let sx = 0;
+      let sy = 0;
+      let sum = 0;
+      for (let y = 0; y < RIG_MASK_H; y += 1) {
+        for (let x = 0; x < RIG_MASK_W; x += 1) {
+          const index = (y * RIG_MASK_W + x) * 4 + 3;
+          const a = own[index] / 255;
+          const t = Math.min(1, alpha[index] / 255 / 0.85); // the blurred copy, full a little inside
+          const v = a * t * t * (3 - 2 * t);
+          const byte = Math.round(v * 255);
+          data[y * RIG_MASK_W + x] = byte;
+          // Rows are flipped for the texture (row 0 at the bottom, like the picture's y up).
+          packed[((RIG_MASK_H - 1 - y) * RIG_MASK_W + x) * 4 + channel] = byte;
+          if (a > 0.5) { sx += x; sy += y; sum += 1; }
+        }
+      }
+      rigMasks.channel[id] = channel + 1;
+      rigMasks.data[id] = data;
+      rigMasks.centre[id] = sum > 0 ? { x: sx / sum / RIG_MASK_W, y: sy / sum / RIG_MASK_H } : null;
+    });
+    gl.activeTexture(gl.TEXTURE10);
+    gl.bindTexture(gl.TEXTURE_2D, rigMaskTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, RIG_MASK_W, RIG_MASK_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, packed);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // the frames' uploads rely on it staying on
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  // A part's centre (0 to 1 across and down): from its mask when it has one, else X and Y.
+  const rigCentre = (id) => rigMasks.centre[id] || { x: rigNum(`${id}X`, 0.5), y: rigNum(`${id}Y`, 0.5) };
+  const rigInside = (id) => {
+    const data = rigMasks.data[id];
+    if (data) {
+      const x = Math.round(rigCursor.x * RIG_MASK_W);
+      const y = Math.round((1 - rigCursor.y) * RIG_MASK_H);
+      if (!(x >= 0 && x < RIG_MASK_W && y >= 0 && y < RIG_MASK_H)) return 0;
+      return data[y * RIG_MASK_W + x] / 255;
+    }
+    const dx = (rigCursor.x - rigCentre(id).x) * lastPaneAspect;
+    const dy = rigCursor.y - (1 - rigCentre(id).y);
+    const a = (rigNum(`${id}Rotate`, 0) * Math.PI) / 180;
+    const ex = dx * Math.cos(a) + dy * Math.sin(a);
+    const ey = (-dx * Math.sin(a) + dy * Math.cos(a)) / Math.max(0.05, rigNum(`${id}Shape`, 1));
+    const r = Math.hypot(ex, ey) / Math.max(1e-4, rigNum(`${id}Size`, 0.05));
+    const feather = Math.min(1, Math.max(0.02, rigNum('rigFeather', 0.35)));
+    const t = Math.min(1, Math.max(0, (r - (1 - feather)) / feather));
+    return 1 - t * t * (3 - 2 * t);
+  };
+  const rigNum = (key, fallback) => { const v = Number(params[key]); return Number.isFinite(v) ? v : fallback; };
+  const updateRig = (dt) => {
+    packRigMasks();
+    const held = frameStacked && params.rigOn === true && finePointer.matches ? heldness() : 0;
+    const box = canvas.getBoundingClientRect();
+    const over = held > 0 && cursorInside && pointerClient && box.width > 0 && box.height > 0;
+    if (over) {
+      const sx = (pointerClient.x - box.left) / box.width;
+      const sy = 1 - (pointerClient.y - box.top) / box.height;
+      const x = (sx - 0.5) * lastCover[0] + 0.5;
+      const y = (sy - 0.5) * lastCover[1] + 0.5;
+      // The cursor's speed in picture heights a second, eased a little so a single jumpy event
+      // doesn't fling a part.
+      const vx = Number.isFinite(rigCursor.x) ? ((x - rigCursor.x) * lastPaneAspect) / dt : 0;
+      const vy = Number.isFinite(rigCursor.y) ? (y - rigCursor.y) / dt : 0;
+      const ease = 1 - Math.exp(-dt / 0.05);
+      rigCursor.vx += (vx - rigCursor.vx) * ease;
+      rigCursor.vy += (vy - rigCursor.vy) * ease;
+      rigCursor.x = x;
+      rigCursor.y = y;
+    } else {
+      rigCursor.x = NaN;
+      rigCursor.y = NaN;
+      rigCursor.vx = 0;
+      rigCursor.vy = 0;
+    }
+    const touchMode = params.rigRespond !== 'nearness';
+    const w = Math.max(0.5, rigNum('rigSpring', 10));
+    const zeta = Math.max(0.1, 1 - Math.min(1, Math.max(0, rigNum('rigBounce', 0.4))) * 0.85);
+    RIG_PARTS.forEach(({ id }, i) => {
+      let goal = 0;
+      if (over && params[`${id}On`] === true && touchMode) {
+        // Touch: inside the area, the cursor's motion along the path carries the part (signed,
+        // so it moves back and forth with the cursor); pushing and flaring parts answer the
+        // touch itself.
+        const inside = rigInside(id) * held;
+        if (params[`${id}Move`] === 'along its direction') {
+          const a = (rigNum(`${id}Angle`, 90) * Math.PI) / 180;
+          const along = rigCursor.vx * Math.cos(a) + rigCursor.vy * Math.sin(a);
+          goal = Math.max(-1, Math.min(1, along * rigNum('rigTouchGain', 3))) * inside;
+        } else {
+          goal = inside;
+        }
+      } else if (over && params[`${id}On`] === true) {
+        const dx = (rigCursor.x - rigCentre(id).x) * lastPaneAspect;
+        const dy = rigCursor.y - (1 - rigCentre(id).y);
+        const reach = Math.max(0.001, rigNum(`${id}Reach`, 0.2));
+        const t = Math.min(1, Math.hypot(dx, dy) / reach);
+        goal = (1 - t * t * (3 - 2 * t)) * held; // smooth: full on the part, none at its reach
+      }
+      const s = rig[i];
+      s.vel += ((goal - s.v) * w * w - 2 * zeta * w * s.vel) * dt;
+      s.v += s.vel * dt;
+      if (goal === 0 && Math.abs(s.v) + Math.abs(s.vel) < 1e-5) { s.v = 0; s.vel = 0; }
+      // Touch moves are signed; a part's travel never passes its amount either way.
+      s.v = Math.max(-1.2, Math.min(1.2, s.v));
+    });
+  };
+  const rigActive = () => params.rigShow === true || rig.some((s) => s.v !== 0 || s.vel !== 0);
+  const rigA = new Float32Array(RIG_PARTS.length * 4);
+  const rigB = new Float32Array(RIG_PARTS.length * 4);
+  const rigD = new Float32Array(RIG_PARTS.length * 4);
+  const rigE = new Float32Array(RIG_PARTS.length * 4);
+  const rigUniforms = () => {
+    let moving = 0;
+    RIG_PARTS.forEach(({ id }, i) => {
+      const cx = rigCentre(id).x;
+      const cy = 1 - rigCentre(id).y;
+      const size = Math.max(0.001, rigNum(`${id}Size`, 0.05));
+      const on = params[`${id}On`] === true;
+      rigA.set([cx, cy, size, on ? 1 : 0], i * 4);
+      const turn = (rigNum(`${id}Rotate`, 0) * Math.PI) / 180;
+      rigD.set([Math.max(0.05, rigNum(`${id}Shape`, 1)), Math.cos(turn), Math.sin(turn), rigMasks.channel[id] || 0], i * 4);
+      const pathAngle = (rigNum(`${id}Angle`, 90) * Math.PI) / 180;
+      const showsPath = params[`${id}Move`] === 'along its direction';
+      rigE.set([showsPath ? Math.cos(pathAngle) : 0, showsPath ? Math.sin(pathAngle) : 0, 0, 0], i * 4);
+      const v = on ? rig[i].v : 0;
+      const amount = rigNum(`${id}Amount`, 0) * v;
+      let mx = 0;
+      let my = 0;
+      let flare = 0;
+      const move = params[`${id}Move`];
+      if (move === 'flare') {
+        flare = amount;
+      } else if (move === 'away from the cursor') {
+        const dx = (cx - rigCursor.x) * lastPaneAspect;
+        const dy = cy - rigCursor.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 1e-5 && Number.isFinite(len)) { mx = (dx / len) * amount; my = (dy / len) * amount; }
+        else if (amount !== 0) {
+          // The cursor has gone: the part springs back along the way it was last pushed.
+          mx = rig[i].lastX * Math.sign(amount) * Math.abs(amount);
+          my = rig[i].lastY * Math.sign(amount) * Math.abs(amount);
+        }
+        if (len > 1e-5 && Number.isFinite(len)) { rig[i].lastX = dx / len; rig[i].lastY = dy / len; }
+      } else {
+        const a = (rigNum(`${id}Angle`, 90) * Math.PI) / 180;
+        mx = Math.cos(a) * amount;
+        my = Math.sin(a) * amount;
+      }
+      if (mx !== 0 || my !== 0 || flare !== 0) moving = 1;
+      rigB.set([mx, my, flare, params[`${id}Hinge`] === true ? 1 : 0], i * 4);
+    });
+    gl.uniform4fv(uniform.uRigA, rigA);
+    gl.uniform4fv(uniform.uRigB, rigB);
+    gl.uniform4fv(uniform.uRigD, rigD);
+    gl.activeTexture(gl.TEXTURE10);
+    gl.bindTexture(gl.TEXTURE_2D, rigMaskTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform4fv(uniform.uRigE, rigE);
+    gl.uniform1f(uniform.uTouchParts, params.touchWhere === 'face rig areas' ? 1 : 0);
+    gl.uniform1f(uniform.uRigFeather, Math.min(1, Math.max(0.02, rigNum('rigFeather', 0.35))));
+    gl.uniform4f(uniform.uRigC, rigNum('rigCornerX', 0.3), 1 - rigNum('rigCornerY', 0.5), lastPaneAspect,
+      params.rigShow === true && frameStacked ? 1 : 0);
+    gl.uniform1f(uniform.uRigOn, moving && frameStacked ? 1 : 0);
+  };
+  let touchWasOn = false;
+  const touchActive = () => {
+    const on = touch.level > 0 || touch.dragX !== 0 || touch.dragY !== 0;
+    const was = touchWasOn;
+    touchWasOn = on;
+    return on || was;
+  };
+  // The light's direction across the dent, on screen (y up), turning gradually. It points toward
+  // Relight's light when that is on and clearly off to one side; while the light sits near the
+  // fingertip (it follows the cursor too, so the gap between them flips as the cursor moves) it
+  // blends toward a steady light from the top left, so the shading never switches sides at once.
+  const TOUCH_LIGHT_DEFAULT = { x: -0.6, y: 0.8 };
+  const touchLight = { ...TOUCH_LIGHT_DEFAULT };
+  const steerTouchLight = (dt) => {
+    let tx = TOUCH_LIGHT_DEFAULT.x;
+    let ty = TOUCH_LIGHT_DEFAULT.y;
+    if (params.relightOn === true && Number.isFinite(touch.x)) {
+      const aspect = canvas.width / Math.max(1, canvas.height);
+      const vx = (lightPos.x - touch.x) * aspect;
+      const vy = -(lightPos.y - touch.y);
+      const len = Math.hypot(vx, vy);
+      const t = Math.min(1, Math.max(0, (len - 0.03) / 0.2)); // near: the default; 0.23 away: the light's
+      const w = t * t * (3 - 2 * t);
+      if (len > 1e-5) {
+        tx = tx * (1 - w) + (vx / len) * w;
+        ty = ty * (1 - w) + (vy / len) * w;
+      }
+    }
+    const ease = 1 - Math.exp(-dt / Math.max(0.01, Number(params.touchShadeTurn) || 0.5));
+    touchLight.x += (tx - touchLight.x) * ease;
+    touchLight.y += (ty - touchLight.y) * ease;
+    const l = Math.hypot(touchLight.x, touchLight.y);
+    // Kept at full length, except when turning right round, where it passes through flat.
+    if (l > 0.35) { touchLight.x /= l; touchLight.y /= l; }
+  };
+  // Depth parallax: the cursor's place on screen (-1 to 1 from the centre, y up), eased; back to
+  // the centre when the pointer leaves or is over a panel.
+  const parallaxAt = { x: 0, y: 0 };
+  let parallaxShown = { x: NaN, y: NaN, level: NaN };
+  const steerParallax = (dt) => {
+    let tx = 0;
+    let ty = 0;
+    if (cursorInside && pointerClient && finePointer.matches) {
+      tx = (pointerClient.x / Math.max(1, window.innerWidth)) * 2 - 1;
+      ty = 1 - (pointerClient.y / Math.max(1, window.innerHeight)) * 2;
+    }
+    const ease = 1 - Math.exp(-dt / Math.max(0.01, Number(params.parallaxLag) || 0.6));
+    parallaxAt.x += (tx - parallaxAt.x) * ease;
+    parallaxAt.y += (ty - parallaxAt.y) * ease;
+    if (Math.abs(tx - parallaxAt.x) < 1e-4) parallaxAt.x = tx;
+    if (Math.abs(ty - parallaxAt.y) < 1e-4) parallaxAt.y = ty;
+  };
+  const parallaxLevel = () => (frameStacked ? strength('parallax') : 0);
+  const parallaxMoving = () => {
+    const level = parallaxLevel();
+    return level > 0 && (parallaxAt.x !== parallaxShown.x || parallaxAt.y !== parallaxShown.y || level !== parallaxShown.level);
+  };
+  const parallaxUniforms = () => {
+    const level = parallaxLevel();
+    const amount = Math.max(0, Number(params.parallaxAmount) || 0) * level * (params.parallaxInvert === true ? -1 : 1);
+    const aspect = canvas.width / Math.max(1, canvas.height);
+    const vertical = Math.max(0, Number(params.parallaxVertical) || 0);
+    const steps = level > 0 && amount !== 0 ? Math.min(8, Math.max(1, Math.round(Number(params.parallaxSteps) || 4))) : 0;
+    gl.uniform4f(uniform.uParallax, (parallaxAt.x * amount) / aspect, parallaxAt.y * amount * vertical,
+      Math.min(1, Math.max(0, Number(params.parallaxFocus) || 0)), steps);
+    parallaxShown = { x: parallaxAt.x, y: parallaxAt.y, level };
+  };
+  const touchUniforms = () => {
+    const strength = touchStrength() * Math.min(1, touch.level);
+    const pressDepth = Math.max(1, touch.level);
+    const n = (key) => Math.max(0, Number(params[key]) || 0);
+    gl.uniform4f(uniform.uTouch, Number.isFinite(touch.x) ? touch.x : 0.5, Number.isFinite(touch.y) ? 1 - touch.y : 0.5,
+      n('touchRadius'), strength);
+    // The drag in screen units (y up), and the dent's depth (deeper while pressed).
+    gl.uniform4f(uniform.uTouchPush, touch.dragX, -touch.dragY, n('touchDent') * pressDepth, n('touchShade'));
+    gl.uniform4f(uniform.uTouchSkin, touchMaskReady && params.touchSkinMask !== false ? 1 : 0,
+      Math.min(1, n('touchGlass')), touchLight.x, touchLight.y);
+  };
+
+  // Visor display: the cell pass's program and its two targets (one texel per cell), half float
+  // where it can be rendered to, else 8 bit with a little dither so slow fades still reach 0.
+  const display = (() => {
+    if (!isWebGL2) return null;
+    const prog = link(vertexSource, displaySource);
+    if (!prog) return null;
+    const names = ['uVideo', 'uPrev', 'uGrid', 'uCellUv', 'uCover', 'uPaneEdge', 'uStream', 'uFace', 'uLevel', 'uRate', 'uShimmer', 'uContour'];
+    return {
+      prog,
+      at: Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(prog, name)])),
+      half: !!gl.getExtension('EXT_color_buffer_float'),
+      targets: [0, 1].map(() => ({ texture: gl.createTexture(), buffer: gl.createFramebuffer() })),
+      cols: 0, rows: 0, current: 0, last: 0,
+    };
+  })();
+  const sizeDisplay = (cols, rows) => {
+    if (display.cols === cols && display.rows === rows) return;
+    display.cols = cols;
+    display.rows = rows;
+    display.targets.forEach((target) => {
+      gl.bindTexture(gl.TEXTURE_2D, target.texture);
+      if (display.half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, cols, rows, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    });
+    if (display.half && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      display.half = false;
+      display.cols = 0;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      sizeDisplay(cols, rows);
+      return;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
+  const displayLevel = () => (display && frameStacked ? strength('display') : 0);
+  // Runs the cell pass (one step of the streams, the lag and the afterglow) and binds the result
+  // to texture unit 8; then the display's uniforms. Leaves the main program in use.
+  const displayUniforms = (cover) => {
+    const level = displayLevel();
+    const n = (key, fallback) => { const v = Number(params[key]); return Number.isFinite(v) ? v : fallback; };
+    if (level <= 0) {
+      gl.uniform4f(uniform.uDisplayLook, 0, 0, 0, 0);
+      display && (display.last = 0);
+      return;
+    }
+    const cellW = Math.max(1, n('displayCell', 3) * pixelRatio);
+    const cellH = Math.max(1, cellW * Math.max(0.25, n('displayAspect', 2)));
+    const cols = Math.max(1, Math.ceil(canvas.width / cellW));
+    const rows = Math.max(1, Math.ceil(canvas.height / cellH));
+    sizeDisplay(cols, rows);
+    const now = performance.now() / 1000;
+    const dt = display.last ? Math.min(0.1, Math.max(0.001, now - display.last)) : 0.016;
+    display.last = now;
+    const share = (seconds) => 1 - Math.exp(-dt / Math.max(0.001, seconds));
+    const from = display.targets[display.current];
+    const to = display.targets[1 - display.current];
+    display.current = 1 - display.current;
+
+    gl.viewport(0, 0, cols, rows);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.buffer);
+    gl.useProgram(display.prog);
+    const at = display.at;
+    gl.uniform1i(at.uVideo, 0);
+    gl.uniform1i(at.uPrev, 9);
+    gl.uniform2f(at.uGrid, cols, rows);
+    gl.uniform2f(at.uCellUv, cellW / canvas.width, cellH / canvas.height);
+    gl.uniform2f(at.uCover, cover[0], cover[1]);
+    gl.uniform1f(at.uPaneEdge, 1 / Math.max(video.videoHeight, 1));
+    gl.uniform4f(at.uStream, Math.max(0, n('displaySpeed', 9)), Math.min(1, Math.max(0, n('displayRun', 0.7))),
+      Math.max(1, n('displayPeriod', 14)), gsap.ticker.time % 1000);
+    gl.uniform4f(at.uFace, n('displayFaceBlack', 0.08), n('displayFaceWhite', 0.6), Math.max(0, n('displayFace', 1.6)),
+      Math.max(0, n('displayBlur', 2.5)));
+    gl.uniform4f(at.uLevel, Math.max(0, n('displayBase', 0.42)), Math.max(0, n('displayDensify', 0.5)), display.half ? 0 : 1.5 / 255,
+      Math.min(1, Math.max(0, n('displayDrops', 0.12))));
+    gl.uniform4f(at.uShimmer, Math.max(0, n('displayShimmer', 0.35)), Math.max(1, n('displayShimmerSize', 18)),
+      Math.max(0, n('displayShimmerSpeed', 0.15)), cellH / cellW);
+    gl.uniform3f(at.uContour, Math.max(0, n('displayContours', 0.6)), Math.max(0.002, n('displayContourStep', 0.035)),
+      Math.min(1, Math.max(0.01, n('displayContourWidth', 0.3))));
+    gl.uniform3f(at.uRate, share(n('displayLag', 0.25)), share(n('displayRise', 0.04)), share(n('displayFade', 0.6)));
+    gl.activeTexture(gl.TEXTURE9);
+    gl.bindTexture(gl.TEXTURE_2D, from.texture);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, frames[latest]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(program);
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_2D, to.texture);
+    gl.activeTexture(gl.TEXTURE0);
+
+    const flags = maskFlags(params.displayMask);
+    gl.uniform4f(uniform.uDisplayGrid, cellW, cellH, cols, rows);
+    gl.uniform4f(uniform.uDisplayLook, level * Math.min(1, Math.max(0, n('displayOpacity', 0.85))),
+      Math.min(1, Math.max(0, n('displayLine', 0.45))), Math.max(0, n('displayLineSoft', 0.35)), params.displayAbove === true ? 1 : 0);
+    gl.uniform2f(uniform.uDisplayGlow, Math.max(0, n('displayGlow', 0.55)), Math.max(0, n('displaySeeThrough', 0.25)));
+    gl.uniform4f(uniform.uDisplayMaskA, ...flags.slice(0, 4));
+    gl.uniform4f(uniform.uDisplayMaskB, ...flags.slice(4, 8));
+    gl.uniform4f(uniform.uDisplayLow, ...hexColor(params.displayLow), hexAlpha(params.displayLow));
+    gl.uniform4f(uniform.uDisplayMid, ...hexColor(params.displayMid), hexAlpha(params.displayMid));
+    gl.uniform4f(uniform.uDisplayHigh, ...hexColor(params.displayHigh), hexAlpha(params.displayHigh));
+    gl.uniform3f(uniform.uDisplayKeep, Math.min(1, Math.max(0, n('displayKeep', 0.6))), n('displayKeepFrom', 0.55),
+      Math.max(0, GLASS_BLENDS.indexOf(params.displayBlend)));
   };
 
   const pixUniforms = () => {
@@ -2855,7 +3787,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     if (!overlayEl) return;
     const rgba = (hex, alpha) => {
       const [r, g, b] = hexColor(hex || '#000000').map((v) => Math.round(v * 255));
-      return `rgba(${r}, ${g}, ${b}, ${Math.min(1, Math.max(0, Number(alpha)))})`;
+      return `rgba(${r}, ${g}, ${b}, ${Math.min(1, Math.max(0, Number(alpha))) * hexAlpha(hex || '#000000')})`;
     };
     const fill = DARKEN_FILLS.includes(params.bgDarkenFill) ? params.bgDarkenFill : 'solid';
     if (fill === 'solid') {
@@ -2906,9 +3838,15 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     return VISOR_MASKS.map(({ value }) => (names.includes(value) ? 1 : 0));
   };
 
+  // A color as #rrggbb or #rrggbbaa (the panel adds the alpha when it is under 1): its red,
+  // green and blue 0 to 1, and its alpha separately (1 when it has none).
   const hexColor = (hex) => {
-    const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(String(hex).trim());
-    return match ? match.slice(1).map((part) => parseInt(part, 16) / 255) : [1, 1, 1];
+    const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})(?:[\da-f]{2})?$/i.exec(String(hex).trim());
+    return match ? match.slice(1, 4).map((part) => parseInt(part, 16) / 255) : [1, 1, 1];
+  };
+  const hexAlpha = (hex) => {
+    const match = /^#?[\da-f]{6}([\da-f]{2})$/i.exec(String(hex).trim());
+    return match ? parseInt(match[1], 16) / 255 : 1;
   };
 
   // The masks something on screen uses right now: the glass color's, every visible light
@@ -2922,6 +3860,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const masksInUse = () => {
     const used = new Set(MASK_VIEWS[viewIndex()] || []);
     if (revealLevel() > 0) cleanList(params.glassMask).forEach((name) => used.add(name));
+    if (displayLevel() > 0) cleanList(params.displayMask).forEach((name) => used.add(name));
     VISOR_LAYERS.forEach(({ id }) => {
       if (layerLevel(id) > 0) cleanList(params[`${id}Mask`]).forEach((name) => used.add(name));
     });
@@ -3055,7 +3994,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const options = [];
     VISOR_LAYERS.forEach(({ id }) => {
       const flags = maskFlags(params[`${id}Mask`]);
-      colors.push(...hexColor(params[`${id}Color`]), frameStacked ? layerLevel(id) : 0);
+      colors.push(...hexColor(params[`${id}Color`]), frameStacked ? layerLevel(id) * hexAlpha(params[`${id}Color`]) : 0);
       masksA.push(...flags.slice(0, 4));
       masksB.push(...flags.slice(4, 8));
       options.push(Math.max(0, GLASS_BLENDS.indexOf(params[`${id}Blend`])),
@@ -3075,7 +4014,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform4f(uniform.uBg, params.bgOn === false ? 0 : 1, Math.max(0, Number(params.bgContrast) || 0),
       Number(params.bgPivot) || 0, Math.min(1, Math.max(0, Number(params.bgColor) || 0)));
     const bgTint = hexColor(params.bgTint || '#000000');
-    gl.uniform4f(uniform.uBgTint, bgTint[0], bgTint[1], bgTint[2], Math.min(1, Math.max(0, Number(params.bgTintAmount) || 0)));
+    gl.uniform4f(uniform.uBgTint, bgTint[0], bgTint[1], bgTint[2], Math.min(1, Math.max(0, Number(params.bgTintAmount) || 0)) * hexAlpha(params.bgTint || '#000000'));
     gl.uniform1f(uniform.uReveal, Math.max(0, Math.min(1, Number(params.revealAmount))) * revealLevel());
     gl.uniform1f(uniform.uRevealSat, Math.max(0, Number(params.revealSaturation)));
     gl.uniform1f(uniform.uVisorView, viewIndex());
@@ -3103,14 +4042,20 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const paneWidth = pane.width;
     const paneHeight = pane.height;
     const { cover } = heroFit(canvas, paneWidth, paneHeight);
+    lastCover = cover;
+    lastPaneAspect = paneWidth / Math.max(1, paneHeight);
     // Sides: cut every hero layer (CSS clip on the container's canvases and video) to the picture.
     const cut = params.heroSides !== 'extend' && (cover[0] > 1.0005 || cover[1] > 1.0005);
     const clip = cut ? `inset(${((canvas.clientHeight * (1 - 1 / cover[1])) / 2).toFixed(1)}px ${((canvas.clientWidth * (1 - 1 / cover[0])) / 2).toFixed(1)}px)` : 'none';
     if (container.style.getPropertyValue('--hero-clip') !== clip) container.style.setProperty('--hero-clip', clip);
     gl.uniform2f(uniform.uCover, cover[0], cover[1]);
     visorUniforms(cover); // before binding the lens's target: it may draw the mask field
+    if (display) displayUniforms(cover); // the display's cell pass, likewise before the lens's target
     pixUniforms();
     trailUniforms();
+    touchUniforms();
+    parallaxUniforms();
+    rigUniforms();
     relightUniforms();
     gl.uniform1f(uniform.uLensMask, specs.length ? lensMaskShape() : 0);
     if (withLens) {
@@ -3225,6 +4170,10 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     updatePixels(dt);
     steerLight();
     steerFocus(dt);
+    updateTouch(dt);
+    steerTouchLight(dt);
+    steerParallax(dt);
+    updateRig(dt);
     if (ready() && (dirty || video.currentTime !== uploadedTime)) {
       upload();
       return;
@@ -3235,7 +4184,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const edgeMoving = frameStacked && ((glassNoiseLevel() > 0.001
       && (Number(params.glassNoiseSpeed) !== 0 || params.glassNoiseDrive !== 'always'))
       || (faceNoiseLevel() > 0.001 && (Number(params.faceNoiseSpeed) !== 0 || params.faceNoiseDrive !== 'always')));
-    const effectOn = edgeMoving || focusActive() || (trailActive() && trail.live()) || pix.active || (frameStacked && strength('relight') > 0 && (lightMoving() || presenceMoving())) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
+    const effectOn = edgeMoving || focusActive() || touchActive() || rigActive() || parallaxMoving() || displayLevel() > 0 || (display && display.last > 0) || (trailActive() && trail.live()) || pix.active || (frameStacked && strength('relight') > 0 && (lightMoving() || presenceMoving())) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     // A driven color reveal or light layer fades in and out, so redraw while it changes.
     const reveal = frameStacked ? VISOR_LAYERS.reduce((sum, { id }) => sum + layerLevel(id), revealLevel()) : 0;

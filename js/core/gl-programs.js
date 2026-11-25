@@ -49,7 +49,13 @@ export function programsDone(gl, programs) {
 
 /* The program if it linked, else null. Call once programsDone() is true. */
 export function linkedProgram(gl, program) {
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return program;
+  // A failed program says why in the console (each shader's log, then the link's).
+  if (!gl.isContextLost()) {
+    const logs = (gl.getAttachedShaders(program) || []).map((shader) => gl.getShaderInfoLog(shader)).filter(Boolean);
+    console.warn('WebGL program failed:', ...logs, gl.getProgramInfoLog(program));
+  }
+  return null;
 }
 
 /* Calls `build(programs)` with each program linked or null, on the first tick all are done. */

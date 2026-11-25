@@ -316,9 +316,12 @@ function build({ container, video, canvas, gl, program }) {
     canvas.style.opacity = '0';
   });
 
+  // #rrggbb or #rrggbbaa; the alpha (the panel adds it when under 1) fades the ink.
   const hexColor = (hex) => {
-    const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(String(hex).trim());
-    return match ? match.slice(1).map((part) => parseInt(part, 16) / 255) : [1, 1, 1];
+    const match = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})([\da-f]{2})?$/i.exec(String(hex).trim());
+    if (!match) return [1, 1, 1];
+    const alpha = match[4] ? parseInt(match[4], 16) / 255 : 1;
+    return match.slice(1, 4).map((part) => (parseInt(part, 16) / 255) * alpha);
   };
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Number(n) || 0));
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
