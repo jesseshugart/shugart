@@ -41,7 +41,7 @@
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { trail } from './fluid-cursor.js';
 import { gsap, reducedMotion } from '../core/setup.js';
-import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion } from './hero-video.js';
+import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion, steerTouch } from './hero-video.js';
 import { POSES, params as gaze } from './hero-gaze.js';
 
 /* What can set an effect's strength. 'start frame' and 'end frame' follow the playhead's
@@ -654,6 +654,11 @@ export const params = {
   displayKeepFrom: 0.48, // footage brightness where they start
   // Face rig (see RIG_PARTS): on the held frame only, since its parts are pinned to it.
   rigOn: true,
+  // The rig works on frames 0 to rigFrames (the menu's breathe sequence plays them), fading out
+  // over 3 frames past it; rigTrackOn moves every part's area with her through those frames, from
+  // RIG_MASK_DIR/track.json (tools/rig-track.py).
+  rigFrames: 22,
+  rigTrackOn: true,
   rigRespond: 'touch', // one of RIG_RESPONDS
   rigTouchGain: 2.5, // touch: how far the cursor's motion carries a part (per picture height a second)
   // Grab (rigRespond 'grab'): over the solid part of a mask the skin under the cursor is taken
@@ -3337,9 +3342,15 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const frame = video.currentTime * 30;
     return 1 - Math.min(1, Math.max(0, (frame - 1.5) / 3));
   };
+  // The face rig's frames: 0 to rigFrames (the menu's breathe), fading out over 3 frames past.
+  const rigHeld = () => {
+    const frame = video.currentTime * 30;
+    const last = Math.max(0, rigNum('rigFrames', 22)) + 0.5;
+    return 1 - Math.min(1, Math.max(0, (frame - last) / 3));
+  };
   const touchStrength = () => {
     if (!frameStacked || params.touchOn !== true || !finePointer.matches) return 0;
-    if (params.touchWhere === 'face rig areas') return params.rigOn === true ? heldness() : 0;
+    if (params.touchWhere === 'face rig areas') return params.rigOn === true ? rigHeld() : 0;
     return params.touchWhere === 'held frame' ? heldness() : 1;
   };
   const updateTouch = (dt) => {
@@ -3396,7 +3407,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   let lastPaneAspect = 1600 / 720;
   const rig = RIG_PARTS.map(() => ({ v: 0, vel: 0, lastX: 0, lastY: 1, gx: 0, gy: 0, gvx: 0, gvy: 0, reach: 0 }));
   // Grab: where the skin was taken hold of (picture coords, y up; NaN until the cursor is in a core).
-  const rigHold = { x: NaN, y: NaN, grabbing: false };
+  const rigHold = { x: NaN, y: NaN, grabbing: false, part: null, pose: null };
   const rigTouchAt = { x: 0.5, y: 0.5 }; // where the cursor last was over the picture (y up)
   const rigCursor = { x: NaN, y: NaN, vx: 0, vy: 0 }; // the cursor in the picture (0 to 1, y up) and its speed (picture heights a second)
   // How far inside a part's area the cursor is: 1 well inside, 0 on or past its perimeter.
@@ -3420,6 +3431,101 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     image.onerror = () => {};
     image.src = `${RIG_MASK_DIR}${file}.png`;
   });
+  // The masks' track over the first frames (tools/rig-track.py): per part file, per frame, the
+  // move (shares of the picture, down +), turn (degrees clockwise) and scale of its area.
+  let rigTrack = null;
+  fetch(`${RIG_MASK_DIR}track.json`, { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => { if (data && data.parts) rigTrack = data; })
+    .catch(() => {});
+  const RIG_FILE = Object.fromEntries(RIG_PARTS.map(({ id, file }) => [id, file]));
+  // Touch steering's trigger: her face from the jaw into her eyes (RIG_MASK_DIR/face-area.png,
+  // tools/face-area.py), its alpha kept at 600 x 270, its centre for the track.
+  const faceArea = { data: null, w: 600, h: 270, cx: 0.5, cy: 0.5 };
+  {
+    const image = new Image();
+    image.onload = () => {
+      const work = document.createElement('canvas');
+      work.width = faceArea.w;
+      work.height = faceArea.h;
+      const ctx = work.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0, faceArea.w, faceArea.h);
+      const rgba = ctx.getImageData(0, 0, faceArea.w, faceArea.h).data;
+      const data = new Uint8Array(faceArea.w * faceArea.h);
+      let sum = 0;
+      let sx = 0;
+      let sy = 0;
+      for (let i = 0; i < data.length; i++) {
+        data[i] = rgba[i * 4 + 3];
+        sum += data[i];
+        sx += data[i] * (i % faceArea.w);
+        sy += data[i] * Math.floor(i / faceArea.w);
+      }
+      if (sum > 0) { faceArea.cx = sx / sum / faceArea.w; faceArea.cy = sy / sum / faceArea.h; }
+      faceArea.data = data;
+    };
+    image.onerror = () => {};
+    image.src = `${RIG_MASK_DIR}face-area.png`;
+  }
+  const NO_TRACK = { dx: 0, dy: 0, turn: 0, scale: 1 };
+  // A part's tracked pose at the frame on screen, blended between frames; none past the track.
+  const rigTrackAt = (id) => {
+    const rows = rigTrack && params.rigTrackOn !== false ? rigTrack.parts[RIG_FILE[id]] : null;
+    if (!rows || !rows.length) return NO_TRACK;
+    const f = Math.min(rows.length - 1, Math.max(0, video.currentTime * (rigTrack.fps || 30)));
+    const a = rows[Math.floor(f)];
+    const b = rows[Math.min(rows.length - 1, Math.floor(f) + 1)];
+    const t = f - Math.floor(f);
+    return { dx: a[0] + (b[0] - a[0]) * t, dy: a[1] + (b[1] - a[1]) * t, turn: a[2] + (b[2] - a[2]) * t, scale: a[3] + (b[3] - a[3]) * t };
+  };
+  const rigCornerAt = () => {
+    const rows = rigTrack && params.rigTrackOn !== false ? rigTrack.corner : null;
+    let dx = 0;
+    let dy = 0;
+    if (rows && rows.length) {
+      const f = Math.min(rows.length - 1, Math.max(0, video.currentTime * (rigTrack.fps || 30)));
+      const a = rows[Math.floor(f)];
+      const b = rows[Math.min(rows.length - 1, Math.floor(f) + 1)];
+      const t = f - Math.floor(f);
+      dx = a[0] + (b[0] - a[0]) * t;
+      dy = a[1] + (b[1] - a[1]) * t;
+    }
+    return { x: rigNum('rigCornerX', 0.3) + dx, y: rigNum('rigCornerY', 0.5) + dy };
+  };
+  // Whether a point (picture coordinates, y up) is on her face, 0 to 1: the face area moved back
+  // from the frame on screen to frame 0 by its track. Without the file, the rig's areas.
+  const onFaceArea = (x, y) => {
+    if (!faceArea.data) return RIG_PARTS.some(({ id }) => params[`${id}On`] === true && rigValueAt(id, x, y) > 0.05) ? 1 : 0;
+    const rows = rigTrack && params.rigTrackOn !== false ? rigTrack.parts['face-area'] : null;
+    let k = NO_TRACK;
+    if (rows && rows.length) {
+      const f = Math.min(rows.length - 1, Math.max(0, video.currentTime * (rigTrack.fps || 30)));
+      const r = rows[Math.round(f)];
+      k = { dx: r[0], dy: r[1], turn: r[2], scale: r[3] };
+    }
+    const a = lastPaneAspect;
+    // In y-down picture heights: undo the move, the turn (clockwise) and the scale around the centre.
+    let px = (x - faceArea.cx - k.dx) * a;
+    let py = (1 - y) - faceArea.cy - k.dy;
+    const t = (-k.turn * Math.PI) / 180;
+    [px, py] = [px * Math.cos(t) - py * Math.sin(t), px * Math.sin(t) + py * Math.cos(t)];
+    const fx = Math.round((faceArea.cx + px / a / k.scale) * faceArea.w);
+    const fy = Math.round((faceArea.cy + py / k.scale) * faceArea.h);
+    if (fx < 0 || fx >= faceArea.w || fy < 0 || fy >= faceArea.h) return 0;
+    return faceArea.data[fy * faceArea.w + fx] / 255;
+  };
+  // A part's mask placement this frame: its own Mask settings plus the track.
+  const rigPlace = (id) => {
+    const k = rigTrackAt(id);
+    return {
+      x: rigNum(`${id}MaskX`, 0) + k.dx,
+      y: rigNum(`${id}MaskY`, 0) + k.dy,
+      // Mask Rotate turns counterclockwise (y up); the track's turn is clockwise on screen.
+      turn: ((rigNum(`${id}MaskRotate`, 0) - k.turn) * Math.PI) / 180,
+      scale: Math.max(0.01, rigNum(`${id}MaskScale`, 1) * k.scale),
+      stretch: Math.max(0.01, rigNum(`${id}MaskStretch`, 1)),
+    };
+  };
   // Rebuilds the packed masks when the masks in use or the feather change.
   const packRigMasks = () => {
     const used = RIG_PARTS.filter(({ id }) => rigMasks.images[id] && params[`${id}UseMask`] !== false)
@@ -3485,18 +3591,17 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   // A part's centre (0 to 1 across and down): from its mask when it has one, else X and Y.
   const rigCentre = (id) => {
     const c = rigMasks.centre[id];
-    return c ? { x: c.x + rigNum(`${id}MaskX`, 0), y: c.y + rigNum(`${id}MaskY`, 0) }
-      : { x: rigNum(`${id}X`, 0.5), y: rigNum(`${id}Y`, 0.5) };
+    if (c) { const m = rigPlace(id); return { x: c.x + m.x, y: c.y + m.y }; }
+    const k = rigTrackAt(id);
+    return { x: rigNum(`${id}X`, 0.5) + k.dx, y: rigNum(`${id}Y`, 0.5) + k.dy };
   };
   // Where a point (the picture's coordinates, y up) reads a part's mask (see rigMaskUv).
   const rigMaskPoint = (id, x, y) => {
     const c = rigMasks.centre[id];
     const a = lastPaneAspect;
-    const turn = (rigNum(`${id}MaskRotate`, 0) * Math.PI) / 180;
-    const scale = Math.max(0.01, rigNum(`${id}MaskScale`, 1));
-    const stretch = Math.max(0.01, rigNum(`${id}MaskStretch`, 1));
-    let px = (x - c.x - rigNum(`${id}MaskX`, 0)) * a;
-    let py = y - (1 - c.y) + rigNum(`${id}MaskY`, 0);
+    const { x: mx, y: my, turn, scale, stretch } = rigPlace(id);
+    let px = (x - c.x - mx) * a;
+    let py = y - (1 - c.y) + my;
     [px, py] = [px * Math.cos(turn) + py * Math.sin(turn), -px * Math.sin(turn) + py * Math.cos(turn)];
     return { x: c.x + px / scale / a, y: (1 - c.y) + py / (scale * stretch) };
   };
@@ -3540,7 +3645,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const rigNum = (key, fallback) => { const v = Number(params[key]); return Number.isFinite(v) ? v : fallback; };
   const updateRig = (dt) => {
     packRigMasks();
-    const held = frameStacked && params.rigOn === true && finePointer.matches ? heldness() : 0;
+    const held = frameStacked && params.rigOn === true && finePointer.matches ? rigHeld() : 0;
     const box = canvas.getBoundingClientRect();
     const over = held > 0 && cursorInside && pointerClient && box.width > 0 && box.height > 0;
     if (over) {
@@ -3566,6 +3671,10 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const touchMode = params.rigRespond !== 'nearness';
     const w = Math.max(0.5, rigNum('rigSpring', 10));
     const zeta = Math.max(0.1, 1 - Math.min(1, Math.max(0, rigNum('rigBounce', 0.4))) * 0.85);
+    // Touch steering (hero-video.js): whether the cursor is on her face (the face area, jaw to
+    // eyes), and where, so its vertical travel can scrub the breathe.
+    const touchingFace = over && onFaceArea(rigCursor.x, rigCursor.y) > 0.3;
+    steerTouch(touchingFace, touchingFace ? rigCursor.y : NaN);
     if (params.rigRespond === 'grab') { updateGrab(dt, over, held, w, zeta); return; }
     RIG_PARTS.forEach(({ id }, i) => {
       let goal = 0;
@@ -3612,11 +3721,36 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       const t = Math.min(1, Math.max(0, (rigInside(id) - from) / (to - from)));
       return t * t * (3 - 2 * t) * held;
     });
+    // As she moves (the breathe), the held point moves with the part it was taken on.
+    if (Number.isFinite(rigHold.x) && rigHold.part) {
+      const now = rigPlace(rigHold.part);
+      const was = rigHold.pose;
+      if (was && (now.x !== was.x || now.y !== was.y || now.turn !== was.turn || now.scale !== was.scale)) {
+        const c = rigCentre(rigHold.part);
+        const a = lastPaneAspect;
+        const before = { x: c.x - now.x + was.x, y: 1 - (c.y - now.y + was.y) };
+        let px = (rigHold.x - before.x) * a;
+        let py = rigHold.y - before.y;
+        const d = now.turn - was.turn; // the area's own turn since last frame (counterclockwise, y up)
+        [px, py] = [px * Math.cos(d) - py * Math.sin(d), px * Math.sin(d) + py * Math.cos(d)];
+        const k = now.scale / was.scale;
+        rigHold.x = c.x + (px * k) / a;
+        rigHold.y = 1 - c.y + py * k;
+      }
+      rigHold.pose = now;
+    }
     const inCore = Math.max(0, ...cores) > 0;
     const settled = rig.every((s) => Math.abs(s.gx) + Math.abs(s.gy) < 0.02);
     if (inCore) {
       // Take hold where the cursor comes in, unless the skin is still springing back from a pull.
-      if (!Number.isFinite(rigHold.x) || (settled && !rigHold.grabbing)) { rigHold.x = rigCursor.x; rigHold.y = rigCursor.y; }
+      if (!Number.isFinite(rigHold.x) || (settled && !rigHold.grabbing)) {
+        rigHold.x = rigCursor.x;
+        rigHold.y = rigCursor.y;
+        // The part it was taken on (the deepest core), whose skin the hold then rides on.
+        const best = cores.indexOf(Math.max(...cores));
+        rigHold.part = RIG_PARTS[best].id;
+        rigHold.pose = rigPlace(rigHold.part);
+      }
       // The stretch follows the cursor's position: a still cursor keeps it. Only the leash (a long
       // drag) or an optional slow slip moves the hold.
       const slip = 1 - Math.exp(-dt * Math.max(0, rigNum('rigGrabSlip', 0)));
@@ -3671,7 +3805,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       s.v = 0;
       s.vel = 0;
     });
-    if (!inCore && rig.every((s) => s.gx === 0 && s.gy === 0)) { rigHold.x = NaN; rigHold.y = NaN; }
+    if (!inCore && rig.every((s) => s.gx === 0 && s.gy === 0)) { rigHold.x = NaN; rigHold.y = NaN; rigHold.part = null; rigHold.pose = null; }
   };
   const rigActive = () => params.rigShow === true || rig.some((s) => s.v !== 0 || s.vel !== 0 || s.gx !== 0 || s.gy !== 0);
   const rigA = new Float32Array(RIG_PARTS.length * 4);
@@ -3691,9 +3825,9 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       const turn = (rigNum(`${id}Rotate`, 0) * Math.PI) / 180;
       rigD.set([Math.max(0.05, rigNum(`${id}Shape`, 1)), Math.cos(turn), Math.sin(turn), rigMasks.channel[id] || 0], i * 4);
       const mc = rigMasks.centre[id] || { x: 0.5, y: 0.5 };
-      const maskTurn = (rigNum(`${id}MaskRotate`, 0) * Math.PI) / 180;
-      rigM.set([rigNum(`${id}MaskX`, 0), -rigNum(`${id}MaskY`, 0), Math.max(0.01, rigNum(`${id}MaskScale`, 1)), Math.max(0.01, rigNum(`${id}MaskStretch`, 1))], i * 4);
-      rigN.set([Math.cos(maskTurn), Math.sin(maskTurn), mc.x, 1 - mc.y], i * 4);
+      const place = rigPlace(id);
+      rigM.set([place.x, -place.y, place.scale, place.stretch], i * 4);
+      rigN.set([Math.cos(place.turn), Math.sin(place.turn), mc.x, 1 - mc.y], i * 4);
       const pathAngle = (rigNum(`${id}Angle`, 90) * Math.PI) / 180;
       const showsPath = params[`${id}Move`] === 'along its direction';
       const fitted = params.rigRespond === 'grab' && rigNum('rigGrabFit', 1.6) > 0 && rig[i].reach > 0 ? rig[i].reach : NaN;
@@ -3753,7 +3887,8 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const coreFrom = rigNum('rigCoreFrom', 0.55);
     gl.uniform4f(uniform.uRigGrab, grabOn ? 1 : 0, Math.max(0.1, rigNum('rigGrabPool', 2)), coreFrom,
       grabOn && params.rigGrabDent !== false ? Math.max(coreFrom + 0.001, rigNum('rigCoreTo', 0.9)) : coreFrom);
-    gl.uniform4f(uniform.uRigC, rigNum('rigCornerX', 0.3), 1 - rigNum('rigCornerY', 0.5), lastPaneAspect,
+    const corner = rigCornerAt();
+    gl.uniform4f(uniform.uRigC, corner.x, 1 - corner.y, lastPaneAspect,
       params.rigShow === true && frameStacked ? 1 : 0);
     gl.uniform1f(uniform.uRigOn, moving && frameStacked ? 1 : 0);
   };
@@ -3995,7 +4130,8 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     lastVideoTime = time;
     const previewing = previewMotion.active ? sequence.name : null;
     const inAwaken = previewing ? previewing === 'awaken' || previewing === 'replay' : scene.awakening;
-    const inRewind = previewing ? previewing === 'rewind' : scene.menuOpen;
+    // Only the rewind itself: the menu's breathe moves the head too, and should play clean.
+    const inRewind = previewing ? previewing === 'rewind' : scene.menuOpen && sequence.name === 'rewind';
     approach('velocity', Math.max(-1, Math.min(1, velocity / FULL_HEAD_SPEED)));
 
     approach('cursor', Math.min(1, cursorTravel / dt / FULL_CURSOR_SPEED));

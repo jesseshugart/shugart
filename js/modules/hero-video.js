@@ -116,6 +116,26 @@ export const params = {
   rewindSteadyOn: true, // the menu rewind runs at a steady speed, then brakes evenly onto frame 1 (as the awaken and hover do);
   // false uses the ease below, whose long glide crawls through the last frames so each visibly hangs
   rewindBrakeTime: 0.4, // seconds of the steady rewind's final brake
+  // Menu breathe: once the rewind lands on frame 0, the playhead eases to `breatheTo` and back,
+  // over and over, resting `breathePause` at each end, until the menu closes. The face rig and touch
+  // work throughout (its masks follow her, rigFrames in hero-glitch.js). Off: holds frame 0.
+  breatheOn: true,
+  breatheTo: '0:00:00:22', // timecode (h:mm:ss:ff) of the far end
+  breatheTime: 2.4, // seconds each way
+  breathePause: 0.6, // seconds of rest at each end
+  breatheEase: 'sine.inOut',
+  // Touch steering, during the breathe: while the cursor touches her face (inside a face rig area,
+  // hero-glitch.js) and moves, its vertical travel scrubs the head within the breathe's frames:
+  // up toward frame 0 (tilted back, looking up), down toward the far end. The frame when the
+  // touch begins is the anchor, so nothing jumps; the playhead eases after the target. Once the
+  // cursor rests or leaves her for `steerRelease`, the breathe carries on from where she is.
+  steerOn: true,
+  steerGain: 100, // frames per picture height of cursor travel (about a fifth of the picture's height spans 0 to 22)
+  steerInvert: false, // true: up steers toward the far end instead
+  steerLag: 0.2, // roughly how long the head takes to catch up with the cursor (s)
+  steerMaxSpeed: 2.5, // top speed, video seconds per second
+  steerRelease: 0.8, // seconds of a resting cursor (or off her face) before the breathe resumes
+  steerDelay: 0.4, // seconds the cursor must stay on her face, once on entering it, before the head starts to follow (a pass over her is ignored)
   rewindAccelTime: 0.4, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
   hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
   stepOn: false, // master switch for frame stepping: off, the head just holds whatever frame it stops on
@@ -160,6 +180,8 @@ export const SEQUENCES = [
   { value: 'awaken', label: 'Awaken' },
   { value: 'rewind', label: 'Menu rewind' },
   { value: 'hold', label: 'Menu hold' },
+  { value: 'breathe', label: 'Menu breathe' },
+  { value: 'steer', label: 'Menu touch steer' },
   { value: 'replay', label: 'Replay after the menu' },
   { value: 'hover', label: 'Hover' },
   { value: 'hoverBack', label: 'Hover back' },
@@ -200,6 +222,12 @@ export const frameLock = { frame: null, total: 0 };
 export function lockFrame(frame) { lockApi.lock(frame); }
 export function releaseFrame() { lockApi.release(); }
 let lockApi = { lock: () => {}, release: () => {} };
+
+/* Touch steering (see steerOn): hero-glitch.js reports each tick whether the cursor is touching a
+   face area, and where (picture height units, y up). `steering` is readable for the effects. */
+export const steering = { active: false, target: null };
+export function steerTouch(touching, y) { steerApi.touch(touching, y); }
+let steerApi = { touch: () => {} };
 
 /* Plays a sequence again, for previewing it from the tuning panel: 'awaken' and 'replay' replay
    the awaken (as after the preloader or after the menu, menu closed); 'rewind' and 'hold' open
@@ -520,6 +548,7 @@ export function init() {
 
     const goTo = (time, onComplete, name) => {
       if (frameLock.frame !== null) return;
+      endSteer();
       if (tween) tween.kill();
       stopFollow();
       mode = 'held';
@@ -562,11 +591,128 @@ export function init() {
       goTo(0, menuOpen ? hold : () => awaken(true), menuOpen ? 'rewind' : undefined);
     };
 
-    const hold = () => beginSequence('hold');
+    // The menu's idle: breathe between frame 0 and breatheTo (see params), or hold frame 0.
+    // Each cycle restarts the sequence's clock, so effects keyed to it repeat with every breath.
+    const breatheEnd = () => Math.min(lastFrame() / FPS, (parseTimecode(params.breatheTo) ?? 22 / FPS) + 0.5 / FPS);
+    const breatheCycle = () => 2 * (Math.max(0.1, params.breatheTime) + Math.max(0, params.breathePause));
+    // `from` (seconds of video): pick the loop up there, on its way back to frame 0, so a steer
+    // hands back without a jump; omitted, it starts at frame 0 with a rest.
+    const hold = (from) => {
+      if (frameLock.frame !== null) return;
+      if (params.breatheOn === false) { beginSequence('hold'); return; }
+      if (tween) tween.kill();
+      stopFollow();
+      endSteer();
+      mode = 'held';
+      const end = breatheEnd();
+      const time = Math.max(0.1, params.breatheTime);
+      const pause = Math.max(0, params.breathePause);
+      const ease = params.breatheEase || 'sine.inOut';
+      beginSequence('breathe', breatheCycle());
+      tween = gsap.timeline({ repeat: -1, onRepeat: () => beginSequence('breathe', breatheCycle()) })
+        .fromTo(playhead, { time: 0 }, { time: end, duration: time, ease, immediateRender: false, onStart: () => beginMove(0, end), onUpdate: seek }, pause)
+        .fromTo(playhead, { time: end }, { time: 0, duration: time, ease, immediateRender: false, onStart: () => beginMove(end, 0), onUpdate: seek }, `+=${pause}`);
+      if (Number.isFinite(from) && from > 0.5 / FPS) {
+        // Where on the way back the playhead is at `from`: the ease inverted by halving.
+        const curve = gsap.parseEase(ease);
+        const share = Math.min(1, from / end);
+        let lo = 0;
+        let hi = 1;
+        for (let i = 0; i < 30; i++) {
+          const mid = (lo + hi) / 2;
+          if (1 - curve(mid) > share) lo = mid; else hi = mid;
+        }
+        tween.time(2 * pause + time + lo * time, true);
+        beginMove(from, 0);
+      }
+    };
+    // Touch steering (see steerOn). The breathe stops while the cursor drags her; the playhead
+    // follows the target on a critically damped spring, capped at steerMaxSpeed.
+    const steer = { anchorY: 0, anchorTime: 0, target: null, velocity: 0, lastTouch: 0, since: null, lastOn: 0 };
+    const endSteer = () => {
+      if (!steering.active) return;
+      steering.active = false;
+      steering.target = null;
+      steer.target = null;
+      gsap.ticker.remove(steerTick);
+    };
+    const steerTick = (time, deltaMs) => {
+      if (!steering.active) return;
+      const dt = Math.min(0.1, deltaMs / 1000);
+      // Let go: the cursor rested or left her face long enough; the breathe carries on from here.
+      if (gsap.ticker.time - steer.lastTouch > Math.max(0.05, params.steerRelease)) {
+        const at = playhead.time;
+        endSteer();
+        hold(at);
+        return;
+      }
+      const lag = Math.max(0.05, params.steerLag);
+      const omega = 2 / lag;
+      const x = omega * dt;
+      const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+      const change = playhead.time - steer.target;
+      const temp = (steer.velocity + omega * change) * dt;
+      steer.velocity = (steer.velocity - omega * temp) * decay;
+      let next = steer.target + (change + temp) * decay;
+      const top = Math.max(0.05, params.steerMaxSpeed);
+      if (Math.abs(next - playhead.time) > top * dt) {
+        next = playhead.time + Math.sign(next - playhead.time) * top * dt;
+        steer.velocity = Math.sign(steer.velocity) * Math.min(Math.abs(steer.velocity), top);
+      }
+      playhead.time = Math.max(0, Math.min(breatheEnd(), next));
+      seek();
+    };
+    steerApi = {
+      touch(touching, y) {
+        const live = started && menuOpen && params.steerOn !== false && frameLock.frame === null
+          && mode !== 'preview' && (steering.active || sequence.name === 'breathe');
+        if (!live) { if (steering.active && !menuOpen) endSteer(); return; }
+        // Off her face: the release timer runs out; the entry wait resets only once she has been
+        // left for a moment (so skimming her edge doesn't restart it).
+        if (!touching || !Number.isFinite(y)) {
+          if (gsap.ticker.time - steer.lastOn > 0.2) steer.since = null;
+          return;
+        }
+        steer.lastOn = gsap.ticker.time;
+        const end = breatheEnd();
+        if (!steering.active) {
+          // Only once the cursor has stayed on her face for steerDelay: a pass over her is ignored,
+          // and the travel during the wait doesn't count (the anchor is where the cursor is then).
+          if (steer.since === null) steer.since = gsap.ticker.time;
+          if (gsap.ticker.time - steer.since < Math.max(0, params.steerDelay ?? 0.4)) { steer.lastY = y; return; }
+          // Take over from the breathe at the frame on screen, anchored at the cursor.
+          if (Math.abs(y - (steer.lastY ?? y)) < 1e-4) { steer.lastY = y; return; } // only once it moves
+          if (tween) tween.kill();
+          tween = null;
+          mode = 'held';
+          steering.active = true;
+          steer.anchorY = y;
+          steer.anchorTime = playhead.time;
+          steer.target = playhead.time;
+          steer.velocity = 0;
+          beginSequence('steer');
+          gsap.ticker.add(steerTick);
+        }
+        if (Math.abs(y - (steer.lastY ?? y)) > 1e-5) steer.lastTouch = gsap.ticker.time;
+        steer.lastY = y;
+        const sign = params.steerInvert ? 1 : -1; // y is up the picture: up steers toward frame 0
+        let target = steer.anchorTime + (sign * (y - steer.anchorY) * Math.max(0, params.steerGain)) / FPS;
+        // Past an end, the anchor slides along, so turning back responds at once.
+        if (target < 0 || target > end) {
+          const clamped = Math.max(0, Math.min(end, target));
+          steer.anchorTime = clamped;
+          steer.anchorY = y;
+          target = clamped;
+        }
+        if (target !== steer.target) beginMove(playhead.time, target);
+        steer.target = target;
+        steering.target = target;
+      },
+    };
     const menuButton = document.querySelector('.menu-toggle');
     replaySequence = (name) => {
       if (!started) return;
-      if (name === 'rewind' || name === 'hold') {
+      if (name === 'rewind' || name === 'hold' || name === 'breathe') {
         if (!menuOpen) menuButton?.click();
       } else if (name === 'replay') {
         if (menuOpen) menuButton?.click();
@@ -707,6 +853,20 @@ export function init() {
         return { from, to: 0, duration, shape: ease(shape) };
       }
       if (name === 'hold') return { from: 0, to: 0, duration: 4, shape: () => 0 };
+      if (name === 'breathe') {
+        const time = Math.max(0.1, params.breatheTime);
+        const pause = Math.max(0, params.breathePause);
+        const curve = ease(params.breatheEase || 'sine.inOut');
+        const duration = breatheCycle();
+        const shape = (progress) => {
+          const t = progress * duration;
+          if (t < pause) return 0;
+          if (t < pause + time) return curve((t - pause) / time);
+          if (t < 2 * pause + time) return 1;
+          return 1 - curve(Math.min(1, (t - 2 * pause - time) / time));
+        };
+        return { from: 0, to: breatheEnd(), duration, shape };
+      }
       if (name === 'hover' || name === 'hoverBack') {
         const there = name === 'hover';
         const from = there ? hoverBackTime() : hoverTime();

@@ -9,6 +9,7 @@
  *   lower-lip-paint.png  -> rig/lower-lip.png
  *   jaw-paint.png        -> rig/jaw.png
  *   nose-paint.png       -> rig/nose.png
+ *   face-area-paint.png  -> rig/face-area.png (touch steering's trigger; tools/face-area.py makes one)
  *
  * Also copies references/helmet-reveal.png (the helmet still for Relight's Helmet reveal,
  * 2400 x 1080 with transparency) to assets/video/gaze-final/helmet-reveal.webp as it is, only
@@ -44,6 +45,7 @@ const PARTS_ONLY = {
   'lower-lip-paint.png': 'lower-lip.png',
   'jaw-paint.png': 'jaw.png',
   'nose-paint.png': 'nose.png',
+  'face-area-paint.png': 'face-area.png',
 };
 // Copied as they are (only compressed), not turned into masks.
 const STILLS = {
