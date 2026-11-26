@@ -10,6 +10,10 @@
  *   jaw-paint.png        -> rig/jaw.png
  *   nose-paint.png       -> rig/nose.png
  *
+ * Also copies references/helmet-reveal.png (the helmet still for Relight's Helmet reveal,
+ * 2400 x 1080 with transparency) to assets/video/gaze-final/helmet-reveal.webp as it is, only
+ * compressed; the file it replaces is kept in rig/backup/.
+ *
  * The mask is white with the paint as its transparency: each pixel's green above its red and
  * blue, against the painting's strongest stroke (so lighter paint moves less, and the faintest
  * haze, under about a tenth of the strongest, counts as none). The mask it replaces is kept in
@@ -17,12 +21,16 @@
  *
  *   node tools/rig-watch.mjs           watch, converting each painting as it is saved
  *   node tools/rig-watch.mjs --once    convert every painting once and stop
+ *   node tools/rig-watch.mjs --once cheek-paint.png    convert just the paintings named
+ *
+ * A painting saved as a transparent layer (no frame under it) works too: its alpha is applied
+ * to the paint, so softness kept in the alpha carries into the mask.
  *
  * Needs ffmpeg and ffprobe on the PATH.
  */
 
 import { watch, existsSync, statSync, mkdirSync, copyFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -30,21 +38,51 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const IN = join(ROOT, 'references');
 const RIG = join(ROOT, 'assets', 'video', 'gaze-final', 'rig');
 const BACKUP = join(RIG, 'backup');
-const PARTS = {
+const PARTS_ONLY = {
   'cheek-paint.png': 'cheek.png',
   'lip-paint.png': 'upper-lip.png',
   'lower-lip-paint.png': 'lower-lip.png',
   'jaw-paint.png': 'jaw.png',
   'nose-paint.png': 'nose.png',
 };
+// Copied as they are (only compressed), not turned into masks.
+const STILLS = {
+  'helmet-reveal.png': join(ROOT, 'assets', 'video', 'gaze-final', 'helmet-reveal.webp'),
+};
+const PARTS = { ...PARTS_ONLY, ...Object.fromEntries(Object.keys(STILLS).map((name) => [name, name])) };
 const SIZE = '2400,1080';
 const HAZE = 12; // green below this (of 255) is the picture's own tint, never paint
 const FULL = 0.92; // the strongest stroke's share that already counts as full strength
 
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
-const greenness = "clip(g(X,Y)-max(r(X,Y),b(X,Y)),0,255)";
+// Times the painting's own alpha, so a transparent layer export (hard color, softness in alpha) reads as painted.
+const greenness = "clip(g(X,Y)-max(r(X,Y),b(X,Y)),0,255)*alpha(X,Y)/255";
+
+const stamp = () => {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+};
+
+function copyStill(name) {
+  const from = join(IN, name);
+  const to = STILLS[name];
+  if (!existsSync(from)) return;
+  const size = run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', from]).trim();
+  if (size !== SIZE) {
+    console.log(`${name}: skipped, it is ${size.replace(',', ' x ')}; keep it 2400 x 1080, lined up with held-frame.png`);
+    return;
+  }
+  if (existsSync(to)) {
+    mkdirSync(BACKUP, { recursive: true });
+    copyFileSync(to, join(BACKUP, basename(to).replace('.webp', `-${stamp()}.webp`)));
+  }
+  run('ffmpeg', ['-v', 'error', '-y', '-i', from, '-c:v', 'libwebp', '-quality', '90', '-pix_fmt', 'yuva420p', to]);
+  console.log(`${name} -> ${basename(to)} (reload with Ctrl+Shift+R if the old one still shows)`);
+}
 
 function convert(name) {
+  if (STILLS[name]) { copyStill(name); return; }
   const from = join(IN, name);
   const to = join(RIG, PARTS[name]);
   if (!existsSync(from)) return;
@@ -55,7 +93,7 @@ function convert(name) {
   }
   // The strongest stroke: the largest greenness anywhere.
   const stats = execFileSync('ffmpeg', ['-v', 'error', '-i', from, '-vf',
-    `format=rgb24,geq=r='${greenness}':g='${greenness}':b='${greenness}',format=gray,signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=-`,
+    `format=rgba,geq=r='${greenness}':g='${greenness}':b='${greenness}':a=255,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=-`,
     '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 });
   const full = Number((stats.match(/YMAX=(\d+)/) || [])[1]);
   if (!(full > HAZE + 4)) {
@@ -65,10 +103,7 @@ function convert(name) {
   const span = Math.max(1, full * FULL - HAZE);
   if (existsSync(to)) {
     mkdirSync(BACKUP, { recursive: true });
-    const d = new Date();
-    const two = (n) => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
-    copyFileSync(to, join(BACKUP, PARTS[name].replace('.png', `-${stamp}.png`)));
+    copyFileSync(to, join(BACKUP, PARTS[name].replace('.png', `-${stamp()}.png`)));
   }
   run('ffmpeg', ['-v', 'error', '-y', '-i', from, '-vf',
     `format=rgba,geq=r=255:g=255:b=255:a='clip((${greenness}-${HAZE})/${span.toFixed(2)},0,1)*255'`,
@@ -77,7 +112,8 @@ function convert(name) {
 }
 
 if (process.argv.includes('--once')) {
-  Object.keys(PARTS).forEach(convert);
+  const named = process.argv.slice(2).filter((arg) => PARTS[arg]);
+  (named.length ? named : Object.keys(PARTS)).forEach(convert);
 } else {
   // Saving a file fires several events; convert once it has settled, and only when it changed.
   const seen = {};

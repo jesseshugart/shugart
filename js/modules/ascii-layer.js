@@ -51,7 +51,7 @@ export const ASCII_SETS = {
 export const params = {
   on: true, // show the layer over the hero video
   drive: 'always', // what sets its strength (comma-separated DRIVES, as for the glitch effects)
-  opacity: 0.19, // 0 to 1; the layer's opacity at full strength
+  opacity: 0.32, // 0 to 1; the layer's opacity at full strength
   blend: 'plus-lighter', // CSS mix-blend-mode against the video
   mask: 'inside her face', // one of ASCII_MASKS
   backing: 0.16, // 0 to 1; black behind the glyphs inside the mask (0 the video shows between them)

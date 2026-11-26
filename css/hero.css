@@ -4,10 +4,32 @@
 
 .landing-container {
   position: relative;
-  height: 100vh;
-  height: 100svh;
+  /* The picture (the video and every canvas, which stop 90px short of the bottom) takes its
+     height from the window's width at the video's own shape (1600 x 720, so 45vw): the whole
+     frame shows and scales with the window, from 720px tall (narrower windows crop its sides)
+     up to 1080 (HERO_MAX_HEIGHT in hero-glitch.js; wider windows show the page beside it).
+     The 90px band is added below. */
+  --hero-picture: clamp(720px, 45vw, 1080px);
+  height: calc(var(--hero-picture) + 90px);
   overflow: hidden;
   background: #0a0a0a;
+  /* The composition scales with the picture: --u is one design pixel, against a 1920 x 1080
+     picture, by whichever side is tighter, never above 1 (the picture stops growing at 1080 tall
+     too, HERO_MAX_HEIGHT in hero-glitch.js). The 90px band is left out of the measure and stays
+     fixed (the canvases' JS matches it). Sizes inside are calc(<design px> * var(--u)). */
+  container-type: size;
+  --hero-design-w: 1920;
+  --hero-design-h: 1080;
+  --u: min(1px, calc(100cqw / var(--hero-design-w)), calc((100cqh - 90px) / var(--hero-design-h)));
+  /* Small UI (the scroll indicator) never shrinks below 60%, so it stays usable on phones. */
+  --u-ui: max(var(--u), 0.6px);
+  /* How far the video container's box stops above the hero's bottom (0 until the window is
+     taller than the picture's cap), so the lines and the indicator stay with the picture. */
+  --hero-below: calc(100cqh - min(100cqh, 1170px));
+  /* The foreground's frame: the picture's width, which stops at 2400 (1080 tall at 45vw) and
+     is centred past it, so the lines and text never go past the picture's edges. */
+  --hero-frame: min(100cqw, 2400px);
+  --hero-side: calc((100cqw - var(--hero-frame)) / 2);
 }
 
 .intro-video-container {
@@ -34,9 +56,9 @@
 
 h1.intro-title {
   font-family: 'Berghan';
-  font-size: 190px;
+  font-size: calc(320 * var(--u));
   text-transform: uppercase;
-  letter-spacing: -4.2px;
+  letter-spacing: calc(-4.2 * var(--u));
   line-height: 1;
   color: #bb3838;
 }
@@ -47,8 +69,12 @@ h1.intro-title {
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    height: calc(100% - 90px);
-    padding-bottom: 150px;
+    /* The picture's box (the video container's height less the band), so on a window taller
+       than the picture's cap the title stays on the picture. */
+    height: calc(min(100%, 1170px) - 90px);
+    max-width: 2400px; /* the picture's width (--hero-frame) */
+    margin-inline: auto;
+    padding-bottom: calc(150 * var(--u));
 }
 
 .overlay.intro-video{
@@ -61,39 +87,39 @@ h1.intro-title {
 
 .hero-line {
   position: absolute;
-  bottom: 66px;
+  bottom: calc(var(--hero-below) + 66 * var(--u));
   z-index: 1;
   width: 1px;
-  height: 140px;
+  height: calc(140 * var(--u));
   background: rgba(255, 255, 255, 0.3);
 }
 
 .hero-line--left {
-  left: 3.3vw;
+  left: calc(var(--hero-side) + var(--hero-frame) * 0.033);
 }
 
 .hero-line--right {
-  right: 3.3vw;
+  right: calc(var(--hero-side) + var(--hero-frame) * 0.033);
 }
 
 .scroll-indicator {
   position: absolute;
   left: 50%;
-  bottom: calc(90px + 17px);
+  bottom: calc(var(--hero-below) + 90px + 17 * var(--u-ui));
   z-index: 1;
-  width: 32px;
-  height: 60px;
+  width: calc(32 * var(--u-ui));
+  height: calc(60 * var(--u-ui));
   transform: translateX(-50%);
-  border-radius: 16px;
+  border-radius: calc(16 * var(--u-ui));
   background: rgba(255, 255, 255, 0.12);
 }
 
 .scroll-indicator__dot {
   position: absolute;
-  top: 8px;
-  left: calc(50% - 9px);
-  width: 18px;
-  height: 18px;
+  top: calc(8 * var(--u-ui));
+  left: calc(50% - 9 * var(--u-ui));
+  width: calc(18 * var(--u-ui));
+  height: calc(18 * var(--u-ui));
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 50%;
   animation: scroll-indicator-dot 2s ease-in-out infinite;
@@ -101,7 +127,7 @@ h1.intro-title {
 
 @keyframes scroll-indicator-dot {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(20px); }
+  50% { transform: translateY(calc(20 * var(--u-ui))); }
 }
 
 .secondary-title {
@@ -109,8 +135,8 @@ h1.intro-title {
     text-transform: uppercase;
     font-family: 'aspekta';
     font-weight: 250;
-    font-size: 14px;
-    letter-spacing: 25px;
+    font-size: max(10px, calc(20 * var(--u))); /* readable on phones; its spacing still scales */
+    letter-spacing: calc(41.6 * var(--u));
 }
 
 /* Cut to the picture when it stops growing (hero-glitch.js sets --hero-clip; Hero video > Size) */

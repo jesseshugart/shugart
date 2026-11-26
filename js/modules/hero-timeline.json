@@ -52,6 +52,13 @@
         "v": 1,
         "ease": "power1.inOut"
       }
+    ],
+    "prop:glitch.displayShimmer": [
+      {
+        "t": 10,
+        "v": 0.35,
+        "ease": "power1.inOut"
+      }
     ]
   },
   "rewind": {
@@ -125,10 +132,52 @@
         "ease": "power1.inOut"
       }
     ],
-    "prop:glitch.maskOutsideSoft": [
+    "prop:glitch.relightSmooth": [
       {
         "t": 0,
-        "v": 0.7,
+        "v": 7,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayRun": [
+      {
+        "t": 0,
+        "v": 0.82,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayShimmer": [
+      {
+        "t": 0,
+        "v": 0.54,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayBlur": [
+      {
+        "t": 0,
+        "v": 6.4,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayContourWidth": [
+      {
+        "t": 0,
+        "v": 0.31,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displaySeeThrough": [
+      {
+        "t": 0,
+        "v": 0.21,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayWave": [
+      {
+        "t": 0,
+        "v": 10,
         "ease": "power1.inOut"
       }
     ]

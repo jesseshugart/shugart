@@ -40,32 +40,32 @@ import { FPS, parseTimecode, setGazeTarget } from './hero-video.js';
    or not the pose is on). The panel can add,
    duplicate, rename and delete poses; its Save rewrites this list and the pose lines. */
 export const POSES = [
-  { id: 'down', label: 'Down' },
+  { id: 'down', label: 'Down_angle' },
   { id: 'pose7', label: 'Down copy' },
   { id: 'straight', label: 'Straight' },
   { id: 'up', label: 'Up' },
   { id: 'angle', label: 'Left angle' },
   { id: 'turn', label: 'Left' },
-  { id: 'pose6', label: 'Left copy' },
+  { id: 'pose6', label: 'DOWN' },
 ];
 
 export const params = {
-  cursorGazeOn: false, // false: the cursor never steers her gaze and the idle drift always leads (the follow code and pose positions are kept)
+  cursorGazeOn: true, // false: the cursor never steers her gaze and the idle drift always leads (the follow code and pose positions are kept)
   sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
   idleAfter: 1.5, // seconds the mouse must be still before the idle drift takes the lead back
-  dwellMin: 2.5, // idle: shortest time the subject holds a look before choosing the next
-  dwellMax: 6, // idle: longest
+  dwellMin: 1.9, // idle: shortest time the subject holds a look before choosing the next
+  dwellMax: 5.1, // idle: longest
   wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
-  idleMax: '0:00:05:27', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
+  idleMax: '0:00:07:00', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
   poseBias: 0.6, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 0.9, // idle: the smallest move between looks, in seconds of video
-  down: '0:00:01:12', downX: 9.3, downY: 77.4, downOn: true, downClean: '',
-  pose7: '0:00:01:12', pose7X: 27.6, pose7Y: 91.5, pose7On: true, pose7Clean: '',
-  straight: '0:00:02:13', straightX: 11.3, straightY: 35.5, straightOn: true, straightClean: '',
-  up: '0:00:04:08', upX: 10.7, upY: 7.5, upOn: true, upClean: '',
-  angle: '0:00:08:20', angleX: 46.4, angleY: 20, angleOn: true, angleClean: '',
-  turn: '0:00:08:24', turnX: 75.4, turnY: 52.5, turnOn: true, turnClean: '',
-  pose6: '0:00:08:24', pose6X: 51.1, pose6Y: 93.1, pose6On: true, pose6Clean: '',
+  down: '0:00:02:02', downX: 10.2, downY: 87.7, downOn: true, downClean: '',
+  pose7: '0:00:01:12', pose7X: 27.6, pose7Y: 91.5, pose7On: false, pose7Clean: '',
+  straight: '0:00:02:13', straightX: 7.3, straightY: 41.4, straightOn: true, straightClean: '',
+  up: '0:00:04:08', upX: 5.9, upY: 4.7, upOn: true, upClean: '',
+  angle: '0:00:08:20', angleX: 82.7, angleY: 18.8, angleOn: true, angleClean: '',
+  turn: '0:00:08:24', turnX: 67.8, turnY: 47.7, turnOn: true, turnClean: '',
+  pose6: '0:00:08:24', pose6X: 50, pose6Y: 96.4, pose6On: true, pose6Clean: '',
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',
