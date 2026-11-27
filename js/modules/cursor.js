@@ -4,6 +4,8 @@
  * fades in on the first mouse move, and fades out when the pointer leaves the window.
  * Elements with data-cursor="scroll" switch it to a larger labelled lens while hovered;
  * data-cursor="hidden" fades it out and shrinks it while over that element (the nav bar).
+ * Touch: while the menu breathes and the pointer is on her face (`hero:face-touch`, from
+ * hero-glitch.js) it eases into a lighter touch: larger, its dot faded, over a blur lens.
  *
  * The system cursor stays visible. Only runs for fine pointers (mouse, pen): on touch
  * screens nothing is created. Under prefers-reduced-motion it tracks without easing.
@@ -14,6 +16,47 @@ import { gsap, reducedMotion } from '../core/setup.js';
 const FOLLOW = { duration: 0.3, ease: 'power3.out' }; // old build: 20% of the gap per frame
 const MIN_SCALE = 0.4; // how small the dot gets when the circle is far behind the pointer
 const SCALE_FALLOFF = 200; // pixels of lag at which the dot would reach zero (before the floor)
+const TOUCH_EASE = 'power3.out';
+
+/* The touch look's settings (the tuning panel: Page elements > Cursor). Colors are #rrggbb or
+   #rrggbbaa (the last two digits the opacity). */
+export const params = {
+  touchSize: 81, // the circle's size on her face, px (50 normally)
+  touchDot: 0.04, // the white dot's opacity (it still shrinks while trailing, a circle inside the circle)
+  touchDuration: 0.8, // seconds to ease in and out
+  touchPreview: false, // show the touch look everywhere, for tuning (leave off)
+  lensBlurOn: true, // backdrop filter behind the lens
+  lensBlur: 8.5, // its blur, px
+  lensGradient: true, // radial gradient from the centre color to the edge color; off: the centre color, flat
+  lensCenter: '#ffffff17', // centre color (20% white)
+  lensEdge: '#ffffff14', // edge color (8% white)
+  lensFrom: 40, // where the gradient starts, % of the radius
+  lensTo: 52, // where it reaches the edge color, % of the radius
+  lensAmount: 0.17, // the fill's opacity overall (the gradient's strength)
+  shadowOn: true, // drop shadow under the lens
+  shadowColor: '#29292966',
+  shadowX: 0, // px
+  shadowY: 19, // px
+  shadowBlur: 37, // px
+  shadowSpread: -13, // px
+  shadowInset: false, // inside the lens instead of under it
+};
+
+// Set once the cursor exists (fine pointers only).
+let refresh = () => {};
+
+/* Re-applies `params`. */
+export function update() {
+  refresh();
+}
+
+// '#rrggbb' or '#rrggbbaa' as rgba(), its alpha times `amount`.
+const rgba = (hex, amount = 1) => {
+  const h = String(hex || '#ffffff').replace('#', '');
+  const n = (i) => parseInt(h.slice(i, i + 2), 16);
+  const a = h.length >= 8 ? n(6) / 255 : 1;
+  return `rgba(${n(0)}, ${n(2)}, ${n(4)}, ${+Math.min(1, a * amount).toFixed(4)})`;
+};
 
 export function init() {
   if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
@@ -26,6 +69,31 @@ export function init() {
 
   const dot = circle.querySelector('.cursor-circle__dot');
   const label = circle.querySelector('.cursor-circle__label');
+
+  // The touch look's blur, under the circle (see .cursor-lens in cursor.css).
+  const lens = document.createElement('div');
+  lens.className = 'cursor-lens';
+  lens.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(lens);
+  gsap.set(lens, { xPercent: -50, yPercent: -50, scale: 50 / params.touchSize });
+
+  // The lens's look from `params`: its fill, blur and shadow (opacity and scale are GSAP's).
+  const style = () => {
+    const p = params;
+    const amount = Math.max(0, p.lensAmount);
+    const from = Math.max(0, Math.min(100, p.lensFrom));
+    const to = Math.max(from, Math.min(100, p.lensTo));
+    lens.style.width = lens.style.height = `${p.touchSize}px`;
+    lens.style.background = p.lensGradient
+      ? `radial-gradient(circle closest-side, ${rgba(p.lensCenter, amount)} ${from}%, ${rgba(p.lensEdge, amount)} ${to}%)`
+      : rgba(p.lensCenter, amount);
+    const blur = p.lensBlurOn && p.lensBlur > 0 ? `blur(${p.lensBlur}px)` : 'none';
+    lens.style.backdropFilter = blur;
+    lens.style.webkitBackdropFilter = blur;
+    lens.style.boxShadow = p.shadowOn
+      ? `${p.shadowInset ? 'inset ' : ''}${p.shadowX}px ${p.shadowY}px ${p.shadowBlur}px ${p.shadowSpread}px ${rgba(p.shadowColor)}`
+      : 'none';
+  };
 
   gsap.set(circle, { xPercent: -50, yPercent: -50 });
 
@@ -58,6 +126,7 @@ export function init() {
       left = false;
       moveX(pointer.x, pointer.x);
       moveY(pointer.y, pointer.y);
+      applyTouch();
       return;
     }
 
@@ -72,11 +141,44 @@ export function init() {
     const scale = Math.max(MIN_SCALE, 1 - lag / SCALE_FALLOFF);
     setDotScaleX(scale);
     setDotScaleY(scale);
+    // The lens sits exactly on the circle and shrinks with it.
+    gsap.set(lens, { x: gsap.getProperty(circle, 'x'), y: gsap.getProperty(circle, 'y') });
   };
 
-  const hide = () => gsap.to(circle, { opacity: 0, scale: 0.5, duration: 0.3, ease: 'power2.out', overwrite: 'auto' });
+  // Touch: eases between the plain circle and the lighter touch on her face. `wanted` is what the
+  // hero asks for; a hover mode (the nav's hidden, scroll) holds it off, and it applies once the
+  // mode ends, so a signal that arrives during one isn't lost.
+  let touching = false;
+  let wanted = false;
+  const setTouch = (on, force = false) => {
+    if (on === touching && !force) return;
+    touching = on;
+    const ease = { duration: reducedMotion ? 0 : params.touchDuration, ease: TOUCH_EASE, overwrite: 'auto' };
+    const size = on ? params.touchSize : 50;
+    // Back to normal, the inline size is cleared so the stylesheet's sizes (the hover modes) apply again.
+    gsap.to(circle, { width: size, height: size, ...ease, onComplete: on ? undefined : () => gsap.set(circle, { clearProps: 'width,height' }) });
+    gsap.to(dot, { opacity: on ? params.touchDot : 1, ...ease });
+    gsap.to(lens, { opacity: on ? 1 : 0, scale: on ? 1 : 50 / params.touchSize, ...ease });
+  };
+  // Preview shows the look everywhere, except in a hover mode or with the pointer out of the window.
+  const applyTouch = (force = false) => setTouch((wanted || params.touchPreview) && !circle.dataset.mode && !left, force);
+  style();
+  refresh = () => {
+    style();
+    applyTouch(true);
+  };
+  document.addEventListener('hero:face-touch', (event) => {
+    wanted = Boolean(event.detail?.on);
+    applyTouch();
+  });
+
+  const hide = () => {
+    gsap.to(circle, { opacity: 0, scale: 0.5, duration: 0.3, ease: 'power2.out', overwrite: 'auto' });
+    setTouch(false);
+  };
   const show = () => {
     if (seen) gsap.to(circle, { opacity: 1, scale: 1, duration: 0.3, ease: 'power2.out', overwrite: 'auto' });
+    applyTouch();
   };
 
   // data-cursor="hidden" fades the whole circle out and shrinks it, the same animation as
@@ -94,6 +196,7 @@ export function init() {
       label.textContent = '';
     }
 
+    applyTouch();
     const shouldHide = target?.dataset.cursor === 'hidden';
     if (shouldHide === hiddenByMode) return;
     hiddenByMode = shouldHide;
@@ -109,4 +212,5 @@ export function init() {
   });
   document.addEventListener('mouseenter', show);
   if (!reducedMotion) gsap.ticker.add(shrinkWithLag);
+  else gsap.ticker.add(() => gsap.set(lens, { x: gsap.getProperty(circle, 'x'), y: gsap.getProperty(circle, 'y') }));
 }

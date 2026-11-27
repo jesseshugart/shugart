@@ -72,6 +72,7 @@ export const EFFECTS = [
   { value: 'relight', label: 'Relight' },
   { value: 'display', label: 'Visor display' },
   { value: 'distort', label: 'Visor distortion' }, // bends everything inside the glass (before the visor stage)
+  { value: 'mesh', label: 'Face mesh' }, // faint grid lines on her face around the cursor, bent by the depth (after the visor stage)
   { value: 'parallax', label: 'Depth parallax' }, // the scene shifted by depth as the cursor moves (first, before every other stage) // the glass as a screen of vertical streams (visor stage)
   { value: 'focus', label: 'Focus' }, // a lens blur under noise, sharp inside a ring (after every other WebGL stage) // the cursor light on her, from the depth pane (visor stage) // the cursor's pixel grid uncovering the color (visor stage)
 ];
@@ -128,6 +129,11 @@ export const RIG_MOVES = ['along its direction', 'away from the cursor', 'flare'
    it moves, and it springs back when the cursor stops or leaves), or nearness (the closer the
    cursor, the further it moves). */
 export const RIG_RESPONDS = ['touch', 'grab', 'nearness'];
+/* Face mesh: when it shows (on her face either way). */
+export const MESH_WHERE = ['menu breathe', 'on her face'];
+/* Face mesh: what it is confined to: the face rig's painted masks (cheek, lips, nose, jaw; the
+   parts that are on), or the whole face area from the jaw into her eyes. */
+export const MESH_AREAS = ['painted masks', 'face area'];
 export const RELIGHT_LEAVES = ['fade out', 'stay off', 'rest'];
 export const RELIGHT_AIMS = ['at the cursor', 'aimed by the cursor'];
 
@@ -600,6 +606,29 @@ export const params = {
   parallaxLag: 0.6, // seconds it takes to follow the cursor
   parallaxInvert: false, // near parts move away from the cursor instead
   parallaxSteps: 4, // refinements per pixel (more: cleaner edges where depth jumps)
+  // Face mesh (an experiment, Jesse: the depth map seen as a faint web where the cursor touches
+  // her): very faint white grid lines on her face around the cursor, fading to nothing at its
+  // reach, bent by the depth so they follow her forms like a scanner's projected grid, shaded by
+  // which way the surface faces, and drawn where the skin is (so a grab stretches them). Confined
+  // to the face area (rig/face-area.png, tracked) on frames 0 to rigFrames, else her silhouette.
+  meshOn: false,
+  meshDrive: 'always',
+  meshWhere: 'menu breathe', // one of MESH_WHERE
+  meshArea: 'painted masks', // one of MESH_AREAS (Jesse: only where the masks are)
+  meshAvoid: 'Nose, Upper lip, Lower lip', // rig parts (labels) the mesh keeps clear of: it fades out before reaching them
+  meshAvoidFade: 0.035, // how far before those parts it has faded out, hero heights
+  meshOpacity: 0.025, // the lines' strength at the cursor
+  meshCell: 0.005, // the grid's spacing, hero heights
+  meshWidth: 0.3, // line width, css px
+  meshCross: 0.79, // the second direction's lines: 1 a square mesh, 0 horizontal scan lines only
+  meshBend: 0.12, // how far the depth shifts the lines (hero heights from far to near): their curve over her forms
+  meshSmooth: 4, // the depth read over this many css px, so its compression ripples don't wobble the lines
+  meshRadius: 0.255, // the reach around the cursor, hero heights
+  meshSoft: 0.85, // share of the reach over which they fade out
+  meshShade: 0.72, // 0 even; 1 brighter where her surface faces the light (top left), fainter where it turns away
+  meshLag: 0.18, // seconds the patch takes to catch up with the cursor
+  meshFadeIn: 0.35, // seconds to appear when the cursor comes onto her face
+  meshFadeOut: 0.5, // seconds to fade when it leaves
   // Visor display: the glass as a screen of vertical streams, her face forming out of them where
   // it is bright, the whole display trailing her movement (visorDisplay in the shader, the cell
   // pass in displaySource). WebGL 2 and the stacked file only.
@@ -985,6 +1014,15 @@ const fragmentSource = `
   vec2 visorShift; // set by visorWarp(): the distortion's move here (screen units)
   vec2 visorFringe; // and its red and blue split
   uniform vec4 uParallax; // shift at depth 1 from the focus (screen units x, y), focus depth, refinements (0 skips)
+  uniform vec4 uMesh; // face mesh: the patch's centre (screen, y up), reach (hero heights), strength (0 skips)
+  uniform vec4 uMeshGrid; // spacing (hero heights), line width (device px), second direction (0 to 1), bend (hero heights per unit of depth)
+  uniform vec4 uMeshLook; // fade share of the reach, shading, painted masks (2), face area (1) or her silhouette (0), device px per hero height
+  uniform vec4 uMeshArea; // the face area's centre (picture, y up) and its track's move (y up)
+  uniform vec4 uMeshTurn; // the track's turn (cos, sin), its scale, the picture's aspect
+  uniform sampler2D uMeshMask; // the face area (unit 12), picture coordinates
+  uniform float uMeshSmooth; // the depth's smoothing radius, device px (0: one read)
+  uniform float uMeshAvoid[${RIG_PARTS.length}]; // 1: the mesh keeps clear of this part
+  uniform vec2 uMeshClear; // the fade before those parts (picture heights); 1 when any is listed
   uniform vec4 uTouch; // fingertip x, y (screen, 0 to 1, y up), reach (hero heights), strength (0 skips)
   uniform vec4 uTouchPush; // drag x, y (hero heights), dent depth, shading
   uniform vec4 uTouchSkin; // skin mask loaded (1 or 0), glass hardness, light direction x, y (screen, y up)
@@ -1951,6 +1989,77 @@ const fragmentSource = `
 
   // The face rig's parts drawn over the picture, for placing them (rigShow): each part's size
   // as a ring, the mouth corner as a dot.
+  // Face mesh: faint lines of a grid that wraps her face, around the cursor (see meshOn). Read at
+  // touchUv, where the skin is after the touch, so pulling her skin stretches them.
+  vec3 meshOverlay(vec3 color) {
+    if (uMesh.w <= 0.0 || uStack < 0.5) return color;
+    float aspect = uResolution.x / uResolution.y;
+    float r = max(uMesh.z, 1e-4);
+    float dist = length((vUv - uMesh.xy) * vec2(aspect, 1.0));
+    if (dist > r) return color;
+    float fall = 1.0 - smoothstep(r * (1.0 - uMeshLook.x), r, dist);
+    vec2 p = touchUv;
+    // Only on her face: the face area moved back to frame 0 by its track, or her silhouette.
+    float area = 0.0;
+    if (uMeshLook.z > 1.5) {
+      // The rig's painted masks (the parts that are on), where her skin is, each with its own
+      // softness and its place on her through the breathe.
+      vec2 q = (p - 0.5) * uCover + 0.5;
+      for (int i = 0; i < ${RIG_PARTS.length}; i++) {
+        if (uRigA[i].w < 0.5 || uMeshAvoid[i] > 0.5) continue;
+        area = max(area, rigWeight(q, uRigA[i], uRigD[i], uRigM[i], uRigN[i]));
+      }
+    } else if (uMeshLook.z > 0.5) {
+      vec2 q = (p - 0.5) * uCover + 0.5;
+      vec2 k = vec2(uMeshTurn.w, 1.0);
+      vec2 o = (q - uMeshArea.xy - uMeshArea.zw) * k;
+      o = vec2(uMeshTurn.x * o.x - uMeshTurn.y * o.y, uMeshTurn.y * o.x + uMeshTurn.x * o.y) / max(uMeshTurn.z, 0.01);
+      area = texture2D(uMeshMask, uMeshArea.xy + o / k).a;
+    } else {
+      area = mattesAt(p).r;
+    }
+    if (area <= 0.001) return color;
+    // Kept clear of the listed parts (nose, lips): fully gone on them and fading in over
+    // uMeshClear.x away from them. Their nearness is the part's weight read on rings around
+    // the point, each ring further out counting less.
+    if (uMeshClear.y > 0.5 && uMeshLook.z > 0.5) {
+      vec2 q = (p - 0.5) * uCover + 0.5;
+      vec2 k = vec2(uRigC.z, 1.0);
+      float near = 0.0;
+      for (int i = 0; i < ${RIG_PARTS.length}; i++) {
+        if (uMeshAvoid[i] < 0.5) continue;
+        near = max(near, rigWeight(q, uRigA[i], uRigD[i], uRigM[i], uRigN[i]));
+        for (int ring = 1; ring <= 3; ring++) {
+          float t = float(ring) / 3.0;
+          float rad = uMeshClear.x * t;
+          for (int j = 0; j < 8; j++) {
+            float ang = float(j) * 0.7853982 + t * 0.4;
+            vec2 o = vec2(cos(ang), sin(ang)) * rad / k;
+            near = max(near, rigWeight(q + o, uRigA[i], uRigD[i], uRigM[i], uRigN[i]) * (1.0 - t + 1.0 / 6.0));
+          }
+        }
+      }
+      area *= 1.0 - smoothstep(0.0, 0.85, near);
+      if (area <= 0.001) return color;
+    }
+    // The grid on her surface: hero heights, shifted by the depth so the lines curve over her
+    // forms, as a scanner's projected grid does.
+    float depth = uMeshSmooth > 0.5 ? smoothDepth(p, uMeshSmooth / uResolution) : depthAt(p);
+    vec2 g = (vec2(p.x * aspect, p.y) + vec2(0.6, 1.0) * depth * uMeshGrid.w) / max(uMeshGrid.x, 1e-4);
+    float pxCell = max(uMeshGrid.x * uMeshLook.w, 1.0);
+    float halfW = 0.5 * uMeshGrid.y / pxCell;
+    float aa = 1.0 / pxCell;
+    float across = 1.0 - smoothstep(halfW, halfW + aa, abs(fract(g.y + 0.5) - 0.5));
+    float down = (1.0 - smoothstep(halfW, halfW + aa, abs(fract(g.x + 0.5) - 0.5))) * uMeshGrid.z;
+    float line = max(across, down);
+    // Brighter where her surface faces the light (top left, toward the viewer), fainter away.
+    vec3 n = normalize(vec3(-slopeAt(p) * uCover.y, 1.0));
+    float facing = clamp(dot(n, normalize(vec3(-0.45, 0.6, 0.65))), 0.0, 1.0);
+    float shade = mix(1.0, 0.25 + 1.1 * facing, uMeshLook.y);
+    float a = clamp(line * fall * area * uMesh.w * shade, 0.0, 1.0);
+    return color + (1.0 - color) * a;
+  }
+
   vec3 rigOverlay(vec3 color, vec2 p) {
     if (uRigC.w < 0.5 || uStack < 0.5) return color;
     vec2 q = (p - 0.5) * uCover + 0.5;
@@ -2058,7 +2167,7 @@ const fragmentSource = `
       float k = clamp(d / ${LENS_MASK_RANGE}.0, -1.0, 1.0);
       alpha = 0.5 + 0.5 * sign(k) * sqrt(abs(k));
     }
-    gl_FragColor = vec4(rigOverlay(color * dim * touchShade, vUv), alpha);
+    gl_FragColor = vec4(rigOverlay(meshOverlay(color * dim * touchShade), vUv), alpha);
   }
 `;
 
@@ -2688,7 +2797,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
@@ -2698,6 +2807,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   gl.uniform1i(gl.getUniformLocation(program, 'uDisplay'), 8);
   gl.uniform1i(gl.getUniformLocation(program, 'uRigMask'), 10);
   gl.uniform1i(gl.getUniformLocation(program, 'uHelmetTex'), 11);
+  gl.uniform1i(gl.getUniformLocation(program, 'uMeshMask'), 12);
 
   // Visor mask field (see fieldExtractSource): two render targets at FIELD_SCALE of the pane,
   // half float where it can be rendered to (WebGL 2 with EXT_color_buffer_float), else 8 bit.
@@ -2959,6 +3069,11 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     // Over an element marked data-hero-ignore (the tuning panel), the pointer counts as gone,
     // and its next move outside starts a fresh reading rather than a jump.
     overScrollbar = event.target instanceof Element && event.target.closest('.scrollbar') !== null;
+    // Over the nav bar and the header's controls (and anything with its own cursor mode), nothing
+    // beneath answers: her face isn't touched there. Not the header's empty strip, which spans the
+    // top of the visor.
+    overNav = event.target instanceof Element
+      && event.target.closest('.navbar-container, header .nav-element, header .resume-button, header a, header button, [data-cursor]') !== null;
     if (event.target instanceof Element && event.target.closest('[data-hero-ignore]')) {
       cursorInside = false;
       lastPointer = null;
@@ -2973,6 +3088,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   }, { passive: true });
   let pointerOutside = false; // the cursor has left the window (not just gone over a panel)
   let overScrollbar = false; // the pointer is over the page's scrollbar (see steerLight)
+  let overNav = false; // the pointer is over the nav bar or a header control: the face's touch, steering and the cursor's touch look ignore it
   document.addEventListener('mouseout', (event) => {
     if (event.relatedTarget) return;
     cursorInside = false;
@@ -3355,7 +3471,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   };
   const updateTouch = (dt) => {
     const box = canvas.getBoundingClientRect();
-    const over = cursorInside && pointerClient && box.width > 0 && box.height > 0 && touchStrength() > 0;
+    const over = cursorInside && !overNav && pointerClient && box.width > 0 && box.height > 0 && touchStrength() > 0;
     const n = (key, fallback) => { const v = Number(params[key]); return Number.isFinite(v) ? v : fallback; };
     // Settle on or lift off.
     const press = touch.down ? Math.max(1, n('touchPress', 2.2)) : 1;
@@ -3408,6 +3524,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const rig = RIG_PARTS.map(() => ({ v: 0, vel: 0, lastX: 0, lastY: 1, gx: 0, gy: 0, gvx: 0, gvy: 0, reach: 0 }));
   // Grab: where the skin was taken hold of (picture coords, y up; NaN until the cursor is in a core).
   const rigHold = { x: NaN, y: NaN, grabbing: false, part: null, pose: null };
+  let faceTouchShown = false; // what hero:face-touch last said
   const rigTouchAt = { x: 0.5, y: 0.5 }; // where the cursor last was over the picture (y up)
   const rigCursor = { x: NaN, y: NaN, vx: 0, vy: 0 }; // the cursor in the picture (0 to 1, y up) and its speed (picture heights a second)
   // How far inside a part's area the cursor is: 1 well inside, 0 on or past its perimeter.
@@ -3647,7 +3764,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     packRigMasks();
     const held = frameStacked && params.rigOn === true && finePointer.matches ? rigHeld() : 0;
     const box = canvas.getBoundingClientRect();
-    const over = held > 0 && cursorInside && pointerClient && box.width > 0 && box.height > 0;
+    const over = held > 0 && cursorInside && !overNav && pointerClient && box.width > 0 && box.height > 0;
     if (over) {
       const sx = (pointerClient.x - box.left) / box.width;
       const sy = 1 - (pointerClient.y - box.top) / box.height;
@@ -3675,6 +3792,12 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     // eyes), and where, so its vertical travel can scrub the breathe.
     const touchingFace = over && onFaceArea(rigCursor.x, rigCursor.y) > 0.3;
     steerTouch(touchingFace, touchingFace ? rigCursor.y : NaN);
+    // The cursor's touch look (cursor.js): on her face while the menu breathes or she is steered.
+    const faceTouch = touchingFace && (sequence.name === 'breathe' || sequence.name === 'steer');
+    if (faceTouch !== faceTouchShown) {
+      faceTouchShown = faceTouch;
+      document.dispatchEvent(new CustomEvent('hero:face-touch', { detail: { on: faceTouch } }));
+    }
     if (params.rigRespond === 'grab') { updateGrab(dt, over, held, w, zeta); return; }
     RIG_PARTS.forEach(({ id }, i) => {
       let goal = 0;
@@ -3948,6 +4071,91 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const parallaxMoving = () => {
     const level = parallaxLevel();
     return level > 0 && (parallaxAt.x !== parallaxShown.x || parallaxAt.y !== parallaxShown.y || level !== parallaxShown.level);
+  };
+  // Face mesh (see meshOn). The face area (texture unit 12), loaded once.
+  {
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE12);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+    gl.activeTexture(gl.TEXTURE0);
+    const image = new Image();
+    image.onload = () => {
+      if (gl.isContextLost()) return;
+      gl.activeTexture(gl.TEXTURE12);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.activeTexture(gl.TEXTURE0);
+      drawWanted = true;
+    };
+    image.onerror = () => {};
+    image.src = `${RIG_MASK_DIR}face-area.png`;
+  }
+  // The patch: where it is (screen, y up), trailing the cursor, and how present (fading in on
+  // her face, out off it).
+  const meshAt = { x: 0.5, y: 0.5, presence: 0 };
+  let meshShown = '';
+  const steerMesh = (dt) => {
+    let on = false;
+    const box = canvas.getBoundingClientRect();
+    if (frameStacked && params.meshOn === true && cursorInside && !overNav && pointerClient && finePointer.matches && box.width > 0 && box.height > 0) {
+      const sx = (pointerClient.x - box.left) / box.width;
+      const sy = 1 - (pointerClient.y - box.top) / box.height;
+      const breathing = sequence.name === 'breathe' || sequence.name === 'steer';
+      const when = params.meshWhere === 'on her face' || breathing;
+      const x = (sx - 0.5) * lastCover[0] + 0.5;
+      const y = (sy - 0.5) * lastCover[1] + 0.5;
+      // On the tracked frames the face area decides; past them, the shader keeps it to her silhouette.
+      const tracked = video.currentTime * 30 <= rigNum('rigFrames', 22) + 0.5;
+      const face = tracked ? onFaceArea(x, y) > 0.3 : true;
+      on = when && face && sx >= 0 && sx <= 1 && sy >= 0 && sy <= 1;
+      if (on) {
+        if (meshAt.presence < 0.01) { meshAt.x = sx; meshAt.y = sy; }
+        const follow = 1 - Math.exp(-dt / Math.max(0.01, Number(params.meshLag) || 0.18));
+        meshAt.x += (sx - meshAt.x) * follow;
+        meshAt.y += (sy - meshAt.y) * follow;
+      }
+    }
+    const fade = Math.max(0.02, Number(on ? params.meshFadeIn : params.meshFadeOut) || 0.4);
+    meshAt.presence += ((on ? 1 : 0) - meshAt.presence) * (1 - Math.exp(-dt / (fade / 3)));
+    if (Math.abs((on ? 1 : 0) - meshAt.presence) < 0.002) meshAt.presence = on ? 1 : 0;
+  };
+  const meshLevel = () => (frameStacked && params.meshOn === true && meshAt.presence > 0
+    ? strength('mesh') * meshAt.presence * Math.max(0, Number(params.meshOpacity) || 0) : 0);
+  const meshMoving = () => `${meshAt.x},${meshAt.y},${meshLevel()}` !== meshShown && (meshLevel() > 0 || !meshShown.endsWith(',0'));
+  const meshUniforms = () => {
+    const level = meshLevel();
+    const box = canvas.getBoundingClientRect();
+    const dpr = box.width > 0 ? canvas.width / box.width : 1;
+    gl.uniform4f(uniform.uMesh, meshAt.x, meshAt.y, Math.max(0.001, Number(params.meshRadius) || 0.14), level);
+    gl.uniform4f(uniform.uMeshGrid, Math.max(0.002, Number(params.meshCell) || 0.022),
+      Math.max(0.1, Number(params.meshWidth) || 1) * dpr, Math.min(1, Math.max(0, Number(params.meshCross) ?? 1)), Number(params.meshBend) || 0);
+    // The face area's track at the frame on screen (as onFaceArea reads it); past it, her silhouette.
+    const tracked = video.currentTime * 30 <= rigNum('rigFrames', 22) + 0.5;
+    const rows = rigTrack && params.rigTrackOn !== false ? rigTrack.parts['face-area'] : null;
+    let k = { dx: 0, dy: 0, turn: 0, scale: 1 };
+    if (rows && rows.length) {
+      const r = rows[Math.min(rows.length - 1, Math.max(0, Math.round(video.currentTime * (rigTrack.fps || 30))))];
+      k = { dx: r[0], dy: r[1], turn: r[2], scale: r[3] };
+    }
+    const t = (k.turn * Math.PI) / 180;
+    gl.uniform4f(uniform.uMeshLook, Math.min(1, Math.max(0.01, Number(params.meshSoft) || 0.85)),
+      Math.min(1, Math.max(0, Number(params.meshShade) || 0)),
+      !tracked ? 0 : params.meshArea === 'face area' ? (faceArea.data ? 1 : 0) : 2, canvas.height);
+    gl.uniform4f(uniform.uMeshArea, faceArea.cx, 1 - faceArea.cy, k.dx, -k.dy);
+    gl.uniform4f(uniform.uMeshTurn, Math.cos(t), Math.sin(t), k.scale, lastPaneAspect);
+    gl.uniform1f(uniform.uMeshSmooth, Math.max(0, Number(params.meshSmooth) || 0) * dpr);
+    const avoid = String(params.meshAvoid || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const avoided = RIG_PARTS.map(({ label }) => (avoid.includes(label) ? 1 : 0));
+    gl.uniform1fv(uniform.uMeshAvoid, avoided);
+    gl.uniform2f(uniform.uMeshClear, Math.max(0.001, Number(params.meshAvoidFade) || 0) * (lastCover ? lastCover[1] : 1),
+      avoided.some(Boolean) ? 1 : 0);
+    meshShown = `${meshAt.x},${meshAt.y},${level}`;
   };
   const parallaxUniforms = () => {
     const level = parallaxLevel();
@@ -4749,6 +4957,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     trailUniforms();
     touchUniforms();
     parallaxUniforms();
+    meshUniforms();
     rigUniforms();
     relightUniforms();
     helmetUniforms();
@@ -4869,6 +5078,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     updateTouch(dt);
     steerTouchLight(dt);
     steerParallax(dt);
+    steerMesh(dt);
     steerHelmet(dt);
     steerDistort(dt);
     updateRig(dt);
@@ -4882,7 +5092,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const edgeMoving = frameStacked && ((glassNoiseLevel() > 0.001
       && (Number(params.glassNoiseSpeed) !== 0 || params.glassNoiseDrive !== 'always'))
       || (faceNoiseLevel() > 0.001 && (Number(params.faceNoiseSpeed) !== 0 || params.faceNoiseDrive !== 'always')));
-    const effectOn = edgeMoving || focusActive() || touchActive() || rigActive() || parallaxMoving() || helmetMoving() || distortMoving() || displayLevel() > 0 || (display && display.last > 0) || (trailActive() && trail.live()) || pix.active || (frameStacked && strength('relight') > 0 && (lightMoving() || presenceMoving())) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
+    const effectOn = edgeMoving || focusActive() || touchActive() || rigActive() || parallaxMoving() || meshMoving() || helmetMoving() || distortMoving() || displayLevel() > 0 || (display && display.last > 0) || (trailActive() && trail.live()) || pix.active || (frameStacked && strength('relight') > 0 && (lightMoving() || presenceMoving())) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     // A driven color reveal or light layer fades in and out, so redraw while it changes.
     const reveal = frameStacked ? VISOR_LAYERS.reduce((sum, { id }) => sum + layerLevel(id), revealLevel()) : 0;

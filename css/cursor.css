@@ -72,3 +72,27 @@ html {
 .cursor-circle[data-mode="scroll"] .cursor-circle__label {
   opacity: 1;
 }
+
+/* Touch: while the menu breathes and the pointer is on her face (hero-glitch.js fires
+   `hero:face-touch`), the circle turns into a lighter touch: 30px larger, its white dot faded to a
+   tint (it still shrinks while it trails the pointer, a smaller circle moving inside the larger),
+   over a radial gradient, white at 20% in the centre fading to 8% at the edge, and a 6px backdrop
+   blur. The gradient is on the lens (normal blend), not the dot, whose
+   exclusion blend would turn it into a faint inversion. The blur is its own layer under the circle, because the
+   circle's exclusion blend leaves a backdrop filter inside it nothing to blur. cursor.js animates
+   the size and both opacities with GSAP and keeps the lens on the circle. */
+.cursor-lens {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 149;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle closest-side, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 100%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  will-change: transform, opacity;
+}

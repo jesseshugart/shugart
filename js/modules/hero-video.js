@@ -132,7 +132,8 @@ export const params = {
   steerOn: true,
   steerGain: 100, // frames per picture height of cursor travel (about a fifth of the picture's height spans 0 to 22)
   steerInvert: false, // true: up steers toward the far end instead
-  steerLag: 0.2, // roughly how long the head takes to catch up with the cursor (s)
+  steerLag: 0.55, // roughly how long the head takes to catch up with the cursor, so it trails and settles after it (s)
+  steerTrail: 0.15, // seconds the head's response comes after the cursor's (it follows where the cursor was then)
   steerMaxSpeed: 2.5, // top speed, video seconds per second
   steerRelease: 0.8, // seconds of a resting cursor (or off her face) before the breathe resumes
   steerDelay: 0.4, // seconds the cursor must stay on her face, once on entering it, before the head starts to follow (a pass over her is ignored)
@@ -597,6 +598,8 @@ export function init() {
     const breatheCycle = () => 2 * (Math.max(0.1, params.breatheTime) + Math.max(0, params.breathePause));
     // `from` (seconds of video): pick the loop up there, on its way back to frame 0, so a steer
     // hands back without a jump; omitted, it starts at frame 0 with a rest.
+    let jumping = false;
+    const breatheSeek = () => { if (!jumping) seek(); };
     const hold = (from) => {
       if (frameLock.frame !== null) return;
       if (params.breatheOn === false) { beginSequence('hold'); return; }
@@ -610,8 +613,8 @@ export function init() {
       const ease = params.breatheEase || 'sine.inOut';
       beginSequence('breathe', breatheCycle());
       tween = gsap.timeline({ repeat: -1, onRepeat: () => beginSequence('breathe', breatheCycle()) })
-        .fromTo(playhead, { time: 0 }, { time: end, duration: time, ease, immediateRender: false, onStart: () => beginMove(0, end), onUpdate: seek }, pause)
-        .fromTo(playhead, { time: end }, { time: 0, duration: time, ease, immediateRender: false, onStart: () => beginMove(end, 0), onUpdate: seek }, `+=${pause}`);
+        .fromTo(playhead, { time: 0 }, { time: end, duration: time, ease, immediateRender: false, onStart: () => beginMove(0, end), onUpdate: breatheSeek }, pause)
+        .fromTo(playhead, { time: end }, { time: 0, duration: time, ease, immediateRender: false, onStart: () => beginMove(end, 0), onUpdate: breatheSeek }, `+=${pause}`);
       if (Number.isFinite(from) && from > 0.5 / FPS) {
         // Where on the way back the playhead is at `from`: the ease inverted by halving.
         const curve = gsap.parseEase(ease);
@@ -622,13 +625,26 @@ export function init() {
           const mid = (lo + hi) / 2;
           if (1 - curve(mid) > share) lo = mid; else hi = mid;
         }
+        // Jumping there renders the way out at its end (frame 22) on the way: no seeks until it lands.
+        jumping = true;
         tween.time(2 * pause + time + lo * time, true);
+        jumping = false;
+        seek();
         beginMove(from, 0);
       }
     };
     // Touch steering (see steerOn). The breathe stops while the cursor drags her; the playhead
     // follows the target on a critically damped spring, capped at steerMaxSpeed.
-    const steer = { anchorY: 0, anchorTime: 0, target: null, velocity: 0, lastTouch: 0, since: null, lastOn: 0 };
+    const steer = { anchorY: 0, anchorTime: 0, target: null, velocity: 0, lastTouch: 0, since: null, lastOn: 0, history: [] };
+    // The target as it was steerTrail ago (the newest one older than that), so the head reacts
+    // just after the cursor rather than with it.
+    const trailedTarget = () => {
+      const delay = Math.max(0, params.steerTrail ?? 0.15);
+      const now = gsap.ticker.time;
+      const h = steer.history;
+      while (h.length > 1 && now - h[1].t >= delay) h.shift();
+      return h.length && now - h[0].t >= delay ? h[0].target : (h.length ? h[0].from : steer.target);
+    };
     const endSteer = () => {
       if (!steering.active) return;
       steering.active = false;
@@ -650,10 +666,11 @@ export function init() {
       const omega = 2 / lag;
       const x = omega * dt;
       const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
-      const change = playhead.time - steer.target;
+      const goal = trailedTarget();
+      const change = playhead.time - goal;
       const temp = (steer.velocity + omega * change) * dt;
       steer.velocity = (steer.velocity - omega * temp) * decay;
-      let next = steer.target + (change + temp) * decay;
+      let next = goal + (change + temp) * decay;
       const top = Math.max(0.05, params.steerMaxSpeed);
       if (Math.abs(next - playhead.time) > top * dt) {
         next = playhead.time + Math.sign(next - playhead.time) * top * dt;
@@ -690,6 +707,7 @@ export function init() {
           steer.anchorTime = playhead.time;
           steer.target = playhead.time;
           steer.velocity = 0;
+          steer.history = [];
           beginSequence('steer');
           gsap.ticker.add(steerTick);
         }
@@ -705,6 +723,9 @@ export function init() {
           target = clamped;
         }
         if (target !== steer.target) beginMove(playhead.time, target);
+        // Kept with its time for the trail (from: where it was before, for the first moments).
+        steer.history.push({ t: gsap.ticker.time, target, from: steer.history.length ? steer.history[steer.history.length - 1].target : playhead.time });
+        if (steer.history.length > 240) steer.history.shift();
         steer.target = target;
         steering.target = target;
       },
