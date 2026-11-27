@@ -19,7 +19,7 @@ header {
   justify-content: space-between;
   height: 55px;
   border-radius: 20px;
-  background: rgba(12, 12, 12, 0.5);
+  background: rgba(12, 12, 12, 0.8);
   overflow: hidden;
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
@@ -55,7 +55,7 @@ header {
 }
 
 .navbar-container:has(.menu-toggle[aria-expanded="true"]) {
-  background: rgba(12, 12, 12, 0.8);
+  background: rgba(12, 12, 12, .91);
 }
 
 nav {

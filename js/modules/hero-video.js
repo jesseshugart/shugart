@@ -1,7 +1,7 @@
 /**
  * Hero video (experiment)
  * The video never plays; the playhead is driven by code. Once the preloader hands
- * over, it eases from the first frame to the `rest` timecode (the "awaken" segment),
+ * over, it eases from the first frame to the `rest` frame (the "awaken" segment),
  * coming to rest there. Then it follows a target time set by hero-gaze.js (see
  * setGazeTarget): it trails the target with a little lag and a top speed, so the subject
  * seems to track the cursor. The first target is the idle drift's first look, so the
@@ -10,9 +10,9 @@
  *
  * Opening the menu (the `menu:toggle` event) plays the video back to the first frame
  * from wherever it is and holds there; closing it replays the awaken segment.
- * Hovering the scroll indicator plays to the `hoverTo` timecode, then steps a few
+ * Hovering the scroll indicator plays to the `hoverTo` frame, then steps a few
  * frames ahead and back (see stepAround) and holds there; moving off it plays back to
- * the `hoverBackTo` timecode (frame 1 by default) and following resumes. If the mouse is
+ * the `hoverBackTo` frame and following resumes. If the mouse is
  * still on the indicator for the gaze module's `idleAfter`, the hover lets go the same way.
  * `hoverTriggerOn` switches it off.
  *
@@ -23,7 +23,7 @@
  * the awaken segment if that is what is playing).
  */
 
-import { gsap, MOTION } from '../core/setup.js';
+import { gsap, ScrollTrigger, MOTION } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
 
 export const FPS = 30000 / 1001;
@@ -90,8 +90,14 @@ function withSpeedUp(ease, easeTime, accelTime) {
   return { duration, ease: shape };
 }
 
-/* Timecode (h:mm:ss:ff) to seconds, or null if it isn't a valid timecode. */
+/* Footage is named by frame number (Jesse), counted from 0. Returns the time, in seconds, of
+   the middle of that frame, so a seek there shows that frame. Also reads an older timecode
+   string (h:mm:ss:ff). Null if the value is neither. */
 export function parseTimecode(timecode) {
+  if (typeof timecode === 'number' || /^\s*\d+(\.\d+)?\s*$/.test(String(timecode))) {
+    const frame = Number(timecode);
+    return Number.isFinite(frame) && frame >= 0 ? (frame + 0.5) / FPS : null;
+  }
   const match = /^(\d+):(\d{1,2}):(\d{1,2}):(\d{1,2})$/.exec(String(timecode).trim());
   if (!match) return null;
 
@@ -102,7 +108,7 @@ export function parseTimecode(timecode) {
 
 export const params = {
   hoverTriggerOn: false, // false switches off the scroll indicator hover trigger (the settings below are kept)
-  hoverBackTo: '0:00:03:23', // timecode (h:mm:ss:ff) the playhead plays back to when the pointer leaves the indicator; frame 1 by default
+  hoverBackTo: 113, // frame the playhead plays back to when the pointer leaves the indicator
   hoverSpeed: 1.4, // speed of the move to hoverTo, in seconds of video per second (1 = natural)
   hoverBackSpeed: 1, // speed of the play back to hoverBackTo (1 = natural)
   hoverEaseOn: true, // false: both hover moves run at constant speed and stop dead (no braking)
@@ -120,7 +126,7 @@ export const params = {
   // over and over, resting `breathePause` at each end, until the menu closes. The face rig and touch
   // work throughout (its masks follow her, rigFrames in hero-glitch.js). Off: holds frame 0.
   breatheOn: true,
-  breatheTo: '0:00:00:22', // timecode (h:mm:ss:ff) of the far end
+  breatheTo: 22, // frame of the far end
   breatheTime: 2.4, // seconds each way
   breathePause: 0.6, // seconds of rest at each end
   breatheEase: 'sine.inOut',
@@ -138,7 +144,7 @@ export const params = {
   steerRelease: 0.8, // seconds of a resting cursor (or off her face) before the breathe resumes
   steerDelay: 0.4, // seconds the cursor must stay on her face, once on entering it, before the head starts to follow (a pass over her is ignored)
   rewindAccelTime: 0.4, // seconds the menu rewind takes to speed up from standing still into its ease; 0 starts at full speed
-  hoverTo: '0:00:08:10', // timecode (h:mm:ss:ff) the playhead plays to while the scroll indicator is hovered
+  hoverTo: 250, // frame the playhead plays to while the scroll indicator is hovered
   stepOn: false, // master switch for frame stepping: off, the head just holds whatever frame it stops on
   stepCursorOn: false, // step when the playhead comes to rest while following the cursor
   stepIdleOn: false, // step when it comes to rest on an idle drift look
@@ -146,8 +152,8 @@ export const params = {
   stepCount: 8, // frames to step ahead of the frame it stopped on, then back again
   stepDelay: 0.5, // seconds before the first step
   stepGrow: 0, // seconds added to the wait before each further step; stepping back mirrors it
-  rest: '0:00:08:25', // timecode (h:mm:ss:ff) where the awaken segment peaks; it then eases and reverses into the idle drift
-  still: '0:00:02:20', // timecode (h:mm:ss:ff) of the single frame held under prefers-reduced-motion
+  rest: 265, // frame where the awaken segment peaks; it then eases and reverses into the idle drift
+  still: 80, // frame held under prefers-reduced-motion
   awakenSpeed: 1.05, // speed of the awaken's body, in seconds of video per second (1 = natural)
   awakenAccelTime: 0.8, // seconds the awaken takes to speed up from standstill to body speed; 0 starts at full speed
   replayAccelTime: 0.25, // the awaken replayed after the menu closes: its own, shorter speed-up, so she leaves frame 1
@@ -157,6 +163,37 @@ export const params = {
   maxSpeed: 1.6, // fastest the head may turn, in seconds of video per second
   idleLag: 3, // the same two, used while the idle drift is steering: slower and softer
   idleMaxSpeed: 3,
+  // Scroll (Jesse, after the old build's ScrollyVideo: trackScroll, transitionSpeed 8, frameThreshold
+  // 0.001): as the hero scrolls away, the scroll scrubs the playhead from wherever it was when the
+  // scroll began to `scrollTo` (her turning to face the camera, then looking down, holding eye
+  // contact as she leaves the screen). Forward only (Jesse): scrolling back up holds her where she
+  // is, scrolling down again plays on once past the furthest point reached, and back at the top
+  // following resumes. Smoothed in two layers on top of Lenis, as the old build was: the scroll's
+  // progress is eased like ScrollTrigger's scrub (`scrollScrub`), and the playhead chases it the
+  // way ScrollyVideo played its video: at a speed that grows with the distance left (`scrollGain`),
+  // never under natural speed (`scrollMinSpeed`, its playbackRate floor of 1) nor over
+  // `scrollMaxSpeed` (its transitionSpeed, 8), with speed changes eased over `scrollAccel`.
+  scrollOn: true,
+  scrollTo: 309, // the last frame
+  // The hero is pinned while the first part plays (Jesse: time it so her eyes stay on screen
+  // until the very last moment), then scrolls away while the rest plays.
+  scrollPin: 1, // viewport heights of scroll the hero stays pinned for (0: no pin)
+  scrollOut: 0.25, // after the pin, share of the hero's height scrolled away before the last frame (her eyes near the top edge)
+  scrollEase: 'none', // how the scroll's progress maps onto the footage
+  scrollScrub: 0.6, // seconds the eased progress takes to catch up with the scroll (ScrollTrigger scrub; 0 none)
+  scrollGain: 4, // playback speed per second of footage still to go (ScrollyVideo: distance x 4)
+  scrollMinSpeed: 1, // slowest it plays while catching up, video seconds per second (1 natural speed)
+  scrollMaxSpeed: 8, // top speed, video seconds per second
+  scrollAccel: 0.12, // seconds the playback speed takes to ease to a new speed (0 changes at once)
+  // Scrolling back up (Jesse): she plays in reverse with the scroll, easing in from the frame
+  // she's on (the last, after a full scroll), to `scrollBackTo` as the hero comes back to
+  // `scrollReturnAt` in view; there the scroll lets go and she plays on back by herself to where
+  // she was before the scroll began (`scrollHomeSpeed`), and the idle drift carries on. Scrolling down again hands her back to the scroll from the frame she's on.
+  scrollReturnAt: 0.8, // share of the hero's height in view where the scroll lets go
+  scrollBackTo: 210, // where the way up has taken her by then
+  scrollBackAccel: 0.4, // seconds the reverse playback takes to ease in from a standstill
+  scrollHomeSpeed: 1, // after letting go, average speed back to where she was before the scroll (video s per s)
+  scrollHomeEase: 'power2.out', // its ease (she is already moving backward when it starts)
 };
 
 let rebuild = () => {};
@@ -164,7 +201,7 @@ let gazeTarget = null; // seconds into the video the playhead should follow; nul
 let gazeRelaxed = false; // true while the idle drift is steering (uses idleLag and idleMaxSpeed)
 
 /* The current move, for effects timed to its ends (the Start frame and End frame drives in
-   hero-glitch.js): the time in seconds the playhead set off from, and the timecode it is
+   hero-glitch.js): the time in seconds the playhead set off from, and the time it is
    heading to. `to` is null until the first move. */
 export const move = { from: 0, to: null };
 const beginMove = (from, to) => {
@@ -187,6 +224,7 @@ export const SEQUENCES = [
   { value: 'hover', label: 'Hover' },
   { value: 'hoverBack', label: 'Hover back' },
   { value: 'follow', label: 'Following' },
+  { value: 'scroll', label: 'Scroll' },
 ];
 
 /* The sequence playing now: its name (a SEQUENCES value, null before the first), when it began
@@ -204,7 +242,7 @@ const beginSequence = (name, duration = null) => {
 /* Preview, for the effects timeline: a sequence held at any moment of its own clock, so the
    footage and the effects can be scrubbed and played back together. The move is rebuilt from
    the same settings the real one uses (the awaken and replay from their first frame, the hover
-   moves between their timecodes, the rewind from where the last real rewind set off, else
+   moves between their frames, the rewind from where the last real rewind set off, else
    `rest`; the hold sits on frame 1); following has no fixed path, so its preview moves only the
    clock. While a preview runs, `sequence.preview` is the time on that clock, `previewMotion`
    holds the head's speed at that moment (video seconds per second, from the move's own curve, so
@@ -249,14 +287,6 @@ export function setGazeTarget(seconds, relaxed = false) {
   gazeRelaxed = relaxed;
 }
 
-/* Seconds to h:mm:ss:ff, for readouts. */
-export function formatTimecode(seconds) {
-  const whole = Math.floor(seconds);
-  const frames = Math.min(Math.round((seconds - whole) * FPS), Math.round(FPS) - 1);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${Math.floor(whole / 3600)}:${pad(Math.floor(whole / 60) % 60)}:${pad(whole % 60)}:${pad(frames)}`;
-}
-
 export function init() {
   const video = document.querySelector('#myVideo');
   if (!video) return;
@@ -266,7 +296,7 @@ export function init() {
     else video.addEventListener('loadedmetadata', resolve, { once: true });
   });
 
-  // Only call once metadata has loaded; the timecode is held inside the video's length.
+  // Only call once metadata has loaded; the frame is held inside the video's length.
   const restTime = () => Math.min(parseTimecode(params.rest) ?? 0, video.duration - 1 / FPS);
   const stillTime = () => Math.min(parseTimecode(params.still) ?? 0, video.duration - 1 / FPS);
 
@@ -471,8 +501,157 @@ export function init() {
       if (following) announce(false);
     };
 
+    // Scroll (see scrollOn): `scrollProgress` is the hero's ScrollTrigger progress, 0 at the top.
+    // While the hero is scrolled, the scroll owns the playhead. Scrolling down plays it forward
+    // from `anchor` (where it was when that began, at progress `start`) toward scrollTo; `eased`
+    // is the progress after the scrub and `reached` the furthest so far (scrolling down never
+    // plays her backward). Scrolling up plays her in reverse with the hero coming back into view
+    // (`back`: from the frame and the share shown when the way up began, to scrollBackTo at
+    // scrollReturnAt shown), then lets go so the idle drift takes her the rest of the way.
+    // `speed` is the signed playback speed; `returned` stays set after letting go until the page
+    // scrolls down again.
+    let scrollProgress = 0;
+    const scroll = { active: false, anchor: 0, velocity: 0, eased: 0, reached: 0, speed: 0, start: 0, back: null, returned: false };
+    const scrollEndTime = () => Math.min(parseTimecode(params.scrollTo) ?? Infinity, (lastFrame() + 0.5) / FPS);
+    const scrollWanted = () => params.scrollOn !== false && scrollProgress > 0.0005 && started && !menuOpen
+      && frameLock.frame === null && mode !== 'preview' && !scroll.returned;
+    const returnAt = () => Math.min(1, Math.max(0, Number(params.scrollReturnAt ?? 0.8)));
+    const scrollTarget = () => {
+      let ease = gsap.parseEase(params.scrollEase || 'none');
+      if (typeof ease !== 'function') ease = (p) => p;
+      if (scroll.back) {
+        // The way up: from where it began to scrollBackTo as the hero comes back to returnAt.
+        const b = scroll.back;
+        const to = Math.min(b.from, parseTimecode(params.scrollBackTo) ?? b.from);
+        const span = returnAt() - b.shown;
+        const p = span < 0.001 ? 1 : (b.eased - b.shown) / span;
+        return b.from + (to - b.from) * Math.min(1, Math.max(0, p));
+      }
+      const end = scrollEndTime();
+      if (end <= scroll.anchor) return scroll.anchor; // already past the end: hold
+      // Taken over near the end of the range (scrolling down from below it): play out to the end.
+      const span = 1 - scroll.start;
+      const p = span < 0.001 ? 1 : (scroll.reached - scroll.start) / span;
+      return scroll.anchor + (end - scroll.anchor) * ease(Math.min(1, Math.max(0, p)));
+    };
+    const scrollTick = (time, deltaMs) => {
+      if (!scroll.active || !Number.isFinite(video.duration)) return;
+      const dt = Math.min(0.1, deltaMs / 1000);
+      if (dt <= 0) return;
+      // Back at the top (a jump the way up didn't catch): let go.
+      if (scrollProgress <= 0.0005) {
+        releaseScroll(true);
+        return;
+      }
+      // The scrub: the eased value chases the scroll's.
+      const scrub = Math.max(0, Number(params.scrollScrub) || 0);
+      const k = scrub > 0 ? 1 - Math.exp(-dt / scrub) : 1;
+      if (scroll.back) {
+        const b = scroll.back;
+        b.eased += (heroShown() - b.eased) * k;
+        b.reached = Math.max(b.reached, b.eased); // the way up only ever plays backward
+        b.eased = b.reached;
+        // The hero back to returnAt in view (the page itself, not the eased value): let go,
+        // and she plays home on her own.
+        if (heroShown() >= returnAt() - 0.001) {
+          releaseScroll(true);
+          return;
+        }
+      } else {
+        scroll.eased += (scrollProgress - scroll.eased) * k;
+        scroll.reached = Math.max(scroll.reached, scroll.eased);
+      }
+      const goal = scrollTarget();
+      const distance = goal - playhead.time;
+      // Within ScrollyVideo's frameThreshold: rest there (its video pauses).
+      if (Math.abs(distance) < 0.001) {
+        scroll.speed = 0;
+        scroll.velocity = 0;
+        return;
+      }
+      // ScrollyVideo's playback rate: distance x gain, between natural speed and the top speed,
+      // here eased so it never jolts from one speed to another (and eases in from a standstill,
+      // gentler on the way up: scrollBackAccel).
+      const top = Math.max(0.1, Number(params.scrollMaxSpeed) || 8);
+      const low = Math.min(top, Math.max(0, Number(params.scrollMinSpeed ?? 1)));
+      const size = Math.min(top, Math.max(low, Math.abs(distance) * Math.max(0.1, Number(params.scrollGain) || 4)));
+      const wanted = Math.sign(distance) * size;
+      const accel = Math.max(0, Number(scroll.back ? params.scrollBackAccel : params.scrollAccel) || 0);
+      scroll.speed += (wanted - scroll.speed) * (accel > 0 ? 1 - Math.exp(-dt / accel) : 1);
+      // Never past the goal, and never the wrong way (a speed still easing out of the other direction).
+      let step = scroll.speed * dt;
+      if (Math.sign(step) !== Math.sign(distance)) step = 0;
+      if (Math.abs(step) > Math.abs(distance)) step = distance;
+      scroll.velocity = step / dt;
+      playhead.time = Math.max(0, Math.min((lastFrame() + 0.5) / FPS, playhead.time + step));
+      seek();
+    };
+    const stopScroll = () => {
+      if (!scroll.active) return;
+      scroll.active = false;
+      scroll.back = null;
+      gsap.ticker.remove(scrollTick);
+    };
+    // Let go of the scroll. home: she plays back on her own to `anchor`, where she was when the
+    // scroll began (in the idle drift's range), at scrollHomeSpeed, then following leads;
+    // otherwise following leads from where she is.
+    const releaseScroll = (home = false) => {
+      if (!scroll.active) return;
+      stopScroll();
+      scroll.returned = scrollProgress > 0.0005; // stays let go until the page scrolls down
+      const distance = Math.abs(playhead.time - scroll.anchor);
+      if (!home || distance < 1.5 / FPS) { startFollow(); return; }
+      mode = 'held';
+      beginMove(playhead.time, scroll.anchor);
+      tween = gsap.to(playhead, {
+        time: scroll.anchor,
+        duration: distance / Math.max(0.1, Number(params.scrollHomeSpeed) || 1),
+        ease: params.scrollHomeEase || 'power2.out',
+        onUpdate: seek,
+        onComplete: () => { tween = null; startFollow(); },
+      });
+    };
+    // The scroll turns: up starts the way back from the frame on screen; down starts a new way
+    // forward from it, mapped from the progress at that moment to the end.
+    const scrollTurn = (direction) => {
+      if (!scroll.active) return;
+      if (direction < 0 && !scroll.back) {
+        const shown = heroShown();
+        if (shown >= returnAt() - 0.001) { releaseScroll(true); return; }
+        scroll.back = { from: playhead.time, shown, eased: shown, reached: shown };
+      } else if (direction > 0 && scroll.back) {
+        scroll.back = null;
+        scroll.anchor = playhead.time;
+        scroll.start = Math.min(1, Math.max(0, scrollProgress));
+        scroll.eased = scroll.start;
+        scroll.reached = scroll.start;
+        beginMove(scroll.anchor, scrollEndTime());
+      }
+    };
+    const enterScroll = () => {
+      if (scroll.active || !scrollWanted()) return;
+      if (tween) tween.kill();
+      tween = null;
+      stopFollow();
+      endSteer();
+      hovering = false; // a hover in progress is dropped, not played back
+      mode = 'scroll';
+      scroll.active = true;
+      scroll.back = null;
+      scroll.anchor = playhead.time;
+      scroll.velocity = 0;
+      scroll.start = Math.min(1, Math.max(0, scrollProgress));
+      scroll.eased = scroll.start;
+      scroll.reached = scroll.start;
+      scroll.speed = 0;
+      beginMove(scroll.anchor, scrollEndTime());
+      beginSequence('scroll');
+      gsap.ticker.add(scrollTick);
+    };
+
     const startFollow = () => {
       if (frameLock.frame !== null) return;
+      if (scrollWanted()) { enterScroll(); return; }
       tween = null;
       mode = 'follow';
       velocity = 0;
@@ -496,6 +675,7 @@ export function init() {
       if (frameLock.frame !== null) return;
       if (tween) tween.kill();
       stopFollow();
+      stopScroll();
       mode = 'awaken';
 
       const total = restTime();
@@ -552,6 +732,7 @@ export function init() {
       endSteer();
       if (tween) tween.kill();
       stopFollow();
+      stopScroll();
       mode = 'held';
 
       const distance = Math.abs(playhead.time - time);
@@ -594,7 +775,7 @@ export function init() {
 
     // The menu's idle: breathe between frame 0 and breatheTo (see params), or hold frame 0.
     // Each cycle restarts the sequence's clock, so effects keyed to it repeat with every breath.
-    const breatheEnd = () => Math.min(lastFrame() / FPS, (parseTimecode(params.breatheTo) ?? 22 / FPS) + 0.5 / FPS);
+    const breatheEnd = () => Math.min(lastFrame() / FPS, parseTimecode(params.breatheTo) ?? 22.5 / FPS);
     const breatheCycle = () => 2 * (Math.max(0.1, params.breatheTime) + Math.max(0, params.breathePause));
     // `from` (seconds of video): pick the loop up there, on its way back to frame 0, so a steer
     // hands back without a jump; omitted, it starts at frame 0 with a rest.
@@ -744,7 +925,88 @@ export function init() {
     };
 
     document.addEventListener('menu:toggle', onMenuToggle);
-    rebuild = () => { if (started && mode === 'awaken') awaken(); };
+
+    // The hero's scroll: progress 0 at the top to 1 at scrollEnd. Leaving the top hands the
+    // playhead to the scroll (see enterScroll); rebuilt when its settings change.
+    const hero = document.querySelector('.landing-container');
+    let scrollTrigger = null;
+    let pinTrigger = null;
+    let returnTrigger = null;
+    // Share of the hero's height on screen, from the top.
+    const heroShown = () => {
+      const r = hero.getBoundingClientRect();
+      if (r.height <= 0) return 0;
+      return Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)) / r.height;
+    };
+    let scrollKey = '';
+    const makeScrollTrigger = () => {
+      const key = `${params.scrollOn !== false}|${params.scrollPin}|${params.scrollOut}`;
+      if (key === scrollKey) return;
+      const first = scrollKey === '';
+      scrollKey = key;
+      if (scrollTrigger) scrollTrigger.kill();
+      if (pinTrigger) pinTrigger.kill();
+      if (returnTrigger) returnTrigger.kill();
+      scrollTrigger = null;
+      pinTrigger = null;
+      returnTrigger = null;
+      scrollProgress = 0;
+      if (!hero || params.scrollOn === false) {
+        stopScroll();
+        if (!first) ScrollTrigger.refresh();
+        return;
+      }
+      const pinLength = () => Math.max(0, Number(params.scrollPin) || 0) * window.innerHeight;
+      // Pinned first and with priority, so the sections below (the statement's own pin) measure
+      // after the space it adds.
+      if (pinLength() > 0) {
+        pinTrigger = ScrollTrigger.create({
+          trigger: hero,
+          start: 'top top',
+          end: () => `+=${pinLength()}`,
+          pin: true,
+          pinSpacing: true,
+          refreshPriority: 1,
+        });
+      }
+      // Measured on the pin's spacer when pinned: ScrollTrigger places a trigger whose element is
+      // pinned by another after that pin, so the hero itself would only start at the pin's end.
+      scrollTrigger = ScrollTrigger.create({
+        trigger: pinTrigger ? pinTrigger.spacer || hero.parentElement : hero,
+        start: 'top top',
+        end: () => `+=${pinLength() + Math.max(0, Number(params.scrollOut) || 0) * hero.offsetHeight}`,
+        refreshPriority: 1,
+        onUpdate: (self) => {
+          scrollProgress = self.progress;
+          if (self.direction > 0) scroll.returned = false;
+          if (scrollProgress <= 0.0005) scroll.returned = false;
+          if (scrollProgress > 0.0005 && !scroll.active && self.direction > 0) enterScroll();
+        },
+        onRefresh: (self) => { scrollProgress = self.progress; },
+      });
+      scrollProgress = scrollTrigger.progress;
+      // From the top until the hero has fully left the screen: turns the scroll around (up plays
+      // her in reverse, see scrollTurn), and takes the playhead back on the way down when the page
+      // is scrolled down from below the scroll's own range.
+      returnTrigger = ScrollTrigger.create({
+        trigger: pinTrigger ? pinTrigger.spacer || hero.parentElement : hero,
+        start: 'top top',
+        end: () => `+=${pinLength() + hero.offsetHeight}`,
+        onUpdate: (self) => {
+          if (scroll.active) scrollTurn(self.direction);
+          else if (self.direction > 0) {
+            scroll.returned = false;
+            if (scrollWanted()) enterScroll();
+          }
+        },
+      });
+      if (!first) ScrollTrigger.refresh();
+    };
+    makeScrollTrigger();
+    rebuild = () => {
+      makeScrollTrigger();
+      if (started && mode === 'awaken') awaken();
+    };
 
     // Hovering the scroll indicator plays to `hoverTo`, steps a few frames, and holds; moving
     // off plays back to `hoverBackTo`, and following resumes so the subject comes back to
@@ -782,7 +1044,7 @@ export function init() {
     // (trigger off, awakening, menu open) must not move the playhead on leaving.
     let hovering = false;
     let pointerOver = false; // the pointer is on the indicator, whether or not a hover is running
-    const hoverAllowed = () => params.hoverTriggerOn !== false && started && !menuOpen && mode !== 'awaken' && mode !== 'preview';
+    const hoverAllowed = () => params.hoverTriggerOn !== false && started && !menuOpen && mode !== 'awaken' && mode !== 'preview' && mode !== 'scroll';
 
     // The hover's own moves: constant natural speed with a steady brake (see steadyMove), at the
     // hover speeds, not the menu rewind's faster, launch-fast jump. Ends when the target frame
@@ -916,6 +1178,7 @@ export function init() {
         if (tween) tween.kill();
         tween = null;
         stopFollow();
+        stopScroll();
         const total = Math.max(1, Math.floor((video.duration || 0) * FPS) - 1);
         frameLock.total = total;
         frameLock.frame = Math.max(0, Math.min(total, Math.round(Number(frame) || 0)));
@@ -937,6 +1200,7 @@ export function init() {
         if (tween) tween.kill();
         tween = null;
         stopFollow();
+        stopScroll();
         mode = 'preview';
         plan = planOf(name);
         previewMotion.active = true;
@@ -974,6 +1238,10 @@ export function init() {
     return () => {
       if (tween) tween.kill();
       stopFollow();
+      stopScroll();
+      if (scrollTrigger) scrollTrigger.kill();
+      if (returnTrigger) returnTrigger.kill();
+      if (pinTrigger) pinTrigger.kill();
       document.removeEventListener('menu:toggle', onMenuToggle);
       document.removeEventListener('hero:hover-release', endHover);
       if (indicator) {

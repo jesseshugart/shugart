@@ -26,7 +26,7 @@
  * Each driver eases toward its reading, so effects fade in and out rather than switching.
  * Under reduced motion every effect is off and the canvas shows the plain still frame.
  * Each pose's "No glitch" list in the panel (`<id>Clean` in hero-gaze.js, comma-separated effect
- * names from EFFECTS) fades those effects out as the playhead nears its timecode, fully off on
+ * names from EFFECTS) fades those effects out as the playhead nears its frame, fully off on
  * its frame, over `cleanFrames` frames. `awakenClean` does the same for the whole awaken scene
  * (from the preloader or a menu close until following starts), easing in and out with the drives;
  * `awakenCleanAt` can narrow that to the scene's first and/or last frames, fading like a pose.
@@ -50,7 +50,13 @@ import { POSES, params as gaze } from './hero-gaze.js';
    arrival. Both fade away once the head comes to rest.
    A `<group>Drive` setting can name several, comma-separated ('head speed, end frame'); the
    effect then runs at the strongest of them, so any one can bring it in. None leaves it off. */
-export const DRIVES =['always', 'head speed', 'cursor', 'menu rewind', 'awaken', 'scroll', 'start frame', 'end frame'];
+export const DRIVES =['always', 'head speed', 'cursor', 'menu rewind', 'awaken', 'scroll', 'start frame', 'end frame', 'face touch'];
+
+/* Face touch (Jesse: the ASCII and other effects answering the touch on her face): how strongly
+   the cursor presses on the painted rig masks right now, 0 to 1, the mask's value under it (its
+   white), eased. A drive ('face touch') for any effect, and read by ascii-layer.js's Face touch
+   settings. */
+export const faceTouchSignal = { level: 0, raw: 0 };
 
 /* Every effect, by its settings prefix (`<value>On`, `<value>Drive`) and panel name, in stacking
    order. A pose's "No glitch" list in hero-gaze.js names the ones to fade out near it. */
@@ -114,6 +120,9 @@ export const RIG_PARTS = [
   { id: 'rigLowerLip', label: 'Lower lip', file: 'lower-lip' },
   { id: 'rigCheek', label: 'Cheek', file: 'cheek' },
   { id: 'rigJaw', label: 'Jaw', file: 'jaw' }, // the chin and the underside of the jaw
+  // Not a moving part (its On stays off): Jesse's mask of her mouth that the visor's lights keep
+  // off (<id>Avoid lists), from references/light-cast-maskout.png, tracked like the others.
+  { id: 'rigLightBlock', label: 'Mouth (light block)', file: 'light-block' },
 ];
 /* A part's own area, cut out of the held frame: RIG_MASK_DIR/<file>.png, the frame's size, the
    part opaque and everything else transparent. Used in place of the ellipse when present (and
@@ -377,15 +386,15 @@ export const params = {
 
   // Light layers (VISOR_LAYERS), all off to start.
   outShadeOn: true, outShadeMask: 'glass, display, rim, inner, outer, cast, outside, face', outShadeColor: '#28292a', outShadeAmount: 0.24,
-  outShadeBlend: 'multiply', outShadeSurface: 0.47, outShadeSubject: true, outShadeAboveDarken: true, outShadeDrive: 'always',
-  faceLightOn: true, faceLightMask: 'cast', faceLightColor: '#81b0ee', faceLightAmount: 0.36,
-  faceLightBlend: 'lighten', faceLightSurface: 0.61, faceLightSubject: true, faceLightAboveDarken: false, faceLightDrive: 'always',
+  outShadeBlend: 'multiply', outShadeSurface: 0.47, outShadeSubject: true, outShadeAboveDarken: true, outShadeDrive: 'always', outShadeTouch: 0, outShadeAvoid: '', outShadeReach: 0,
+  faceLightOn: true, faceLightMask: 'cast', faceLightColor: '#81b0ee', faceLightAmount: 0.44,
+  faceLightBlend: 'lighten', faceLightSurface: 0.61, faceLightSubject: true, faceLightAboveDarken: false, faceLightDrive: 'always', faceLightTouch: 0, faceLightAvoid: 'Upper lip, Lower lip, Mouth (light block)', faceLightReach: 0,
   displayLightOn: true, displayLightMask: 'display, cast', displayLightColor: '#7fd4ff', displayLightAmount: 0.65,
-  displayLightBlend: 'color', displayLightSurface: 0.27, displayLightSubject: false, displayLightAboveDarken: true, displayLightDrive: 'always',
+  displayLightBlend: 'color', displayLightSurface: 0.27, displayLightSubject: false, displayLightAboveDarken: true, displayLightDrive: 'always', displayLightTouch: 0, displayLightAvoid: 'Upper lip, Lower lip, Mouth (light block)', displayLightReach: 0,
   glowOn: false, glowMask: 'outer', glowColor: '#7fd4ff', glowAmount: 0.5,
-  glowBlend: 'add', glowSurface: 0, glowSubject: false, glowAboveDarken: true, glowDrive: 'always',
+  glowBlend: 'add', glowSurface: 0, glowSubject: false, glowAboveDarken: true, glowDrive: 'always', glowTouch: 0, glowAvoid: '', glowReach: 0,
   rimLightOn: false, rimLightMask: 'rim', rimLightColor: '#ffffff', rimLightAmount: 0.6,
-  rimLightBlend: 'add', rimLightSurface: 0, rimLightSubject: false, rimLightAboveDarken: true, rimLightDrive: 'always',
+  rimLightBlend: 'add', rimLightSurface: 0, rimLightSubject: false, rimLightAboveDarken: true, rimLightDrive: 'always', rimLightTouch: 0, rimLightAvoid: '', rimLightReach: 0,
   edgeFrames: 8, // video frames the Start frame and End frame drives cover at each end of a move
   cleanFrames: 6, // video frames around a pose over which its "No glitch" effects fade out
   awakenClean: '', // effects kept off through the awaken scene (comma-separated EFFECTS values)
@@ -551,17 +560,17 @@ export const params = {
   // cursor and glitchy blocks. Applied after the parallax and touch, before every other stage.
   distortOn: false,
   distortDrive: 'always',
-  distortKeepInside: true, // never read from outside the glass, so the visor's edge stays put
-  distortRefract: 1.2, // curved glass: how far the picture is pulled in at the rim, % of the hero's height (negative pushes out)
-  distortReach: 5, // how far in from the edge the curve reaches, %
+  distortKeepInside: false, // never read from outside the glass, so the visor's edge stays put
+  distortRefract: -2.5, // curved glass: how far the picture is pulled in at the rim, % of the hero's height (negative pushes out)
+  distortReach: 0.5, // how far in from the edge the curve reaches, %
   distortMagnify: 0, // magnification inside the glass (negative shrinks), around Centre X and Y
-  distortX: 0.5, // the magnification's centre, 0 to 1 across the canvas
-  distortY: 0.45, // and down
-  distortFringe: 0.25, // color fringing at the rim: red and blue split along the curve, %
-  distortRipple: 0, // ripple or heat haze: how far the picture wobbles, css px
-  distortRippleSize: 90, // the size of its waves, css px
+  distortX: 0.415, // the magnification's centre, 0 to 1 across the canvas
+  distortY: 0.345, // and down
+  distortFringe: 0.18, // color fringing at the rim: red and blue split along the curve, %
+  distortRipple: 11, // ripple or heat haze: how far the picture wobbles, css px
+  distortRippleSize: 155, // the size of its waves, css px
   distortRippleSpeed: 0.4, // how fast it moves
-  distortRippleRise: 0.3, // how much it drifts upward, like heat (0 none)
+  distortRippleRise: 0.12, // how much it drifts upward, like heat (0 none)
   distortCursor: 0, // cursor lens: positive bulges (magnifies) under the cursor, negative pinches
   distortCursorRadius: 12, // its radius, % of the hero's height
   distortCursorLag: 0.12, // seconds it takes to catch the cursor
@@ -615,6 +624,27 @@ export const params = {
   meshDrive: 'always',
   meshWhere: 'menu breathe', // one of MESH_WHERE
   meshArea: 'painted masks', // one of MESH_AREAS (Jesse: only where the masks are)
+  // Face touch signal (the 'face touch' drive and the ASCII layer's Face touch): the painted mask's
+  // value under the cursor, from the parts listed (empty: every part that is on), on frames 0 to
+  // rigFrames.
+  faceTouchOn: true, // the face touch mode's master switch: off, nothing answers the cursor on her face (skin, steering, cursor look, mesh, dent, the signal)
+  faceTouchLightReach: 6, // the lights' touch brightening stays within this far of the visor glass, % of hero height (Jesse: not under the nose onto the lips)
+  faceTouchLightSoft: 0.6, // share of that reach over which it fades out
+  faceTouchLightAvoid: 'Nose, Upper lip, Lower lip', // rig parts (labels) the brightening never lands on (their painted masks)
+  // Light layers kept off rig parts (<id>Avoid lists; Jesse: at the resting pose the face cast
+  // poured over her lips). Uses the parts' painted masks, so only on the rig's frames.
+  lightReachSoft: 0.4, // light layers with a Reach fade out over this share of it (below the glass)
+  lightAvoidBlur: 2.5, // the parts' masks blurred over this, % of hero height, so the light fades across the lip line instead of stopping at it
+  lightAvoidEdge: 0.1, // blurred mask values under this still take the light (a little bleed across the lip's contour)
+  lightAvoidSoft: 0.6, // how gradually it goes from lit to kept off above that
+  lightAvoidFade: 24, // frames after the rig's frames over which it eases out (and in, coming back)
+  lightAvoidAmount: 1, // how much is kept off on the part itself (1 none of the light)
+  faceTouchParts: 'Nose, Upper lip, Lower lip, Cheek, Jaw', // rig part labels, comma-separated; empty for every part that is on
+  faceTouchCurve: 1, // power on the mask's value: over 1 only the most intense areas count
+  faceTouchMotion: 0, // 0 a resting cursor counts fully, 1 only a moving one (full at faceTouchSpeed)
+  faceTouchSpeed: 0.6, // cursor speed for full strength with Motion, picture heights a second
+  faceTouchRise: 0.12, // seconds to rise toward a stronger touch
+  faceTouchFall: 0.6, // seconds to fall back
   meshAvoid: 'Nose, Upper lip, Lower lip', // rig parts (labels) the mesh keeps clear of: it fades out before reaching them
   meshAvoidFade: 0.035, // how far before those parts it has faded out, hero heights
   meshOpacity: 0.025, // the lines' strength at the cursor
@@ -632,55 +662,55 @@ export const params = {
   // Visor display: the glass as a screen of vertical streams, her face forming out of them where
   // it is bright, the whole display trailing her movement (visorDisplay in the shader, the cell
   // pass in displaySource). WebGL 2 and the stacked file only.
-  displayOn: false,
-  displayDrive: 'always',
-  displayOpacity: 0.63, // how much of the glass the display covers (1 hides her face behind it)
+  displayOn: true,
+  displayDrive: '',
+  displayOpacity: 0.64, // how much of the glass the display covers (1 hides her face behind it)
   displayBlend: 'add', // one of GLASS_BLENDS
   displayMask: 'glass', // the VISOR_MASKS it shows through (comma-separated)
   displayAbove: true, // shown at full strength over the page's darken overlay
-  displayRotate: 0, // degrees the lines turn from vertical (keyframe it to follow her head)
-  displayWave: 6.5, // wave distortion: how far the lines sway sideways, css px (0 straight)
-  displayWaveLength: 475, // the length of one wave down a line, css px
-  displayWaveSpeed: 0, // how fast the waves travel (cycles a second)
-  displayWaveDrift: 0.53, // how much the waves differ from line to line (0 all in step)
-  displayBulge: -0.05, // curvature: positive convex (the lines bunch toward the glass edge, a dome), negative concave (they spread toward it, a bowl), 0 flat
-  displayBulgeX: 0.416, displayBulgeY: 0.267, // the bulge's centre on the picture (0 to 1 across and down; the glass's middle on the held frame)
-  displayBulgeReach: 5.7, // how far in from the edge the curve reaches, % of the hero's height
-  displayCurveShade: 0.2, // the display dims toward the edge, as a curved surface catching less light (0 none)
-  displayInset: 0.1, // the display pulled in from the glass edge, % of the hero's height
-  displayInsetSoft: 6.5, // the softness of that edge, %
-  displayEdgeBlur: 0.52, // blur of the lines near the edge, 0 to 1
-  displayEdgeBlurWidth: 4.4, // how far in from the edge the blur reaches, %
+  displayRotate: 39.5, // degrees the lines turn from vertical (keyframe it to follow her head)
+  displayWave: 9, // wave distortion: how far the lines sway sideways, css px (0 straight)
+  displayWaveLength: 595, // the length of one wave down a line, css px
+  displayWaveSpeed: -0.3, // how fast the waves travel (cycles a second)
+  displayWaveDrift: 1.22, // how much the waves differ from line to line (0 all in step)
+  displayBulge: -0.25, // curvature: positive convex (the lines bunch toward the glass edge, a dome), negative concave (they spread toward it, a bowl), 0 flat
+  displayBulgeX: 0.105, displayBulgeY: 0.563, // the bulge's centre on the picture (0 to 1 across and down; the glass's middle on the held frame)
+  displayBulgeReach: 10.7, // how far in from the edge the curve reaches, % of the hero's height
+  displayCurveShade: 0.37, // the display dims toward the edge, as a curved surface catching less light (0 none)
+  displayInset: 1.7, // the display pulled in from the glass edge, % of the hero's height
+  displayInsetSoft: 7.3, // the softness of that edge, %
+  displayEdgeBlur: 0.56, // blur of the lines near the edge, 0 to 1
+  displayEdgeBlurWidth: 6.5, // how far in from the edge the blur reaches, %
   displayCell: 3.5, // a column's width, css px (the columns are pinned to the screen)
   displayAspect: 4.7, // how far apart the streams' samples are down a column, times the width
   displayLine: 0.45, // a line's width, a share of its column (the rest is the dark gap)
-  displayLineSoft: 0.22, // softness of the line's sides, a share of its column
-  displayGlow: 1.48, // the soft glow under the lines (the streams blurred across the columns)
+  displayLineSoft: 0.26, // softness of the line's sides, a share of its column
+  displayGlow: 1.69, // the soft glow under the lines (the streams blurred across the columns)
   displayBase: 0.95, // the streams' brightness where her face isn't (the field across the glass)
-  displayFace: 1.8, // how much her face's brightness brightens the streams
-  displayContours: 0.71, // her face's depth contours (rings of equal depth) brightening the streams
-  displayContourStep: 0.086, // depth between contour rings (depth runs 0 far to 1 near)
-  displayContourWidth: 0.54, // a ring's width, a share of the step
-  displaySeeThrough: 0.57, // her graded face showing through between the lines
-  displayShimmer: 0.77, // slow drifting brighter patches (the liquid crystal)
-  displayShimmerSize: 28, // their size, in columns
-  displayShimmerSpeed: 0.41, // how fast they drift and change
-  displayDrops: 0.56, // share of runs that are short, near white drops
-  displayDensify: 1.04, // how much her face fills the gaps between runs
-  displayFaceBlack: 0.35, // levels on her face's brightness
-  displayFaceWhite: 0.34,
-  displayBlur: 6.4, // the face smeared down the columns, in cells either way
-  displaySpeed: 29.5, // stream speed, cells per second (each column between half and all of it)
+  displayFace: 2.3, // how much her face's brightness brightens the streams
+  displayContours: 1.87, // her face's depth contours (rings of equal depth) brightening the streams
+  displayContourStep: 0.143, // depth between contour rings (depth runs 0 far to 1 near)
+  displayContourWidth: 0.77, // a ring's width, a share of the step
+  displaySeeThrough: 1.09, // her graded face showing through between the lines
+  displayShimmer: 1.01, // slow drifting brighter patches (the liquid crystal)
+  displayShimmerSize: 27, // their size, in columns
+  displayShimmerSpeed: 0.26, // how fast they drift and change
+  displayDrops: 0.46, // share of runs that are short, near white drops
+  displayDensify: 1.89, // how much her face fills the gaps between runs
+  displayFaceBlack: 0.98, // levels on her face's brightness
+  displayFaceWhite: 0.82,
+  displayBlur: 8.2, // the face smeared down the columns, in cells either way
+  displaySpeed: 34.5, // stream speed, cells per second (each column between half and all of it)
   displayRun: 0.56, // share of a stream that is lit (long runs, short gaps)
   displayPeriod: 26, // a run plus its gap, in cells
   displayLag: 0.61, // seconds the face signal takes to catch up with her (the display trails her)
-  displayRise: 0.22, // seconds to light up (afterglow)
+  displayRise: 0.23, // seconds to light up (afterglow)
   displayFade: 2.5, // seconds to fade (afterglow)
   displayLow: '#080c72', // the ramp: unlit (the glass between the lines)
   displayMid: '#14c8ff', // half lit
   displayHigh: '#f0fdff', // fully lit
   displayKeep: 1, // the glass's own highlights (chrome reflections) kept on top, 0 to 1
-  displayKeepFrom: 0.48, // footage brightness where they start
+  displayKeepFrom: 0.6, // footage brightness where they start
   // Face rig (see RIG_PARTS): on the held frame only, since its parts are pinned to it.
   rigOn: true,
   // The rig works on frames 0 to rigFrames (the menu's breathe sequence plays them), fading out
@@ -727,6 +757,7 @@ export const params = {
   rigLowerLipMaskX: 0.004, rigLowerLipMaskY: -0.001, rigLowerLipMaskScale: 1.06, rigLowerLipMaskStretch: 1.25, rigLowerLipMaskRotate: 2, // its mask moved (picture widths, heights; down +), scaled, stretched (height), turned (degrees)
   rigLowerLipSpread: 0.13, // touch: how far its movement reaches from where the cursor touches, picture heights (0: the part moves as one)
   rigLowerLipDent: 0.43, // how strongly the touch dent works inside it (0 none)
+  rigLightBlockOn: false, rigLightBlockUseMask: true, // the mouth's light block: never moves, only keeps the lights off
   rigLowerLipUseMask: true, // use its mask file when present (see RIG_MASK_DIR)
   rigLowerLipMove: 'along its direction', rigLowerLipAngle: -102, rigLowerLipAmount: 0.021, rigLowerLipHinge: true,
   rigCheekOn: true, rigCheekX: 0.408, rigCheekY: 0.444, rigCheekSize: 0.21, rigCheekShape: 0.75, rigCheekRotate: 0, rigCheekReach: 0.255,
@@ -1068,6 +1099,15 @@ const fragmentSource = `
   uniform vec4 uLayerColor[${VISOR_LAYERS.length}]; // color, and opacity (already times its drive); 0 skips
   uniform vec4 uLayerMaskA[${VISOR_LAYERS.length}];
   uniform vec4 uLayerMaskB[${VISOR_LAYERS.length}];
+  uniform float uLayerTouch[${VISOR_LAYERS.length}]; // opacity added by the face touch, kept near the glass
+  uniform vec2 uLayerReach; // that brightening's reach from the glass (% of hero height) and its fade share
+  uniform float uLightAvoid[${RIG_PARTS.length}]; // 1: that brightening keeps off this rig part
+  uniform float uLayerAvoid[${VISOR_LAYERS.length * RIG_PARTS.length}]; // per light layer and rig part: 1 keeps that layer off the part
+  uniform vec4 uLayerAvoidLook; // edge, softness, amount, and its strength at this frame (1 on the rig's frames, fading out after)
+  uniform float uLayerAvoidBlur; // the parts' masks blurred over this, picture heights
+  uniform float uLayerFar[${VISOR_LAYERS.length}]; // each layer's reach past the glass edge, % of hero height (0: no limit)
+  uniform float uLayerFarSoft; // share of the reach it fades over
+  float rigWeight(vec2 q, vec4 A, vec4 D, vec4 M, vec4 N); // defined with the face rig, below
   uniform vec4 uLayerOpt[${VISOR_LAYERS.length}]; // blend (GLASS_BLENDS index), surface, subject only, above the darken overlay
   varying vec2 vUv;
 
@@ -1698,10 +1738,63 @@ const fragmentSource = `
 
     // Light layers, bottom of the stack first. Surface scales a layer's color by the footage's
     // brightness under it, so light lands on her features rather than lying flat over them.
+    // The face touch's brightening stays near the glass: full inside it, fading out over the
+    // reach below and around it (without the distance field, on the glass only).
+    float nearGlass = uFieldOn > 0.5
+      ? 1.0 - smoothstep(uLayerReach.x * (1.0 - uLayerReach.y), uLayerReach.x, -m.dist)
+      : m.glass;
+    // The rig parts' painted masks here, read once for every layer that keeps off any of them
+    // (and the touch brightening's list).
+    float partW[${RIG_PARTS.length}];
+    vec2 rq = (uv - 0.5) * uCover + 0.5;
+    for (int j = 0; j < ${RIG_PARTS.length}; j++) {
+      partW[j] = 0.0;
+      float wanted = uLightAvoid[j];
+      for (int i = 0; i < ${VISOR_LAYERS.length}; i++) wanted = max(wanted, uLayerAvoid[i * ${RIG_PARTS.length} + j] * step(0.001, uLayerAvoidLook.w));
+      if (wanted < 0.5) continue;
+      // Blurred: the centre and two rings of 8 around it, averaged, so a crisp painted edge
+      // (the lip line) fades out over the blur's width.
+      float sum = rigWeight(rq, uRigA[j], uRigD[j], uRigM[j], uRigN[j]);
+      float n = 1.0;
+      if (uLayerAvoidBlur > 0.0) {
+        vec2 k = vec2(uRigC.z, 1.0);
+        for (int ring = 1; ring <= 2; ring++) {
+          float rad = uLayerAvoidBlur * float(ring) * 0.5;
+          for (int t = 0; t < 8; t++) {
+            float ang = float(t) * 0.7853982 + float(ring) * 0.3927;
+            sum += rigWeight(rq + vec2(cos(ang), sin(ang)) * rad / k, uRigA[j], uRigD[j], uRigM[j], uRigN[j]);
+            n += 1.0;
+          }
+        }
+      }
+      partW[j] = sum / n;
+    }
+    // ...and off the listed rig parts (nose, lips), softly.
+    if (nearGlass > 0.0) {
+      float avoid = 0.0;
+      for (int j = 0; j < ${RIG_PARTS.length}; j++) if (uLightAvoid[j] > 0.5) avoid = max(avoid, partW[j]);
+      nearGlass *= 1.0 - smoothstep(0.0, 0.6, avoid);
+    }
     for (int i = 0; i < ${VISOR_LAYERS.length}; i++) {
-      float a = uLayerColor[i].a;
+      float a = clamp(uLayerColor[i].a + uLayerTouch[i] * nearGlass, 0.0, 1.0);
       if (a <= 0.0) continue;
       vec4 opt = uLayerOpt[i];
+      // Kept off its listed parts: above the mask's soft edge, gradually, by the amount.
+      float off = 0.0;
+      if (uLayerAvoidLook.w > 0.0) {
+        for (int j = 0; j < ${RIG_PARTS.length}; j++) {
+          if (uLayerAvoid[i * ${RIG_PARTS.length} + j] > 0.5) off = max(off, partW[j]);
+        }
+        // Faded in and out with the playhead around the rig's frames (w), so it never pops.
+        off = smoothstep(uLayerAvoidLook.x, uLayerAvoidLook.x + uLayerAvoidLook.y, off) * uLayerAvoidLook.z * uLayerAvoidLook.w;
+      }
+      a *= 1.0 - off;
+      // Its reach: fades out past this far from the glass, on every frame (Jesse: no light bleed
+      // onto her lips anywhere in the video). Needs the glass distance field.
+      if (uLayerFar[i] > 0.0 && uFieldOn > 0.5) {
+        a *= 1.0 - smoothstep(uLayerFar[i] * (1.0 - uLayerFarSoft), uLayerFar[i], -m.dist);
+        if (a <= 0.0) continue;
+      }
       float k = pickMask(m, uLayerMaskA[i], uLayerMaskB[i]) * mix(1.0, m.subject, opt.z) * a;
       vec3 c = uLayerColor[i].rgb * mix(1.0, clamp(luma * 2.0, 0.0, 1.0), opt.y);
       s = layerOver(s, c, k, opt.x, opt.w);
@@ -2797,7 +2890,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
@@ -3459,6 +3552,16 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     return 1 - Math.min(1, Math.max(0, (frame - 1.5) / 3));
   };
   // The face rig's frames: 0 to rigFrames (the menu's breathe), fading out over 3 frames past.
+  // The lights' keep-off (face parts) at the frame on screen: full on the rig's frames, easing out
+  // over lightAvoidFade frames after them (Jesse: it vanished and came back at once as the head
+  // left or reached the breathe). The masks hold their last tracked place meanwhile.
+  const lightAvoidHeld = () => {
+    const frame = video.currentTime * 30;
+    const last = Math.max(0, rigNum('rigFrames', 22));
+    const fade = Math.max(0.5, rigNum('lightAvoidFade', 24));
+    const t = Math.min(1, Math.max(0, (frame - last) / fade));
+    return 1 - t * t * (3 - 2 * t);
+  };
   const rigHeld = () => {
     const frame = video.currentTime * 30;
     const last = Math.max(0, rigNum('rigFrames', 22)) + 0.5;
@@ -3471,7 +3574,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   };
   const updateTouch = (dt) => {
     const box = canvas.getBoundingClientRect();
-    const over = cursorInside && !overNav && pointerClient && box.width > 0 && box.height > 0 && touchStrength() > 0;
+    const over = params.faceTouchOn !== false && cursorInside && !overNav && pointerClient && box.width > 0 && box.height > 0 && touchStrength() > 0;
     const n = (key, fallback) => { const v = Number(params[key]); return Number.isFinite(v) ? v : fallback; };
     // Settle on or lift off.
     const press = touch.down ? Math.max(1, n('touchPress', 2.2)) : 1;
@@ -3760,11 +3863,32 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     return 1 - t * t * (3 - 2 * t);
   };
   const rigNum = (key, fallback) => { const v = Number(params[key]); return Number.isFinite(v) ? v : fallback; };
+  // The face touch signal: the strongest listed mask under the cursor, shaped and eased.
+  const updateFaceTouch = (dt, over, held) => {
+    let raw = 0;
+    if (over && Number.isFinite(rigCursor.x)) {
+      const listed = String(params.faceTouchParts || '').split(',').map((s) => s.trim()).filter(Boolean);
+      RIG_PARTS.forEach(({ id, label }) => {
+        if (listed.length ? !listed.includes(label) : params[`${id}On`] !== true) return;
+        raw = Math.max(raw, rigValueAt(id, rigCursor.x, rigCursor.y));
+      });
+      raw = Math.pow(Math.min(1, raw), Math.max(0.1, rigNum('faceTouchCurve', 1))) * held;
+      const motion = Math.min(1, Math.max(0, rigNum('faceTouchMotion', 0)));
+      if (motion > 0) {
+        const speed = Math.hypot(rigCursor.vx, rigCursor.vy) / Math.max(0.01, rigNum('faceTouchSpeed', 0.6));
+        raw *= 1 - motion + motion * Math.min(1, speed);
+      }
+    }
+    faceTouchSignal.raw = raw;
+    const time = raw > faceTouchSignal.level ? rigNum('faceTouchRise', 0.12) : rigNum('faceTouchFall', 0.6);
+    const next = faceTouchSignal.level + (raw - faceTouchSignal.level) * (1 - Math.exp(-dt / Math.max(0.01, time)));
+    faceTouchSignal.level = Math.abs(next - raw) < 0.002 ? raw : next;
+  };
   const updateRig = (dt) => {
     packRigMasks();
     const held = frameStacked && params.rigOn === true && finePointer.matches ? rigHeld() : 0;
     const box = canvas.getBoundingClientRect();
-    const over = held > 0 && cursorInside && !overNav && pointerClient && box.width > 0 && box.height > 0;
+    const over = params.faceTouchOn !== false && held > 0 && cursorInside && !overNav && pointerClient && box.width > 0 && box.height > 0;
     if (over) {
       const sx = (pointerClient.x - box.left) / box.width;
       const sy = 1 - (pointerClient.y - box.top) / box.height;
@@ -3798,6 +3922,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       faceTouchShown = faceTouch;
       document.dispatchEvent(new CustomEvent('hero:face-touch', { detail: { on: faceTouch } }));
     }
+    updateFaceTouch(dt, over, held);
     if (params.rigRespond === 'grab') { updateGrab(dt, over, held, w, zeta); return; }
     RIG_PARTS.forEach(({ id }, i) => {
       let goal = 0;
@@ -4125,7 +4250,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     meshAt.presence += ((on ? 1 : 0) - meshAt.presence) * (1 - Math.exp(-dt / (fade / 3)));
     if (Math.abs((on ? 1 : 0) - meshAt.presence) < 0.002) meshAt.presence = on ? 1 : 0;
   };
-  const meshLevel = () => (frameStacked && params.meshOn === true && meshAt.presence > 0
+  const meshLevel = () => (frameStacked && params.faceTouchOn !== false && params.meshOn === true && meshAt.presence > 0
     ? strength('mesh') * meshAt.presence * Math.max(0, Number(params.meshOpacity) || 0) : 0);
   const meshMoving = () => `${meshAt.x},${meshAt.y},${meshLevel()}` !== meshShown && (meshLevel() > 0 || !meshShown.endsWith(',0'));
   const meshUniforms = () => {
@@ -4427,6 +4552,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       case 'scroll': return drivers.scroll;
       case 'start frame': return drivers.start;
       case 'end frame': return drivers.end;
+      case 'face touch': return faceTouchSignal.level;
       default: return 0;
     }
   };
@@ -4715,12 +4841,20 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
 
   // A light layer's strength: off, or its opacity times its drive ('always' still counts under
   // reduced motion, as for the glass color).
-  const layerLevel = (id) => {
+  const layerBase = (id) => {
     if (params[`${id}On`] !== true) return 0;
-    const amount = Math.max(0, Math.min(1, Number(params[`${id}Amount`]) || 0));
-    if (reducedMotion) return String(params[`${id}Drive`]).includes('always') ? amount : 0;
-    return amount * levelOf(params[`${id}Drive`], id);
+    const base = Math.max(0, Math.min(1, Number(params[`${id}Amount`]) || 0));
+    if (reducedMotion) return String(params[`${id}Drive`]).includes('always') ? base : 0;
+    return base * levelOf(params[`${id}Drive`], id);
   };
+  // Brighter (or dimmer) while she is touched: <id>Touch is added at a full face touch, in
+  // proportion to it (the same signal that lights up the ASCII in the visor). Drawn only near the
+  // glass (faceTouchLightReach), so it is passed apart from the base.
+  const layerTouch = (id) => {
+    if (params[`${id}On`] !== true || reducedMotion) return 0;
+    return faceTouchSignal.level * (Number(params[`${id}Touch`]) || 0) * levelOf(params[`${id}Drive`], id);
+  };
+  const layerLevel = (id) => Math.max(0, layerBase(id) + layerTouch(id));
 
   const maskSource = () => Math.max(0, MASK_SOURCES.indexOf(params.maskSource));
   const matteLevels = () => {
@@ -4892,9 +5026,11 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const masksA = [];
     const masksB = [];
     const options = [];
+    const touches = [];
     VISOR_LAYERS.forEach(({ id }) => {
       const flags = maskFlags(params[`${id}Mask`]);
-      colors.push(...hexColor(params[`${id}Color`]), frameStacked ? layerLevel(id) * hexAlpha(params[`${id}Color`]) : 0);
+      colors.push(...hexColor(params[`${id}Color`]), frameStacked ? layerBase(id) * hexAlpha(params[`${id}Color`]) : 0);
+      touches.push(frameStacked ? layerTouch(id) * hexAlpha(params[`${id}Color`]) : 0);
       masksA.push(...flags.slice(0, 4));
       masksB.push(...flags.slice(4, 8));
       options.push(Math.max(0, GLASS_BLENDS.indexOf(params[`${id}Blend`])),
@@ -4905,6 +5041,21 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform4fv(uniform.uLayerMaskA, masksA);
     gl.uniform4fv(uniform.uLayerMaskB, masksB);
     gl.uniform4fv(uniform.uLayerOpt, options);
+    gl.uniform1fv(uniform.uLayerTouch, touches);
+    const lightAvoid = String(params.faceTouchLightAvoid || '').split(',').map((s) => s.trim()).filter(Boolean);
+    gl.uniform1fv(uniform.uLightAvoid, RIG_PARTS.map(({ label }) => (lightAvoid.includes(label) ? 1 : 0)));
+    gl.uniform1fv(uniform.uLayerAvoid, VISOR_LAYERS.flatMap(({ id }) => {
+      const list = String(params[`${id}Avoid`] || '').split(',').map((s) => s.trim());
+      return RIG_PARTS.map(({ label }) => (list.includes(label) ? 1 : 0));
+    }));
+    gl.uniform4f(uniform.uLayerAvoidLook, Math.min(0.99, Math.max(0, Number(params.lightAvoidEdge) || 0)),
+      Math.max(0.01, Number(params.lightAvoidSoft) || 0.45), Math.min(1, Math.max(0, Number(params.lightAvoidAmount ?? 1))),
+      frameStacked ? lightAvoidHeld() : 0);
+    gl.uniform1fv(uniform.uLayerFar, VISOR_LAYERS.map(({ id }) => Math.max(0, Number(params[`${id}Reach`]) || 0)));
+    gl.uniform1f(uniform.uLayerFarSoft, Math.min(1, Math.max(0.01, Number(params.lightReachSoft) || 0.4)));
+    gl.uniform1f(uniform.uLayerAvoidBlur, (Math.max(0, Number(params.lightAvoidBlur) || 0) / 100) * (lastCover ? lastCover[1] : 1));
+    gl.uniform2f(uniform.uLayerReach, Math.max(0.01, Number(params.faceTouchLightReach) || 0),
+      Math.min(1, Math.max(0.01, Number(params.faceTouchLightSoft) || 0.6)));
 
     gl.uniform1f(uniform.uStack, frameStacked ? 1 : 0);
     gl.uniform1f(uniform.uPaneEdge, 1 / Math.max(video.videoHeight, 1));

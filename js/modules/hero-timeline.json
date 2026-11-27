@@ -180,6 +180,34 @@
         "v": 10,
         "ease": "power1.inOut"
       }
+    ],
+    "prop:glitch.displayEdgeBlurWidth": [
+      {
+        "t": 0,
+        "v": 6.6,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayWaveSpeed": [
+      {
+        "t": 0,
+        "v": -2.5,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayShimmerSize": [
+      {
+        "t": 0,
+        "v": 98,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.displayFace": [
+      {
+        "t": 0,
+        "v": 2.5,
+        "ease": "power1.inOut"
+      }
     ]
   }
 }

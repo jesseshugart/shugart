@@ -23,7 +23,7 @@
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
-import { driveLevel, STACK_FILE, stackPane, heroFit, params as glitch } from './hero-glitch.js';
+import { driveLevel, STACK_FILE, stackPane, heroFit, params as glitch, faceTouchSignal } from './hero-glitch.js';
 
 /* Where the layer shows: everywhere, or cut to the glass matte (blue, through hero-glitch.js's
    matteBlack and matteWhite). Only the stacked file has the matte; on the live file it shows
@@ -76,7 +76,24 @@ export const params = {
   dotSize: 0.6, // dots: size, as a share of the cell
   dotRound: 0, // dots: 0 square, 1 round
   dotScale: 0, // dots: 0 on or off (dither), 1 every dot sized by brightness (halftone)
+  // Face touch (an experiment, Jesse): the touch on her face (hero-glitch.js's face touch signal,
+  // the painted mask's white under the cursor) changes the layer. Each amount is added at a full
+  // touch, scaled by the signal; 0 leaves that setting alone.
+  touchOn: false,
+  touchOpacity: 0.21, // added to the opacity (so it can show even when its drive is 0)
+  touchEffect: 0.05, // added to Effect (toward the full glyphs; negative toward the footage)
+  touchSize: 0, // px added to the cell height (negative: finer cells)
+  touchFlicker: 0, // added to Flicker
+  touchDim: 0, // added to the dimmed share
+  touchRate: 0, // added to the rate, changes a second
+  touchBacking: 0, // added to the backing
+  touchFootage: 0, // added to Color from footage
+  touchCutoff: 0, // added to the cutoff (negative: more cells drawn)
 };
+
+// A setting with the face touch's amount added: `params[key] + touch * params[amount]`.
+let touch = 0;
+const touched = (key, amount) => (Number(params[key]) || 0) + touch * (Number(params[amount]) || 0);
 
 const MAX_PIXEL_RATIO = 2;
 const ATLAS_CELL = 64;
@@ -271,6 +288,7 @@ function build({ container, video, canvas, gl, program }) {
   // Same box as the video. Above the picture, field and bitmap canvases; the grain (added after)
   // and the dark overlay stay on top.
   canvas.setAttribute('aria-hidden', 'true');
+  canvas.dataset.layer = 'ascii';
   Object.assign(canvas.style, {
     position: 'absolute',
     inset: '0 0 90px 0',
@@ -345,7 +363,7 @@ function build({ container, video, canvas, gl, program }) {
     const maskIndex = isStacked ? Math.max(0, ASCII_MASKS.indexOf(params.mask)) : 0;
     if (shaper.prepare(videoTex, frameCount, paneW, paneH, h / (paneH * scale), maskTarget(maskIndex))) gl.useProgram(program);
     gl.viewport(0, 0, w, h);
-    const cellH = Math.max(3, Number(params.size) || 12) * ratio;
+    const cellH = Math.max(3, touched('size', 'touchSize') || 12) * ratio;
     const dots = params.mode === 'dots';
     const still = reducedMotion.matches;
 
@@ -358,13 +376,13 @@ function build({ container, video, canvas, gl, program }) {
     gl.uniform1f(uniform.uWhite, clamp(params.white, 0, 1));
     gl.uniform1f(uniform.uGamma, Math.max(0.05, Number(params.gamma) || 1));
     gl.uniform1f(uniform.uInvert, params.invert === true ? 1 : 0);
-    gl.uniform1f(uniform.uCutoff, clamp(params.cutoff, 0, 0.99));
-    gl.uniform1f(uniform.uDim, still ? 0 : clamp(params.dim, 0, 1));
+    gl.uniform1f(uniform.uCutoff, clamp(touched('cutoff', 'touchCutoff'), 0, 0.99));
+    gl.uniform1f(uniform.uDim, still ? 0 : clamp(touched('dim', 'touchDim'), 0, 1));
     gl.uniform1f(uniform.uDimLevel, clamp(params.dimLevel, 0, 1));
-    gl.uniform1f(uniform.uFlicker, still ? 0 : clamp(params.flicker, 0, 1));
-    gl.uniform1f(uniform.uRate, Math.max(0, Number(params.rate) || 0));
+    gl.uniform1f(uniform.uFlicker, still ? 0 : clamp(touched('flicker', 'touchFlicker'), 0, 1));
+    gl.uniform1f(uniform.uRate, Math.max(0, touched('rate', 'touchRate')));
     gl.uniform1f(uniform.uTime, time);
-    gl.uniform1f(uniform.uEffect, clamp(params.effect, 0, 1));
+    gl.uniform1f(uniform.uEffect, clamp(touched('effect', 'touchEffect'), 0, 1));
     gl.uniform1f(uniform.uMode, dots ? 1 : 0);
     gl.uniform1f(uniform.uDither, params.dither === 'random' ? 1 : 0);
     gl.uniform1f(uniform.uDotSize, clamp(params.dotSize, 0.05, 1.5));
@@ -372,8 +390,8 @@ function build({ container, video, canvas, gl, program }) {
     gl.uniform1f(uniform.uDotScale, clamp(params.dotScale, 0, 1));
     gl.uniform1f(uniform.uMask, maskIndex);
     shaper.apply(program, 2, w, h);
-    gl.uniform1f(uniform.uBacking, clamp(params.backing, 0, 1));
-    gl.uniform1f(uniform.uFootage, clamp(params.footageColor, 0, 1));
+    gl.uniform1f(uniform.uBacking, clamp(touched('backing', 'touchBacking'), 0, 1));
+    gl.uniform1f(uniform.uFootage, clamp(touched('footageColor', 'touchFootage'), 0, 1));
     const black = Math.max(0, Number(glitch.matteBlack) || 0);
     gl.uniform2f(uniform.uMatte, black, Math.max(black + 0.01, Number(glitch.matteWhite) || 1));
     gl.uniform3f(uniform.uInk, ...hexColor(params.color));
@@ -393,7 +411,8 @@ function build({ container, video, canvas, gl, program }) {
   gsap.ticker.add((tickTime, deltaTime) => {
     time += Math.min(deltaTime / 1000, 0.1);
     const level = params.on === true && !lost ? driveLevel(params.drive, 'ascii') : 0;
-    const opacity = Math.round(level * clamp(params.opacity, 0, 1) * 1000) / 1000;
+    touch = params.on === true && params.touchOn === true && !reducedMotion.matches ? faceTouchSignal.level : 0;
+    const opacity = Math.round(clamp(level * clamp(params.opacity, 0, 1) + touch * (Number(params.touchOpacity) || 0), 0, 1) * 1000) / 1000;
     if (opacity !== shown) {
       canvas.style.opacity = String(opacity);
       shown = opacity;

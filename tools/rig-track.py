@@ -29,8 +29,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 STACK = ROOT / 'assets/video/gaze-final/gaze-stack-1600.mp4'
 RIG = ROOT / 'assets/video/gaze-final/rig'
-PARTS = ['nose', 'upper-lip', 'lower-lip', 'cheek', 'jaw', 'face-area']  # face-area: touch steering's trigger (tools/face-area.py)
-LAST = 22
+PARTS = ['nose', 'upper-lip', 'lower-lip', 'cheek', 'jaw', 'face-area', 'light-block']  # face-area: touch steering's trigger (tools/face-area.py)
+import sys
+# Frames tracked: the breathe's 22 by default. The lights' keep-off (lightAvoidFade in
+# hero-glitch.js) eases out over the frames after it, so the lip masks are followed further:
+# run with a larger number (e.g. 60) to cover that fade. The rig itself still stops at rigFrames.
+LAST = int(sys.argv[1]) if len(sys.argv) > 1 else 22
 PANE = (1600, 720)  # the color pane, top left of the 2 x 2 stack
 CORNER = (0.325, 0.472)  # rigCornerX, rigCornerY in hero-glitch.js
 
@@ -144,7 +148,7 @@ def main():
     # Check: each tracked mask's outline over frames 0, 11 and LAST.
     tiles = []
     colours = [(80, 80, 255), (80, 255, 255), (255, 200, 80), (80, 255, 80), (255, 80, 255)]
-    for t in (0, LAST // 2, LAST):
+    for t in sorted({0, 22, LAST // 2, LAST}):
         img = video[t].copy()
         for k, name in enumerate(parts):
             alpha = mask_of(name)

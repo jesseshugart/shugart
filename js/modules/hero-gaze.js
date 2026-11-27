@@ -10,9 +10,9 @@
  *    random offset), sometimes at a free time in between. The look picker (see
  *    core/look-picker.js) keeps it from bobbing back and forth or repeating patterns. It
  *    runs the whole time, cursor or not (and on touch screens, which have no cursor), in
- *    a slower, softer glide. It never looks past the `idleMax` timecode; only the cursor
+ *    a slower, softer glide. It never looks past the `idleMax` frame; only the cursor
  *    can reach beyond it.
- *  - Cursor: while the mouse is moving, the subject follows it. Each pose is a timecode
+ *  - Cursor: while the mouse is moving, the subject follows it. Each pose is a frame
  *    pinned to a point on the video (x, y as a percentage of the visible video area), and
  *    the cursor is blended toward whichever points are nearest. Once the mouse has been
  *    still for `idleAfter` seconds, or leaves the window, steering returns to the idle
@@ -32,11 +32,11 @@ import { gsap, MOTION } from '../core/setup.js';
 import { chooseLook } from '../core/look-picker.js';
 import { FPS, parseTimecode, setGazeTarget } from './hero-video.js';
 
-/* Pose order, as shown in the tuning panel. Each pose `id` has params `id` (timecode),
+/* Pose order, as shown in the tuning panel. Each pose `id` has params `id` (frame number),
    `idX` and `idY` (position, % of the visible video area), `idOn` (false switches the
    pose off: the cursor blend and the idle drift both ignore it), and `idClean` (the glitch
    effects to keep off this pose, comma-separated names from EFFECTS in hero-glitch.js such as
-   'tear, rgb'; hero-glitch.js fades them out as the playhead nears the pose's timecode, whether
+   'tear, rgb'; hero-glitch.js fades them out as the playhead nears the pose's frame, whether
    or not the pose is on). The panel can add,
    duplicate, rename and delete poses; its Save rewrites this list and the pose lines. */
 export const POSES = [
@@ -56,16 +56,16 @@ export const params = {
   dwellMin: 1.9, // idle: shortest time the subject holds a look before choosing the next
   dwellMax: 5.1, // idle: longest
   wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
-  idleMax: '0:00:07:00', // idle: the latest timecode (h:mm:ss:ff) it may look at; poses past it are skipped
+  idleMax: 210, // idle: the latest frame it may look at; poses past it are skipped
   poseBias: 0.6, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 0.9, // idle: the smallest move between looks, in seconds of video
-  down: '0:00:02:02', downX: 10.2, downY: 87.7, downOn: true, downClean: '',
-  pose7: '0:00:01:12', pose7X: 27.6, pose7Y: 91.5, pose7On: false, pose7Clean: '',
-  straight: '0:00:02:13', straightX: 7.3, straightY: 41.4, straightOn: true, straightClean: '',
-  up: '0:00:04:08', upX: 5.9, upY: 4.7, upOn: true, upClean: '',
-  angle: '0:00:08:20', angleX: 82.7, angleY: 18.8, angleOn: true, angleClean: '',
-  turn: '0:00:08:24', turnX: 67.8, turnY: 47.7, turnOn: true, turnClean: '',
-  pose6: '0:00:08:24', pose6X: 50, pose6Y: 96.4, pose6On: true, pose6Clean: '',
+  down: 46, downX: 10.2, downY: 87.7, downOn: true, downClean: '',
+  pose7: 42, pose7X: 27.6, pose7Y: 91.5, pose7On: false, pose7Clean: '',
+  straight: 73, straightX: 7.3, straightY: 41.4, straightOn: true, straightClean: '',
+  up: 128, upX: 5.9, upY: 4.7, upOn: true, upClean: '',
+  angle: 260, angleX: 82.7, angleY: 18.8, angleOn: true, angleClean: '',
+  turn: 264, turnX: 67.8, turnY: 47.7, turnOn: true, turnClean: '',
+  pose6: 264, pose6X: 50, pose6Y: 96.4, pose6On: true, pose6Clean: '',
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',

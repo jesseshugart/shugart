@@ -21,6 +21,7 @@ const TOUCH_EASE = 'power3.out';
 /* The touch look's settings (the tuning panel: Page elements > Cursor). Colors are #rrggbb or
    #rrggbbaa (the last two digits the opacity). */
 export const params = {
+  touchOn: true, // the touch look at all (off: the circle stays as it is on her face)
   touchSize: 81, // the circle's size on her face, px (50 normally)
   touchDot: 0.04, // the white dot's opacity (it still shrinks while trailing, a circle inside the circle)
   touchDuration: 0.8, // seconds to ease in and out
@@ -161,7 +162,7 @@ export function init() {
     gsap.to(lens, { opacity: on ? 1 : 0, scale: on ? 1 : 50 / params.touchSize, ...ease });
   };
   // Preview shows the look everywhere, except in a hover mode or with the pointer out of the window.
-  const applyTouch = (force = false) => setTouch((wanted || params.touchPreview) && !circle.dataset.mode && !left, force);
+  const applyTouch = (force = false) => setTouch(params.touchOn !== false && (wanted || params.touchPreview) && !circle.dataset.mode && !left, force);
   style();
   refresh = () => {
     style();

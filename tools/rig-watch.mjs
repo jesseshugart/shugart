@@ -10,6 +10,7 @@
  *   jaw-paint.png        -> rig/jaw.png
  *   nose-paint.png       -> rig/nose.png
  *   face-area-paint.png  -> rig/face-area.png (touch steering's trigger; tools/face-area.py makes one)
+ *   light-cast-maskout.png -> rig/light-block.png (white on black, not green: where the visor's lights keep off, the mouth)
  *
  * Also copies references/helmet-reveal.png (the helmet still for Relight's Helmet reveal,
  * 2400 x 1080 with transparency) to assets/video/gaze-final/helmet-reveal.webp as it is, only
@@ -46,19 +47,23 @@ const PARTS_ONLY = {
   'jaw-paint.png': 'jaw.png',
   'nose-paint.png': 'nose.png',
   'face-area-paint.png': 'face-area.png',
+  'light-cast-maskout.png': 'light-block.png',
 };
+// Painted white on black (its brightness is the mask), not green over the frame.
+const LUMA = new Set(['light-cast-maskout.png']);
 // Copied as they are (only compressed), not turned into masks.
 const STILLS = {
   'helmet-reveal.png': join(ROOT, 'assets', 'video', 'gaze-final', 'helmet-reveal.webp'),
 };
 const PARTS = { ...PARTS_ONLY, ...Object.fromEntries(Object.keys(STILLS).map((name) => [name, name])) };
 const SIZE = '2400,1080';
-const HAZE = 12; // green below this (of 255) is the picture's own tint, never paint
+const GREEN_HAZE = 12; // green below this (of 255) is the picture's own tint, never paint
 const FULL = 0.92; // the strongest stroke's share that already counts as full strength
 
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
 // Times the painting's own alpha, so a transparent layer export (hard color, softness in alpha) reads as painted.
-const greenness = "clip(g(X,Y)-max(r(X,Y),b(X,Y)),0,255)*alpha(X,Y)/255";
+const green = "clip(g(X,Y)-max(r(X,Y),b(X,Y)),0,255)*alpha(X,Y)/255";
+const brightness = "max(r(X,Y),max(g(X,Y),b(X,Y)))*alpha(X,Y)/255";
 
 const stamp = () => {
   const d = new Date();
@@ -93,7 +98,9 @@ function convert(name) {
     console.log(`${name}: skipped, it is ${size.replace(',', ' x ')}; paint on held-frame.png at 2400 x 1080`);
     return;
   }
-  // The strongest stroke: the largest greenness anywhere.
+  // The strongest stroke: the largest greenness (or, white on black, brightness) anywhere.
+  const greenness = LUMA.has(name) ? brightness : green;
+  const HAZE = LUMA.has(name) ? 4 : GREEN_HAZE;
   const stats = execFileSync('ffmpeg', ['-v', 'error', '-i', from, '-vf',
     `format=rgba,geq=r='${greenness}':g='${greenness}':b='${greenness}':a=255,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=-`,
     '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 });

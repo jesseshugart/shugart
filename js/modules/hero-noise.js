@@ -15,7 +15,7 @@
  * The overlay never sees the picture, so these tint and texture it but cannot bend it.
  *
  * Each effect group (see RANGES) also has a second set of values for a span of the video:
- * while the playhead is between `<group>From` and `<group>To` (h:mm:ss:ff), the group's
+ * while the playhead is between `<group>From` and `<group>To` (frame numbers), the group's
  * `<key>In` values replace the global ones, crossfading over `<group>Fade` seconds on the
  * way in and out. `<group>RangeOn` switches the span on. It follows the playhead, so it
  * applies however the head gets there: the awaken, the idle drift, the cursor, the rewind.
@@ -71,13 +71,13 @@ export const params = {
   depthTo: 0.6, // depth where it reaches near
   depthFloor: 0.15, // the least depth inside her silhouette
   // Time-range values: used instead of the ones above while the playhead is in the span.
-  grainRangeOn: false, grainFrom: '0:00:00:00', grainTo: '0:00:02:00', grainFade: 0.3,
+  grainRangeOn: false, grainFrom: 0, grainTo: 60, grainFade: 0.3,
   strengthIn: 0.12, colorIn: 0, contrastIn: 1, vignetteIn: 0,
-  scanRangeOn: false, scanFrom: '0:00:00:00', scanTo: '0:00:02:00', scanFade: 0.3,
+  scanRangeOn: false, scanFrom: 0, scanTo: 60, scanFade: 0.3,
   scanIn: 0, scanSizeIn: 3, scanSpeedIn: 0,
-  bandRangeOn: false, bandFrom: '0:00:00:00', bandTo: '0:00:02:00', bandFade: 0.3,
+  bandRangeOn: false, bandFrom: 0, bandTo: 60, bandFade: 0.3,
   bandIn: 0, bandSpeedIn: 0.12, bandHeightIn: 0.08,
-  burstRangeOn: false, burstFrom: '0:00:00:00', burstTo: '0:00:02:00', burstFade: 0.3,
+  burstRangeOn: false, burstFrom: 0, burstTo: 60, burstFade: 0.3,
   flickerIn: 0, burstRateIn: 0, burstLengthIn: 0.12, burstStrengthIn: 0.8,
 };
 
