@@ -2,34 +2,48 @@
    Hero
    ========================================================================== */
 
-.landing-container {
-  position: relative;
-  /* The picture (the video and every canvas, which stop 90px short of the bottom) takes its
-     height from the window's width at the video's own shape (1600 x 720, so 45vw): the whole
-     frame shows and scales with the window, from 720px tall (narrower windows crop its sides)
-     up to 1080 (HERO_MAX_HEIGHT in hero-glitch.js; wider windows show the page beside it).
-     The 90px band is added below. */
+.landing-container,
+.hero-lines {
+  /* The hero is the picture (the video and every canvas fill it): its height comes from the
+     window's width at the video's own shape (1600 x 720, so 45vw), so the whole frame shows and
+     scales with the window, from 720px tall (narrower windows crop its sides) up to 1080
+     (HERO_MAX_HEIGHT in hero-glitch.js; wider windows show the page beside it). The side lines'
+     layer (.hero-lines) has the same box and measures, so the lines stay where they were. */
   --hero-picture: clamp(720px, 45vw, 1080px);
-  height: calc(var(--hero-picture) + 90px);
-  overflow: hidden;
-  background: #0a0a0a;
+  height: var(--hero-picture);
   /* The composition scales with the picture: --u is one design pixel, against a 1920 x 1080
      picture, by whichever side is tighter, never above 1 (the picture stops growing at 1080 tall
-     too, HERO_MAX_HEIGHT in hero-glitch.js). The 90px band is left out of the measure and stays
-     fixed (the canvases' JS matches it). Sizes inside are calc(<design px> * var(--u)). */
+     too, HERO_MAX_HEIGHT in hero-glitch.js). Sizes inside are calc(<design px> * var(--u)). */
   container-type: size;
   --hero-design-w: 1920;
   --hero-design-h: 1080;
-  --u: min(1px, calc(100cqw / var(--hero-design-w)), calc((100cqh - 90px) / var(--hero-design-h)));
+  --u: min(1px, calc(100cqw / var(--hero-design-w)), calc(100cqh / var(--hero-design-h)));
   /* Small UI (the scroll indicator) never shrinks below 60%, so it stays usable on phones. */
   --u-ui: max(var(--u), 0.6px);
   /* How far the video container's box stops above the hero's bottom (0 until the window is
      taller than the picture's cap), so the lines and the indicator stay with the picture. */
-  --hero-below: calc(100cqh - min(100cqh, 1170px));
+  --hero-below: calc(100cqh - min(100cqh, 1080px));
   /* The foreground's frame: the picture's width, which stops at 2400 (1080 tall at 45vw) and
      is centred past it, so the lines and text never go past the picture's edges. */
   --hero-frame: min(100cqw, 2400px);
   --hero-side: calc((100cqw - var(--hero-frame)) / 2);
+}
+
+.landing-container {
+  position: relative;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+
+/* Above the statement (z-index 2), under the header; moved onto the hero each frame by
+   modules/hero-lines.js. */
+.hero-lines {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .intro-video-container {
@@ -38,16 +52,15 @@
   z-index: 0;
   mix-blend-mode: lighten;
   /* Pinned to the top and never taller than the picture's cap (HERO_MAX_HEIGHT in
-     hero-glitch.js, 1080) plus the 90px its video and canvases leave below, so on a tall window
-     the picture starts at the top edge, not centred. */
+     hero-glitch.js, 1080), so on a tall window the picture starts at the top edge, not centred. */
   bottom: auto;
-  height: min(100%, 1170px);
+  height: min(100%, 1080px);
 }
 
 
 .intro-video-container video {
   width: 100%;
-  height: calc(100% - 90px);
+  height: 100%;
   object-fit: cover;
 }
 
@@ -61,6 +74,7 @@ h1.intro-title {
   letter-spacing: calc(-4.2 * var(--u));
   line-height: 1;
   color: #bb3838;
+  user-select: none;
 }
 
 
@@ -69,12 +83,17 @@ h1.intro-title {
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    /* The picture's box (the video container's height less the band), so on a window taller
-       than the picture's cap the title stays on the picture. */
-    height: calc(min(100%, 1170px) - 90px);
+    /* The picture's box (the video container's height), so on a window taller than the
+       picture's cap the title stays on the picture. */
+    height: min(100%, 1080px);
     max-width: 2400px; /* the picture's width (--hero-frame) */
     margin-inline: auto;
     padding-bottom: calc(150 * var(--u));
+    /* Above the picture and every layer on it (the ASCII sweep included), with the scroll
+       indicator; the cursor passes through to the picture beneath (face touch, steering). */
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
 }
 
 .overlay.intro-video{
@@ -87,7 +106,9 @@ h1.intro-title {
 
 .hero-line {
   position: absolute;
-  bottom: calc(var(--hero-below) + 66 * var(--u));
+  /* Where they were with the old 90px band below the picture: they reach past the picture's
+     bottom, over the section beneath (their layer sits above it). */
+  bottom: calc(var(--hero-below) + 66 * var(--u) - 90px);
   z-index: 1;
   width: 1px;
   height: calc(140 * var(--u));
@@ -105,7 +126,7 @@ h1.intro-title {
 .scroll-indicator {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--hero-below) + 90px + 17 * var(--u-ui));
+  bottom: calc(var(--hero-below) + 17 * var(--u-ui));
   z-index: 1;
   width: calc(32 * var(--u-ui));
   height: calc(60 * var(--u-ui));
@@ -137,6 +158,7 @@ h1.intro-title {
     font-weight: 250;
     font-size: max(10px, calc(20 * var(--u))); /* readable on phones; its spacing still scales */
     letter-spacing: calc(41.6 * var(--u));
+    user-select: none;
 }
 
 /* Cut to the picture when it stops growing (hero-glitch.js sets --hero-clip; Hero video > Size) */

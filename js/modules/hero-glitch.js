@@ -39,6 +39,7 @@
  */
 
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
+import { observeHero } from '../core/hero-visibility.js';
 import { trail } from './fluid-cursor.js';
 import { gsap, reducedMotion } from '../core/setup.js';
 import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion, steerTouch } from './hero-video.js';
@@ -2991,14 +2992,14 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     return frames.length - 1;
   };
 
-  // Same box as the video, which stops 90px short of the bottom. It goes first in the
+  // Same box as the video. It goes first in the
   // container so it stacks where the video did: under the dark overlay and the grain.
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, {
     position: 'absolute',
-    inset: '0 0 90px 0',
+    inset: '0',
     width: '100%',
-    height: 'calc(100% - 90px)',
+    height: '100%',
     pointerEvents: 'none',
     visibility: 'hidden', // until the first frame is drawn
   });
@@ -5198,10 +5199,11 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   resize();
 
   let visible = true;
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
+  // Off screen, or covered by the section rising over the hero: not drawn.
+  observeHero(container, (shown) => {
+    visible = shown;
     if (visible) dirty = true;
-  }).observe(container);
+  });
 
   // While the playhead moves, hero-video.js starts a new seek on every tick, before this
   // module's tick runs, so a check there would always find the video mid-seek and never copy a

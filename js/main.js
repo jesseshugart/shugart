@@ -12,6 +12,8 @@ import { init as initParamTimeline } from './modules/param-timeline.js';
 import { init as initGlitchField } from './modules/glitch-field.js';
 import { init as initBitmapLayer } from './modules/bitmap-layer.js';
 import { init as initAsciiLayer } from './modules/ascii-layer.js';
+import { init as initAsciiSweep } from './modules/ascii-sweep.js';
+import { init as initPixelSweep } from './modules/pixel-sweep.js';
 import { init as initFxTargets } from './modules/fx-targets.js';
 import { init as initGlass } from './modules/glass.js';
 import { init as initHeroNoise } from './modules/hero-noise.js';
@@ -23,6 +25,7 @@ import { init as initNavExpand } from './modules/nav-expand.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initHeroIntro } from './modules/hero-intro.js';
+import { init as initHeroLines } from './modules/hero-lines.js';
 import { init as initStatement } from './modules/statement.js';
 import { init as initPreloader } from './modules/preloader.js';
 
@@ -33,6 +36,8 @@ initHeroGaze();
 initGlitchField(); // after hero-glitch: it reads that module's drives each tick
 initBitmapLayer(); // likewise, and after the field so its canvas stacks above it
 initAsciiLayer(); // likewise, above the bitmap layer
+initAsciiSweep(); // the hold's sweep: her figure turned to glyphs from the bottom up, above the ASCII layer
+initPixelSweep(); // the hold's block sweep and blur, under the ASCII sweep
 initGlass(); // the lens blur as glass on any element marked data-glass; after hero-glitch, which draws it over the hero
 initFxTargets(); // effects on any element marked data-fx; after hero-glitch, whose drives it reads
 initHeroNoise();
@@ -44,6 +49,7 @@ initNavExpand();
 initNavBackdrop();
 initSoundWave();
 initHeroIntro();
+initHeroLines(); // the side lines' layer follows the hero, above the statement
 initStatement();
 initPreloader();
 

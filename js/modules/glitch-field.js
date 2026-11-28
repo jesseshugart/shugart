@@ -20,6 +20,7 @@
  */
 
 import { startProgram, deferRenderer } from '../core/gl-programs.js';
+import { observeHero } from '../core/hero-visibility.js';
 import { gsap } from '../core/setup.js';
 import { driveLevel, STACK_FILE, stackPane, heroFit, params as glitch } from './hero-glitch.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
@@ -457,15 +458,15 @@ export function init() {
     renderer.upload();
   }));
 
-  // Same box as the video, which stops 90px short of the bottom. It goes just above the video
+  // Same box as the video. It goes just above the video
   // picture (after hero-glitch.js's canvas if there is one), so the dark overlay and the grain
   // still sit on top of it.
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, {
     position: 'absolute',
-    inset: '0 0 90px 0',
+    inset: '0',
     width: '100%',
-    height: 'calc(100% - 90px)',
+    height: '100%',
     pointerEvents: 'none',
     opacity: '0',
   });
@@ -475,7 +476,7 @@ export function init() {
 
   let time = 3.2; // starts a little way in, past the opening frames' sparse pattern
   let visible = true;
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(container);
+  observeHero(container, (shown) => { visible = shown; }); // off screen or covered: not drawn
 
   // Each tick: the field's clock runs, and while the drive gives it any strength it is drawn,
   // at that strength's share of `opacity`. driveLevel() is read after hero-glitch.js has

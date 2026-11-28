@@ -23,6 +23,7 @@
  * the awaken segment if that is what is playing).
  */
 
+import { setHeroCovered } from '../core/hero-visibility.js';
 import { gsap, ScrollTrigger, MOTION } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
 
@@ -179,6 +180,13 @@ export const params = {
   // until the very last moment), then scrolls away while the rest plays.
   scrollPin: 1, // viewport heights of scroll the hero stays pinned for (0: no pin)
   scrollOut: 0.25, // after the pin, share of the hero's height scrolled away before the last frame (her eyes near the top edge)
+  // Parallax, Jesse's case study header (old app.js, .imgDisplay): the hero box scrolls with the
+  // page and the picture inside it moves down: yPercent 40 of a picture 130% of the box's height,
+  // from the box's top at the screen's bottom to its bottom at the screen's top, ease none, scrub
+  // true. Here only the part after the pin runs (the hero starts at the top), at the same rate.
+  parallaxOn: true,
+  parallaxYPercent: 53, // how far the picture moves over that range, % of its own height (old: 40)
+  parallaxPicture: 1.3, // the picture's height as a share of the box's (old: 130%)
   scrollEase: 'none', // how the scroll's progress maps onto the footage
   scrollScrub: 0.6, // seconds the eased progress takes to catch up with the scroll (ScrollTrigger scrub; 0 none)
   scrollGain: 4, // playback speed per second of footage still to go (ScrollyVideo: distance x 4)
@@ -186,12 +194,20 @@ export const params = {
   scrollMaxSpeed: 8, // top speed, video seconds per second
   scrollAccel: 0.12, // seconds the playback speed takes to ease to a new speed (0 changes at once)
   // Scrolling back up (Jesse): she plays in reverse with the scroll, easing in from the frame
-  // she's on (the last, after a full scroll), to `scrollBackTo` as the hero comes back to
-  // `scrollReturnAt` in view; there the scroll lets go and she plays on back by herself to where
-  // she was before the scroll began (`scrollHomeSpeed`), and the idle drift carries on. Scrolling down again hands her back to the scroll from the frame she's on.
+  // she's on, see scrollFaceFrom below. Scrolling down again hands her back to the scroll from
+  // the frame she's on. Back at the top by a jump, she plays home by herself (`scrollHomeSpeed`).
   scrollReturnAt: 0.8, // share of the hero's height in view where the scroll lets go
-  scrollBackTo: 210, // where the way up has taken her by then
-  scrollBackAccel: 0.4, // seconds the reverse playback takes to ease in from a standstill
+  // The way up (2026-11-27, Jesse): while the hero is still covered she is put on scrollFaceFrom
+  // (unseen), and from scrollFaceLead hero heights of scroll before she comes into view the scroll
+  // scrubs her forward, so she is already moving as she appears and turns to face the viewer,
+  // reaching scrollFaceTo as scrollReturnAt of the hero shows. Turning around with her partly in
+  // view scrubs from the frame on screen instead (no jump).
+  scrollFaceFrom: 120, // frame she starts from, hidden
+  scrollFaceTo: 264, // frame she reaches (facing the viewer) as the scroll lets go
+  scrollFaceLead: 0.07, // hero heights of scroll before she comes into view where the scrub starts (about 10 frames)
+  scrollFaceEase: 'none', // how the reveal maps onto those frames
+  scrollFaceHold: 2.6, // seconds she holds facing the viewer before the idle drift takes over
+  scrollBackAccel: 0.4, // seconds the playback takes to ease in from a standstill on the way up
   scrollHomeSpeed: 1, // after letting go, average speed back to where she was before the scroll (video s per s)
   scrollHomeEase: 'power2.out', // its ease (she is already moving backward when it starts)
 };
@@ -257,6 +273,11 @@ let previewApi = { start: () => null, seek: () => {}, end: () => {} };
 /* Frame lock, for the tuning panel: holds her on one frame (counted from 0) until released, so
    effects can be edited against a still picture. While locked nothing else moves the playhead
    (menu, hover, awaken, following); releasing hands it back as the page wants it. */
+// The hold (the hero's pin, see scrollPin): `progress` 0 to 1 through it, 1 once past. Also sent
+// as `hero:hold` on document ({ progress }) whenever it changes, for the foreground effects that
+// play while she turns her head.
+export const heroHold = { progress: 0 };
+
 export const frameLock = { frame: null, total: 0 };
 export function lockFrame(frame) { lockApi.lock(frame); }
 export function releaseFrame() { lockApi.release(); }
@@ -505,9 +526,9 @@ export function init() {
     // While the hero is scrolled, the scroll owns the playhead. Scrolling down plays it forward
     // from `anchor` (where it was when that began, at progress `start`) toward scrollTo; `eased`
     // is the progress after the scrub and `reached` the furthest so far (scrolling down never
-    // plays her backward). Scrolling up plays her in reverse with the hero coming back into view
-    // (`back`: from the frame and the share shown when the way up began, to scrollBackTo at
-    // scrollReturnAt shown), then lets go so the idle drift takes her the rest of the way.
+    // plays her backward). Scrolling up scrubs her forward as the hero comes back into view
+    // (`back`: from scrollFaceFrom, or the frame on screen, forward to scrollFaceTo at
+    // scrollReturnAt shown), then lets go: she finishes the turn, holds, and the idle drift takes over.
     // `speed` is the signed playback speed; `returned` stays set after letting go until the page
     // scrolls down again.
     let scrollProgress = 0;
@@ -516,16 +537,29 @@ export function init() {
     const scrollWanted = () => params.scrollOn !== false && scrollProgress > 0.0005 && started && !menuOpen
       && frameLock.frame === null && mode !== 'preview' && !scroll.returned;
     const returnAt = () => Math.min(1, Math.max(0, Number(params.scrollReturnAt ?? 0.8)));
+    const faceLead = () => Math.min(1, Math.max(0, Number(params.scrollFaceLead) || 0));
+    // How far the hero has come back into view, from the scroll position: 0 as the section over
+    // it starts to uncover it, 1 when it's fully back; below 0 while still covered (in hero
+    // heights). From the page's own position, since a covered hero has no visible share to read.
+    const heroReveal = () => {
+      const height = hero ? hero.offsetHeight : 0;
+      if (!returnTrigger || height <= 0) return heroShown();
+      // The section starts under the hero plus the pin's length (the hold).
+      const pin = pinTrigger ? Math.max(0, Number(params.scrollPin) || 0) * window.innerHeight : 0;
+      return (returnTrigger.start + pin + height - window.scrollY) / height;
+    };
     const scrollTarget = () => {
       let ease = gsap.parseEase(params.scrollEase || 'none');
       if (typeof ease !== 'function') ease = (p) => p;
       if (scroll.back) {
-        // The way up: from where it began to scrollBackTo as the hero comes back to returnAt.
+        // The way up: from b.from (scrollFaceFrom, or the frame on screen) at reveal b.shown to
+        // scrollFaceTo as the hero comes back to returnAt.
         const b = scroll.back;
-        const to = Math.min(b.from, parseTimecode(params.scrollBackTo) ?? b.from);
+        let faceEase = gsap.parseEase(params.scrollFaceEase || 'none');
+        if (typeof faceEase !== 'function') faceEase = (p) => p;
         const span = returnAt() - b.shown;
         const p = span < 0.001 ? 1 : (b.eased - b.shown) / span;
-        return b.from + (to - b.from) * Math.min(1, Math.max(0, p));
+        return b.from + (b.to - b.from) * faceEase(Math.min(1, Math.max(0, p)));
       }
       const end = scrollEndTime();
       if (end <= scroll.anchor) return scroll.anchor; // already past the end: hold
@@ -548,13 +582,13 @@ export function init() {
       const k = scrub > 0 ? 1 - Math.exp(-dt / scrub) : 1;
       if (scroll.back) {
         const b = scroll.back;
-        b.eased += (heroShown() - b.eased) * k;
-        b.reached = Math.max(b.reached, b.eased); // the way up only ever plays backward
+        b.eased += (heroReveal() - b.eased) * k;
+        b.reached = Math.max(b.reached, b.eased); // the way up only ever plays one way
         b.eased = b.reached;
         // The hero back to returnAt in view (the page itself, not the eased value): let go,
-        // and she plays home on her own.
-        if (heroShown() >= returnAt() - 0.001) {
-          releaseScroll(true);
+        // and she finishes the turn on her own and holds.
+        if (heroReveal() >= returnAt() - 0.001) {
+          releaseScroll('face');
           return;
         }
       } else {
@@ -595,10 +629,25 @@ export function init() {
     // Let go of the scroll. home: she plays back on her own to `anchor`, where she was when the
     // scroll began (in the idle drift's range), at scrollHomeSpeed, then following leads;
     // otherwise following leads from where she is.
+    // 'face': the way up's end; she plays on to scrollFaceTo, holds scrollFaceHold, then follows.
     const releaseScroll = (home = false) => {
       if (!scroll.active) return;
+      const back = scroll.back;
       stopScroll();
       scroll.returned = scrollProgress > 0.0005; // stays let go until the page scrolls down
+      if (home === 'face' && back) {
+        mode = 'held';
+        const to = back.to;
+        const distance = Math.abs(to - playhead.time);
+        const hold = Math.max(0, Number(params.scrollFaceHold) || 0);
+        beginMove(playhead.time, to);
+        tween = gsap.timeline({ onComplete: () => { tween = null; startFollow(); } });
+        if (distance >= 0.5 / FPS) {
+          tween.to(playhead, { time: to, duration: distance, ease: 'power2.out', onUpdate: seek });
+        }
+        tween.to({}, { duration: hold });
+        return;
+      }
       const distance = Math.abs(playhead.time - scroll.anchor);
       if (!home || distance < 1.5 / FPS) { startFollow(); return; }
       mode = 'held';
@@ -616,9 +665,23 @@ export function init() {
     const scrollTurn = (direction) => {
       if (!scroll.active) return;
       if (direction < 0 && !scroll.back) {
-        const shown = heroShown();
-        if (shown >= returnAt() - 0.001) { releaseScroll(true); return; }
-        scroll.back = { from: playhead.time, shown, eased: shown, reached: shown };
+        const reveal = heroReveal();
+        if (reveal >= returnAt() - 0.001) { releaseScroll(true); return; }
+        const to = parseTimecode(params.scrollFaceTo) ?? playhead.time;
+        if (reveal <= 0.002) {
+          // Still covered: put her on scrollFaceFrom, unseen, and scrub from the lead point.
+          const from = Math.min(parseTimecode(params.scrollFaceFrom) ?? playhead.time, to);
+          playhead.time = from;
+          scroll.speed = 0;
+          seek();
+          const start = -faceLead();
+          const now = Math.max(start, reveal);
+          scroll.back = { from, to, shown: start, eased: now, reached: now };
+        } else {
+          // Partly in view: from the frame on screen, no jump.
+          scroll.back = { from: playhead.time, to, shown: reveal, eased: reveal, reached: reveal };
+        }
+        beginMove(scroll.back.from, to);
       } else if (direction > 0 && scroll.back) {
         scroll.back = null;
         scroll.anchor = playhead.time;
@@ -926,27 +989,88 @@ export function init() {
 
     document.addEventListener('menu:toggle', onMenuToggle);
 
+    // The hold's progress, shared (heroHold) and announced (`hero:hold`) when it changes.
+    // The section after the hero, which rises over it once the pin ends (see the parallax below).
+    const cover = document.querySelector('.statement');
+    // During the hold the section beneath is carried along with the hero, so it stays at the
+    // picture's bottom edge (Jesse: the hold must not push it down); it is moved up by the part of
+    // the hold still to come, 0 once the hold is over. ScrollTrigger measures with transforms, so
+    // it is taken off for every refresh (refreshInit) and put back after (refresh).
+    let liftLength = 0;
+    const liftCover = () => {
+      if (!cover) return;
+      const lift = liftLength * (1 - heroHold.progress);
+      cover.style.transform = lift > 0.01 ? `translate3d(0, ${(-lift).toFixed(2)}px, 0)` : '';
+    };
+    const unliftCover = () => { if (cover) cover.style.transform = ''; };
+    ScrollTrigger.addEventListener('refreshInit', unliftCover);
+    ScrollTrigger.addEventListener('refresh', liftCover);
+
+    const setHold = (value) => {
+      const progress = Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
+      liftLength = pinTrigger ? Math.max(0, pinTrigger.end - pinTrigger.start) : 0;
+      if (progress === heroHold.progress) { liftCover(); return; }
+      heroHold.progress = progress;
+      liftCover();
+      document.dispatchEvent(new CustomEvent('hero:hold', { detail: { progress } }));
+    };
+
     // The hero's scroll: progress 0 at the top to 1 at scrollEnd. Leaving the top hands the
     // playhead to the scroll (see enterScroll); rebuilt when its settings change.
     const hero = document.querySelector('.landing-container');
     let scrollTrigger = null;
     let pinTrigger = null;
     let returnTrigger = null;
-    // Share of the hero's height on screen, from the top.
+    let parallaxTrigger = null;
+    let coverTrigger = null;
+    let parallaxEl = null;
+    // Share of the hero's height on screen, from the top, and not yet covered by that section.
     const heroShown = () => {
       const r = hero.getBoundingClientRect();
       if (r.height <= 0) return 0;
-      return Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)) / r.height;
+      const coverTop = cover ? cover.getBoundingClientRect().top : Infinity;
+      return Math.max(0, Math.min(r.bottom, window.innerHeight, coverTop) - Math.max(r.top, 0)) / r.height;
+    };
+    // Parallax (see parallaxOn): the picture moves down inside the hero box at a steady rate per
+    // pixel of scroll, the old trigger's: yPercent of the picture's height over the scroll from the
+    // box's top at the screen's bottom to its bottom at the screen's top (window plus box height).
+    const parallaxRate = () => {
+      if (params.parallaxOn === false || !hero) return 0;
+      const box = hero.offsetHeight;
+      const range = window.innerHeight + box;
+      const shift = (Math.max(0, Number(params.parallaxYPercent) || 0) / 100) * Math.max(0, Number(params.parallaxPicture) || 1) * box;
+      return range > 0 ? Math.min(0.95, shift / range) : 0;
+    };
+    // How far the picture has moved down, in hero heights, at share p (0 to 1) of a hero height of
+    // scroll past the pin's end.
+    const parallaxOffset = (p) => parallaxRate() * Math.min(1, Math.max(0, p));
+    // Share of a hero height scrolled past the pin's end by the time the picture itself has
+    // travelled `travel` hero heights (her eyes reaching the top edge), at most 1.
+    const scrollForTravel = (travel) => {
+      if (travel <= 0) return 0;
+      return Math.min(1, travel / Math.max(0.05, 1 - parallaxRate()));
+    };
+    const clearParallax = () => {
+      if (parallaxTrigger) parallaxTrigger.kill();
+      parallaxTrigger = null;
+      if (parallaxEl) parallaxEl.style.transform = '';
+      parallaxEl = null;
+      if (coverTrigger) coverTrigger.kill();
+      liftLength = 0;
+      unliftCover();
+      coverTrigger = null;
+      setHeroCovered(false);
     };
     let scrollKey = '';
     const makeScrollTrigger = () => {
-      const key = `${params.scrollOn !== false}|${params.scrollPin}|${params.scrollOut}`;
+      const key = `${params.scrollOn !== false}|${params.scrollPin}|${params.scrollOut}|${params.parallaxOn}|${params.parallaxYPercent}|${params.parallaxPicture}|${params.scrollFaceLead}`;
       if (key === scrollKey) return;
       const first = scrollKey === '';
       scrollKey = key;
       if (scrollTrigger) scrollTrigger.kill();
       if (pinTrigger) pinTrigger.kill();
       if (returnTrigger) returnTrigger.kill();
+      clearParallax();
       scrollTrigger = null;
       pinTrigger = null;
       returnTrigger = null;
@@ -965,7 +1089,12 @@ export function init() {
           start: 'top top',
           end: () => `+=${pinLength()}`,
           pin: true,
+          // The hold (Jesse, 2026-11-27): the page waits here while she turns her head and the
+          // foreground effects play (heroHold.progress, `hero:hold`); the section beneath rises over
+          // her only after it, with the parallax.
           pinSpacing: true,
+          onUpdate: (self) => setHold(self.progress),
+          onRefresh: (self) => setHold(self.progress),
           refreshPriority: 1,
         });
       }
@@ -974,7 +1103,10 @@ export function init() {
       scrollTrigger = ScrollTrigger.create({
         trigger: pinTrigger ? pinTrigger.spacer || hero.parentElement : hero,
         start: 'top top',
-        end: () => `+=${pinLength() + Math.max(0, Number(params.scrollOut) || 0) * hero.offsetHeight}`,
+        // With a hold, the head turn ends exactly as it ends (she is in position before the
+        // parallax). Without one, it plays on while the hero scrolls away, until the picture
+        // itself has travelled scrollOut (her eyes near the top edge).
+        end: () => `+=${pinLength() > 0 ? pinLength() : scrollForTravel(Math.max(0, Number(params.scrollOut) || 0)) * hero.offsetHeight}`,
         refreshPriority: 1,
         onUpdate: (self) => {
           scrollProgress = self.progress;
@@ -991,7 +1123,8 @@ export function init() {
       returnTrigger = ScrollTrigger.create({
         trigger: pinTrigger ? pinTrigger.spacer || hero.parentElement : hero,
         start: 'top top',
-        end: () => `+=${pinLength() + hero.offsetHeight}`,
+        // (plus the way up's lead, so it starts while the hero is still covered)
+        end: () => `+=${pinLength() + hero.offsetHeight * (1 + faceLead())}`,
         onUpdate: (self) => {
           if (scroll.active) scrollTurn(self.direction);
           else if (self.direction > 0) {
@@ -1000,6 +1133,38 @@ export function init() {
           }
         },
       });
+      // Parallax (Jesse's case study header, see parallaxOn): after the hold the hero box scrolls
+      // with the page, so its bottom edge, where the section beneath meets it, moves at full
+      // speed, and the picture inside it (the video and its canvases, clipped by the box) moves
+      // down within it at the old trigger's rate, so on screen it rises at 1 - parallaxRate() of
+      // the page's speed. Held, with the box, during the hold. Transforms leave layout alone.
+      const picture = hero.querySelector('.intro-video-container');
+      if (picture && parallaxRate() > 0) {
+        parallaxEl = picture;
+        const el = picture;
+        const place = (self) => {
+          const off = parallaxOffset(self.progress) * hero.offsetHeight;
+          el.style.transform = off > 0.01 ? `translate3d(0, ${off.toFixed(2)}px, 0)` : '';
+        };
+        parallaxTrigger = ScrollTrigger.create({
+          trigger: pinTrigger ? pinTrigger.spacer || hero.parentElement : hero,
+          start: () => `top+=${pinLength()} top`,
+          end: () => `+=${hero.offsetHeight}`,
+          onUpdate: place,
+          onRefresh: place,
+        });
+      }
+      // Once the section has risen over the whole hero (its top at the screen's top), the hero's
+      // canvases stop drawing (core/hero-visibility.js); they start again as it uncovers.
+      if (cover) {
+        coverTrigger = ScrollTrigger.create({
+          trigger: cover,
+          start: 'top top',
+          end: 'max',
+          onToggle: (self) => setHeroCovered(self.isActive),
+          onRefresh: (self) => setHeroCovered(self.isActive),
+        });
+      }
       if (!first) ScrollTrigger.refresh();
     };
     makeScrollTrigger();
@@ -1241,6 +1406,9 @@ export function init() {
       stopScroll();
       if (scrollTrigger) scrollTrigger.kill();
       if (returnTrigger) returnTrigger.kill();
+      ScrollTrigger.removeEventListener('refreshInit', unliftCover);
+      ScrollTrigger.removeEventListener('refresh', liftCover);
+      clearParallax();
       if (pinTrigger) pinTrigger.kill();
       document.removeEventListener('menu:toggle', onMenuToggle);
       document.removeEventListener('hero:hover-release', endHover);

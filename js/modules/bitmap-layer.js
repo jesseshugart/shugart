@@ -25,6 +25,7 @@
  */
 
 import { startProgram, deferRenderer } from '../core/gl-programs.js';
+import { observeHero } from '../core/hero-visibility.js';
 import { gsap } from '../core/setup.js';
 import { driveLevel, STACK_FILE, STACK_SIZE, stackPane, heroFit, params as glitch } from './hero-glitch.js';
 
@@ -453,9 +454,9 @@ export function init() {
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, {
     position: 'absolute',
-    inset: '0 0 90px 0',
+    inset: '0',
     width: '100%',
-    height: 'calc(100% - 90px)',
+    height: '100%',
     pointerEvents: 'none',
     opacity: '0',
   });
@@ -464,7 +465,7 @@ export function init() {
   else container.prepend(canvas);
 
   let visible = true;
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(container);
+  observeHero(container, (shown) => { visible = shown; }); // off screen or covered: not drawn
 
   // While the head moves, hero-video.js starts a new seek every tick before this module's tick
   // runs, so a check there would always find the video mid-seek. Each frame is copied the moment

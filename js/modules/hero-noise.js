@@ -29,6 +29,7 @@
  */
 
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
+import { observeHero } from '../core/hero-visibility.js';
 import { gsap, MOTION } from '../core/setup.js';
 import { parseTimecode } from './hero-video.js';
 import { STACK_FILE, stackPane, heroFit } from './hero-glitch.js';
@@ -212,9 +213,9 @@ function build({ container, canvas, gl, program }) {
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, {
     position: 'absolute',
-    inset: '0 0 90px 0', // matches the video, which stops 90px short of the bottom
+    inset: '0', // matches the video
     width: '100%',
-    height: 'calc(100% - 90px)',
+    height: '100%',
     pointerEvents: 'none',
   });
   canvas.dataset.layer = 'grain'; // the ASCII layer goes in under it
@@ -331,9 +332,7 @@ function build({ container, canvas, gl, program }) {
   resize();
 
   let visible = true;
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-  }).observe(container);
+  observeHero(container, (shown) => { visible = shown; }); // off screen or covered: not drawn
 
   const mm = gsap.matchMedia();
 

@@ -21,6 +21,7 @@
  */
 
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
+import { observeHero } from '../core/hero-visibility.js';
 import { gsap } from '../core/setup.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
 import { driveLevel, STACK_FILE, stackPane, heroFit, params as glitch, faceTouchSignal } from './hero-glitch.js';
@@ -29,7 +30,15 @@ import { driveLevel, STACK_FILE, stackPane, heroFit, params as glitch, faceTouch
    matteBlack and matteWhite). Only the stacked file has the matte; on the live file it shows
    everywhere. */
 export const ASCII_MASKS = ['everywhere', 'inside the glass', 'outside the glass',
-  'inside her face', 'outside her face']; // her face under the glass: the green matte, no Levels
+  'inside her face', 'outside her face', // her face under the glass: the green matte, no Levels
+  'inside her', 'outside her']; // her whole figure: the subject matte (red)
+
+/* The sweep front (ascii-sweep.js): a line rising from the bottom of the hero, in shares of its
+   height (`front`, below 0 none, above 1 all), with a soft edge, a ragged per-column offset and a
+   live band along it. The sweep layer shows below it; this layer (her face) only above it, so the
+   sweep takes over her whole figure. `on` false leaves both alone. Written by ascii-sweep.js each
+   tick. */
+export const sweep = { on: false, progress: 0, front: -1, soft: 0.01, ragged: 0.02, band: 0.05, flicker: 0.6, glow: 1.6 };
 
 export const ASCII_MODES = ['glyphs', 'dots'];
 export const ASCII_DITHERS = ['ordered', 'random'];
@@ -76,6 +85,22 @@ export const params = {
   dotSize: 0.6, // dots: size, as a share of the cell
   dotRound: 0, // dots: 0 square, 1 round
   dotScale: 0, // dots: 0 on or off (dither), 1 every dot sized by brightness (halftone)
+  // Brightness from the depth pane instead of the footage (stacked file only): 0 footage, 1 depth.
+  depthMix: 0,
+  depthBlack: 0.35, // depth at or under this counts as black (far)
+  depthWhite: 0.6, // and at or over this as white (near); close together for hard black and white
+  depthInvert: false, // near dark, far bright
+  depthEdge: 0, // 0 to 1; outlines where the depth changes sharply
+  depthEdgeGain: 12, // how little change makes a full outline
+  // Breaking up her outline (mask 'inside her' only): see ascii-sweep.js. 0 leaves it clean.
+  breakAmount: 0,
+  breakReach: 0.03,
+  breakScatter: 0.08,
+  breakDrop: 0.45,
+  breakDebris: 0.35,
+  breakBlock: 3,
+  breakRate: 6,
+  breakGrow: 0.6,
   // Face touch (an experiment, Jesse): the touch on her face (hero-glitch.js's face touch signal,
   // the painted mask's white under the cursor) changes the layer. Each amount is added at a full
   // touch, scaled by the signal; 0 leaves that setting alone.
@@ -91,9 +116,6 @@ export const params = {
   touchCutoff: 0, // added to the cutoff (negative: more cells drawn)
 };
 
-// A setting with the face touch's amount added: `params[key] + touch * params[amount]`.
-let touch = 0;
-const touched = (key, amount) => (Number(params[key]) || 0) + touch * (Number(params[amount]) || 0);
 
 const MAX_PIXEL_RATIO = 2;
 const ATLAS_CELL = 64;
@@ -111,6 +133,12 @@ uniform float uStacked, uCount, uBlack, uWhite, uGamma, uInvert, uCutoff, uDim, 
 uniform float uRate, uTime, uEffect, uMode, uDither, uDotSize, uDotRound, uDotScale, uMask, uBacking, uFootage;
 uniform vec2 uMatte; // the glass matte's black and white points
 uniform vec3 uInk;
+uniform vec4 uSweep; // front (share of the height from the bottom), softness, ragged, side (1 below the front, -1 above, 0 off)
+uniform vec3 uSweepBand; // the live band along the front: height, scramble share, ink boost
+uniform vec4 uDepth; // brightness from the depth pane: mix (0 footage, 1 depth), black point, white point, invert
+uniform vec2 uDepthEdge; // outlines where the depth changes sharply: amount, gain
+uniform vec4 uBreak; // breaking up her outline: amount, reach (share of height), scatter (share of height), drop share
+uniform vec3 uBreak2; // block size (cells), re-picks per second, debris share
 ${MASK_SHAPE_GLSL}
 
 float hash(vec2 p, float s){ return fract(sin(dot(p, vec2(127.1, 311.7)) + s * 74.7) * 43758.5453); }
@@ -137,6 +165,20 @@ float faceAt(vec2 p){
   v = stackUv(v, 1.0, 0.001);
   return texture2D(uVideo, v).g;
 }
+// Her whole figure: the subject matte.
+float subjectAt(vec2 p){
+  if (uStacked < 0.5 || p.x < 0.0 || p.x > 1.0) return 0.0;
+  vec2 v = (p - 0.5) * uCover + 0.5;
+  v = stackUv(v, 1.0, 0.001);
+  return texture2D(uVideo, v).r;
+}
+// Depth, 0 far to 1 near: the depth pane's green channel.
+float depthAt(vec2 p){
+  if (uStacked < 0.5 || p.x < 0.0 || p.x > 1.0) return 0.0;
+  vec2 v = (p - 0.5) * uCover + 0.5;
+  v = stackUv(v, 2.0, 0.001);
+  return texture2D(uVideo, v).g;
+}
 float glassAt(vec2 p){
   if (uStacked < 0.5 || p.x < 0.0 || p.x > 1.0) return 0.0;
   vec2 v = (p - 0.5) * uCover + 0.5;
@@ -146,39 +188,100 @@ float glassAt(vec2 p){
 
 void main(){
   vec2 q = gl_FragCoord.xy / uRes;
+  vec2 cell = floor(gl_FragCoord.xy / uCell);
+  vec2 local = fract(gl_FragCoord.xy / uCell);
+  vec2 shift = vec2(0.0); // where this cell reads its brightness from, relative to itself (scattered debris)
+
   float a = 1.0;
   if (uMask > 0.5) {
     // Reshaped by the Glass shape or Face shape settings when they're on (mask-shape.js).
-    float g = uMask < 2.5 ? shapedMask(0.0, q, uCover, glassAt(q)) : shapedMask(1.0, q, uCover, faceAt(q));
+    float g = uMask < 2.5 ? shapedMask(0.0, q, uCover, glassAt(q))
+      : uMask < 4.5 ? shapedMask(1.0, q, uCover, faceAt(q)) : subjectAt(q);
+    // Her outline broken up (Jesse: the shape itself fragments, pixelates and scatters), cell by
+    // cell, re-picked uBreak2.y times a second: near the edge (a ring of samples a reach out tells
+    // how near) the mask is read in coarse blocks (pixelated), cells inside drop out (fragments),
+    // and cells outside take a glyph from inside her a random distance away (scattered debris,
+    // shaded as the part of her it came from).
+    if (uMask > 4.5 && uBreak.x > 0.0 && uStacked > 0.5) {
+      vec2 cc = (cell + 0.5) * uCell / uRes;
+      vec2 unit = vec2(uRes.y / uRes.x, 1.0); // a share of the height, across and up
+      float tick = floor(uTime * uBreak2.y + hash(cell, 31.0) * 3.0);
+      float ring = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float ang = float(i) * 0.785398;
+        ring += subjectAt(cc + vec2(cos(ang), sin(ang)) * unit * uBreak.y);
+      }
+      ring /= 8.0;
+      float edge = clamp((1.0 - abs(ring * 2.0 - 1.0)) * 1.6, 0.0, 1.0) * uBreak.x;
+      float bs = max(1.0, uBreak2.x);
+      vec2 blk = floor(cell / bs);
+      float m = subjectAt(cc);
+      if (hash(blk, floor(tick * 0.5) + 41.0) < edge) m = subjectAt((blk + 0.5) * bs * uCell / uRes);
+      m = step(0.5, m);
+      if (m > 0.5 && hash(cell, tick + 7.0) < edge * uBreak.w) m = 0.0;
+      if (m < 0.5 && hash(cell, tick + 13.0) < uBreak.x * uBreak2.z) {
+        vec2 dir = normalize(vec2(hash(cell, tick + 1.0), hash(cell, tick + 2.0)) - 0.5 + 1e-4);
+        float len = (0.15 + 0.85 * hash(cell, tick + 3.0)) * uBreak.z;
+        vec2 src = cc - dir * unit * len;
+        if (subjectAt(src) > 0.5) { m = 1.0; shift = src - cc; }
+      }
+      g = m;
+    }
     a = mod(uMask, 2.0) > 0.5 ? g : 1.0 - g; // odd indices are inside
   }
-  if (a < 0.004) discard;
 
-  vec2 cell = floor(gl_FragCoord.xy / uCell);
-  vec2 local = fract(gl_FragCoord.xy / uCell);
+  // The sweep front, stepping a cell at a time: each column's own offset (fixed, plus a slow
+  // wobble) makes the edge ragged. Below it is converted (cover 1); band is the live edge.
+  float band = 0.0;
+  if (abs(uSweep.w) > 0.5) {
+    float y = (cell.y + 0.5) * uCell.y / uRes.y;
+    float front = uSweep.x + uSweep.z * ((hash(vec2(cell.x, 1.0), 9.0) - 0.5) * 2.0 + 0.5 * sin(uTime * 1.7 + cell.x * 0.61));
+    float d = front - y;
+    float cover = smoothstep(-uSweep.y, uSweep.y, d);
+    band = (1.0 - smoothstep(0.0, max(uSweepBand.x, 1e-4), abs(d))) * step(0.0, d + uSweep.y);
+    a *= uSweep.w > 0.0 ? cover : 1.0 - cover;
+  }
+  if (a < 0.004) discard;
   // The cell's color: the average of a 3 by 3 grid of samples across it.
   vec3 sum = vec3(0.0);
   for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
     vec2 o = (vec2(float(i), float(j)) + 0.5) / 3.0;
-    sum += footage((cell + o) * uCell / uRes);
+    sum += footage((cell + o) * uCell / uRes + shift);
   }
   vec3 cellColor = sum / 9.0;
   float raw = dot(cellColor, vec3(0.2126, 0.7152, 0.0722));
   float l = pow(clamp((raw - uBlack) / max(1e-3, uWhite - uBlack), 0.0, 1.0), uGamma);
   if (uInvert > 0.5) l = 1.0 - l;
+  // From the depth instead (Jesse: hard black and white for strongly defined forms): the cell's
+  // depth through its own black and white points, and outlines where it changes sharply across
+  // the cell (its edges against the backdrop, the nose, the chin).
+  if (uDepth.x > 0.0 && uStacked > 0.5) {
+    vec2 c = (cell + 0.5) * uCell / uRes + shift;
+    vec2 e = uCell / uRes;
+    float dc = depthAt(c);
+    float dd = pow(clamp((dc - uDepth.y) / max(1e-3, uDepth.z - uDepth.y), 0.0, 1.0), uGamma);
+    if (uDepth.w > 0.5) dd = 1.0 - dd;
+    if (uDepthEdge.x > 0.0) {
+      vec2 g = vec2(depthAt(c + vec2(e.x, 0.0)) - depthAt(c - vec2(e.x, 0.0)), depthAt(c + vec2(0.0, e.y)) - depthAt(c - vec2(0.0, e.y)));
+      dd = max(dd, clamp(length(g) * uDepthEdge.y, 0.0, 1.0) * uDepthEdge.x);
+    }
+    l = mix(l, dd, uDepth.x);
+  }
 
   float glyph = 0.0;
   float shade = 1.0;
   if (l >= uCutoff && uEffect > 0.0) {
     float t = (l - uCutoff) / max(1e-3, 1.0 - uCutoff);
     float tick = floor(uTime * uRate + hash(cell, 3.0) * 7.0);
-    bool flick = hash(cell, tick) < uFlicker;
+    bool flick = hash(cell, tick) < uFlicker + band * uSweepBand.y;
     float slow = floor(uTime * uRate * 0.25 + hash(cell, 5.0) * 7.0);
     shade = hash(cell, slow + 20.0) < uDim ? uDimLevel : 1.0;
     if (uMode < 0.5) {
       // Glyphs: brightness through the ramp, sometimes a neighbour (the flicker).
       float index = min(uCount - 1.0, floor(t * uCount));
       if (flick) index = clamp(index + (hash(cell, tick + 0.5) < 0.5 ? -1.0 : 1.0), 0.0, uCount - 1.0);
+      // On the live band some cells scramble through the whole ramp as they convert.
+      if (band > 0.0 && hash(cell, tick + 2.5) < band * uSweepBand.y) index = floor(hash(cell, tick + 4.5) * uCount);
       glyph = texture2D(uAtlas, vec2((index + local.x) / uCount, 1.0 - local.y)).a;
     } else {
       // Dots: on where the brightness passes the cell's dither threshold; the halftone sizes them.
@@ -198,7 +301,7 @@ void main(){
 
   // Glyph ink (or the footage's own color), over the backing, over the footage as much as the
   // effect dial leaves of it. Premultiplied.
-  vec3 ink = mix(uInk, clamp(cellColor / max(raw, 0.05) * 0.8, 0.0, 1.0), uFootage) * shade;
+  vec3 ink = mix(uInk, clamp(cellColor / max(raw, 0.05) * 0.8, 0.0, 1.0), uFootage) * shade * (1.0 + band * uSweepBand.z);
   float orig = 1.0 - uEffect;
   vec3 under = footage(q) * orig;
   float underA = max(orig, uBacking);
@@ -208,14 +311,27 @@ void main(){
 }
 `;
 
-let refresh = () => {};
+const refreshers = new Set();
 
 /* Re-applies `params`. */
 export function update() {
-  refresh();
+  refreshers.forEach((refresh) => refresh());
 }
 
 export function init() {
+  createAsciiLayer({
+    params,
+    layer: 'ascii',
+    side: -1, // above the sweep front only: the sweep takes over her figure below it
+    level: () => driveLevel(params.drive, 'ascii'),
+    touch: () => (params.touchOn === true ? faceTouchSignal.level : 0),
+  });
+}
+
+/* One ASCII layer over the hero: its own canvas and settings (`params`, shaped as this module's),
+   named by `layer` (data-layer), strength from `level()` (0 to 1), face touch from `touch()`,
+   and `side` the sweep front's side it shows on (1 below, -1 above, 0 ignores it). */
+export function createAsciiLayer(config) {
   const container = document.querySelector('.intro-video-container');
   const video = container?.querySelector('video');
   if (!container || !video) return;
@@ -225,15 +341,18 @@ export function init() {
   if (!gl) return;
   // The program compiles in the background (core/gl-programs.js); the layer starts once it's done.
   whenProgramsDone(gl, [startProgram(gl, vertexSource, fragmentSource)], ([program]) => {
-    if (program) build({ container, video, canvas, gl, program });
+    if (program) build({ container, video, canvas, gl, program, ...config });
   }, gsap.ticker);
 }
 
-function build({ container, video, canvas, gl, program }) {
+function build({ container, video, canvas, gl, program, params, layer, side, level: levelOf, touch: touchOf }) {
+  // A setting with the face touch's amount added: `params[key] + touch * params[amount]`.
+  let touch = 0;
+  const touched = (key, amount) => (Number(params[key]) || 0) + touch * (Number(params[amount]) || 0);
   gl.useProgram(program);
   const uniform = Object.fromEntries(['uVideo', 'uAtlas', 'uRes', 'uCell', 'uCover', 'uStacked', 'uCount', 'uBlack',
     'uWhite', 'uGamma', 'uInvert', 'uCutoff', 'uDim', 'uDimLevel', 'uFlicker', 'uRate', 'uTime', 'uEffect', 'uMode',
-    'uDither', 'uDotSize', 'uDotRound', 'uDotScale', 'uMask', 'uBacking', 'uFootage', 'uMatte', 'uInk']
+    'uDither', 'uDotSize', 'uDotRound', 'uDotScale', 'uMask', 'uBacking', 'uFootage', 'uMatte', 'uInk', 'uSweep', 'uSweepBand', 'uDepth', 'uDepthEdge', 'uBreak', 'uBreak2']
     .map((name) => [name, gl.getUniformLocation(program, name)]));
   gl.uniform1i(uniform.uVideo, 0);
   gl.uniform1i(uniform.uAtlas, 1);
@@ -288,23 +407,24 @@ function build({ container, video, canvas, gl, program }) {
   // Same box as the video. Above the picture, field and bitmap canvases; the grain (added after)
   // and the dark overlay stay on top.
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.dataset.layer = 'ascii';
+  canvas.dataset.layer = layer;
   Object.assign(canvas.style, {
     position: 'absolute',
-    inset: '0 0 90px 0',
+    inset: '0',
     width: '100%',
-    height: 'calc(100% - 90px)',
+    height: '100%',
     pointerEvents: 'none',
     opacity: '0',
   });
   // Above the other picture layers, under the grain (which may have been added first, since each
-  // layer is built when its shader is ready).
-  const below = [...container.querySelectorAll(':scope > canvas:not([data-layer="grain"])')].pop();
+  // layer is built when its shader is ready); the sweeps (pixel, then ASCII) above the face's layer.
+  const skip = layer === 'ascii-sweep' ? '' : ':not([data-layer="ascii-sweep"]):not([data-layer="pixel-sweep"])';
+  const below = [...container.querySelectorAll(`:scope > canvas:not([data-layer="grain"])${skip}`)].pop();
   if (below) below.after(canvas);
   else container.prepend(canvas);
 
   let visible = true;
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(container);
+  observeHero(container, (shown) => { visible = shown; }); // off screen or covered: not drawn
 
   // Frames: copied the moment each seek finishes (while the layer shows), as the bitmap layer does.
   let dirty = true;
@@ -395,6 +515,17 @@ function build({ container, video, canvas, gl, program }) {
     const black = Math.max(0, Number(glitch.matteBlack) || 0);
     gl.uniform2f(uniform.uMatte, black, Math.max(black + 0.01, Number(glitch.matteWhite) || 1));
     gl.uniform3f(uniform.uInk, ...hexColor(params.color));
+    const front = sweep.on && isStacked ? side : 0;
+    gl.uniform4f(uniform.uSweep, sweep.front, Math.max(1e-4, sweep.soft), sweep.ragged, front);
+    gl.uniform3f(uniform.uSweepBand, sweep.band, still ? 0 : sweep.flicker, sweep.glow);
+    gl.uniform4f(uniform.uDepth, clamp(params.depthMix, 0, 1), clamp(params.depthBlack, 0, 1),
+      clamp(params.depthWhite, 0, 1), params.depthInvert === true ? 1 : 0);
+    gl.uniform2f(uniform.uDepthEdge, clamp(params.depthEdge, 0, 1), Math.max(0, Number(params.depthEdgeGain) || 0));
+    // Breaking up her outline grows with the sweep by breakGrow (0 always full).
+    const grow = clamp(params.breakGrow, 0, 1);
+    const breakAmount = clamp(params.breakAmount, 0, 1) * (1 - grow + grow * (sweep.on ? sweep.progress : 1));
+    gl.uniform4f(uniform.uBreak, breakAmount, clamp(params.breakReach, 0.001, 0.3), clamp(params.breakScatter, 0, 0.5), clamp(params.breakDrop, 0, 1));
+    gl.uniform3f(uniform.uBreak2, Math.max(1, Math.round(Number(params.breakBlock) || 1)), still ? 0 : Math.max(0, Number(params.breakRate) || 0), clamp(params.breakDebris, 0, 1));
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
@@ -410,8 +541,13 @@ function build({ container, video, canvas, gl, program }) {
   let time = 0;
   gsap.ticker.add((tickTime, deltaTime) => {
     time += Math.min(deltaTime / 1000, 0.1);
-    const level = params.on === true && !lost ? driveLevel(params.drive, 'ascii') : 0;
-    touch = params.on === true && params.touchOn === true && !reducedMotion.matches ? faceTouchSignal.level : 0;
+    const level = params.on === true && !lost ? levelOf() : 0;
+    touch = params.on === true && !reducedMotion.matches ? touchOf?.() || 0 : 0;
+    // The face's layer is gone once the sweep's front is past the top of the picture.
+    if (side < 0 && sweep.on && sweep.front > 1 + sweep.soft + sweep.ragged * 1.5) {
+      if (shown !== 0) { canvas.style.opacity = '0'; shown = 0; }
+      return;
+    }
     const opacity = Math.round(clamp(level * clamp(params.opacity, 0, 1) + touch * (Number(params.touchOpacity) || 0), 0, 1) * 1000) / 1000;
     if (opacity !== shown) {
       canvas.style.opacity = String(opacity);
@@ -422,8 +558,9 @@ function build({ container, video, canvas, gl, program }) {
     if (hasFrame) draw(time);
   });
 
-  refresh = () => {
+  const refresh = () => {
     canvas.style.mixBlendMode = params.blend;
   };
+  refreshers.add(refresh);
   refresh();
 }

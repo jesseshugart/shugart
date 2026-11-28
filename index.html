@@ -90,12 +90,15 @@
             <video id="myVideo" src="./assets/video/Futuristic-Gaze-1600-scrub.mp4" preload="auto" playsinline muted></video>
         </div>
 
-        <span class="hero-line hero-line--left" aria-hidden="true"></span>
-        <span class="hero-line hero-line--right" aria-hidden="true"></span>
-
         <div class="scroll-indicator" aria-hidden="true">
             <span class="scroll-indicator__dot"></span>
         </div>
+    </div>
+    <!-- The hero's side lines, on a layer of their own that follows the hero (modules/hero-lines.js)
+         above the section that rises over it, so that section never covers them. -->
+    <div class="hero-lines" aria-hidden="true">
+        <span class="hero-line hero-line--left"></span>
+        <span class="hero-line hero-line--right"></span>
     </div>
     <!-- Introduction content about me -->
     <section class="about__Jesse">
