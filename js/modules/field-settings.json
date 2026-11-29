@@ -142,7 +142,30 @@
     "idleSpeed": 0.25,
     "lineColor": "#2e2e2e",
     "redColor": "#bb3838",
-    "opacity": 1
+    "opacity": 1,
+    "bgColor": "#0a0a0b",
+    "bgOpacity": 0,
+    "gradOpacity": 0,
+    "gradType": "linear",
+    "gradColor1": "#0b0b0b",
+    "gradAlpha1": 1,
+    "gradColor2": "#2a1414",
+    "gradAlpha2": 1,
+    "gradAngle": 90,
+    "gradStart": 0,
+    "gradEnd": 172,
+    "gradX": 0.5,
+    "gradY": 0.5,
+    "gradRadius": 0.6,
+    "gradStretch": 1,
+    "gradDither": 1,
+    "gradDitherType": "interleaved",
+    "gradDitherAnimate": true,
+    "gradGrain": 0,
+    "gradGrainSize": 1,
+    "gradGrainAnimate": true,
+    "gradEase": "linear",
+    "gradSpace": "srgb"
   },
   "keyframes": {
     "1-before": {
@@ -414,7 +437,11 @@
         "redColor": "#bb3838",
         "opacity": 1,
         "patLength": 1,
-        "lengthMin": 0.25
+        "lengthMin": 0.25,
+        "bgColor": "#0a0a0b",
+        "gradAngle": 90,
+        "gradEnd": 172,
+        "gradOpacity": 0
       }
     },
     "intro-after": {
