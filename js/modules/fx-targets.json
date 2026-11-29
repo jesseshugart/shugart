@@ -23,7 +23,7 @@
       "mask": "everywhere"
     },
     "bitmap": {
-      "on": true,
+      "on": false,
       "drive": "in view",
       "opacity": 0.29,
       "blend": "soft-light",

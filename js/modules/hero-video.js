@@ -180,12 +180,17 @@ export const params = {
   // until the very last moment), then scrolls away while the rest plays.
   scrollPin: 1, // viewport heights of scroll the hero stays pinned for (0: no pin)
   scrollOut: 0.25, // after the pin, share of the hero's height scrolled away before the last frame (her eyes near the top edge)
+  // Plays on into the parallax (Jesse: her last look, turning to the camera and looking down,
+  // should pair with the scroll, not get ahead of it): with a hold, the footage's scroll range
+  // runs past the hold's end by this share of the hero's height scrolled (0.5: the last frame as
+  // the cover line is halfway up the hero), the whole range mapped through scrollEase.
+  scrollIntoParallax: 0.5,
   // Parallax, Jesse's case study header (old app.js, .imgDisplay): the hero box scrolls with the
   // page and the picture inside it moves down: yPercent 40 of a picture 130% of the box's height,
   // from the box's top at the screen's bottom to its bottom at the screen's top, ease none, scrub
   // true. Here only the part after the pin runs (the hero starts at the top), at the same rate.
   parallaxOn: true,
-  parallaxYPercent: 53, // how far the picture moves over that range, % of its own height (old: 40)
+  parallaxYPercent: 96, // how far the picture moves over that range, % of its own height (old: 40)
   parallaxPicture: 1.3, // the picture's height as a share of the box's (old: 130%)
   // The black section's crawl (Jesse): during the hold it creeps up at this share of the scroll's
   // speed (0 waits still), over the picture's bottom; after the hold it rises at nearly full speed,
@@ -1178,7 +1183,7 @@ export function init() {
     };
     let scrollKey = '';
     const makeScrollTrigger = () => {
-      const key = `${params.scrollOn !== false}|${params.scrollPin}|${params.scrollOut}|${params.parallaxOn}|${params.parallaxYPercent}|${params.parallaxPicture}|${params.scrollFaceLead}`;
+      const key = `${params.scrollOn !== false}|${params.scrollPin}|${params.scrollOut}|${params.scrollIntoParallax}|${params.parallaxOn}|${params.parallaxYPercent}|${params.parallaxPicture}|${params.scrollFaceLead}`;
       if (key === scrollKey) return;
       const first = scrollKey === '';
       scrollKey = key;
@@ -1218,10 +1223,13 @@ export function init() {
       scrollTrigger = ScrollTrigger.create({
         trigger: pinTrigger ? pinTrigger.spacer || hero.parentElement : hero,
         start: 'top top',
-        // With a hold, the head turn ends exactly as it ends (she is in position before the
-        // parallax). Without one, it plays on while the hero scrolls away, until the picture
-        // itself has travelled scrollOut (her eyes near the top edge).
-        end: () => `+=${pinLength() > 0 ? pinLength() : scrollForTravel(Math.max(0, Number(params.scrollOut) || 0)) * hero.offsetHeight}`,
+        // With a hold, the head turn runs over the hold and on into the parallax by
+        // scrollIntoParallax of the hero's height (0: it ends as the hold does). Without one, it
+        // plays on while the hero scrolls away, until the picture itself has travelled scrollOut
+        // (her eyes near the top edge).
+        end: () => `+=${pinLength() > 0
+          ? pinLength() + Math.max(0, Number(params.scrollIntoParallax) || 0) * hero.offsetHeight
+          : scrollForTravel(Math.max(0, Number(params.scrollOut) || 0)) * hero.offsetHeight}`,
         refreshPriority: 1,
         onUpdate: (self) => {
           scrollProgress = self.progress;

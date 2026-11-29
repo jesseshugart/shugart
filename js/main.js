@@ -14,6 +14,7 @@ import { init as initBitmapLayer } from './modules/bitmap-layer.js';
 import { init as initAsciiLayer } from './modules/ascii-layer.js';
 import { init as initAsciiSweep } from './modules/ascii-sweep.js';
 import { init as initPixelSweep } from './modules/pixel-sweep.js';
+import { init as initCoverDissolve } from './modules/cover-dissolve.js';
 import { init as initFxTargets } from './modules/fx-targets.js';
 import { init as initGlass } from './modules/glass.js';
 import { init as initHeroNoise } from './modules/hero-noise.js';
@@ -49,6 +50,7 @@ initBitmapLayer(); // likewise, and after the field so its canvas stacks above i
 initAsciiLayer(); // likewise, above the bitmap layer
 initAsciiSweep(); // the hold's sweep: her figure turned to glyphs from the bottom up, above the ASCII layer
 initPixelSweep(); // the hold's block sweep and blur, under the ASCII sweep
+initCoverDissolve(); // the band of character cells along the top edge of the cover rising over the hero
 initGlass(); // the lens blur as glass on any element marked data-glass; after hero-glitch, which draws it over the hero
 initFxTargets(); // effects on any element marked data-fx; after hero-glitch, whose drives it reads
 initHeroNoise();

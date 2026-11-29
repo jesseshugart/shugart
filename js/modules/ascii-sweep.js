@@ -38,6 +38,14 @@ export const params = {
   sweepBand: 0.095, // the live band's height along the front
   sweepFlicker: 0.53, // 0 to 1; share of the band's cells scrambling through the ramp
   sweepGlow: 2.8, // extra ink brightness on the band (0 none)
+  // Expand (Jesse, as on the cover dissolve: the front widens over the course of the sweep): its
+  // live band, softness and raggedness are multiplied from 1 as it starts covering her up to
+  // `expand` once it is past her head, along expandEase; the three switches choose which widen.
+  expand: 1,
+  expandEase: 'power1.in',
+  expandBand: true,
+  expandSoft: true,
+  expandRagged: true,
   // The glyphs (as in ascii-layer.js).
   drive: 'always',
   opacity: 0.28,
@@ -93,9 +101,14 @@ export function init() {
     const soft = Math.max(0, Number(params.sweepSoft) || 0);
     const ragged = Math.max(0, Number(params.sweepRagged) || 0);
     const band = Math.max(0, Number(params.sweepBand) || 0);
-    // Below the picture at 0 (nothing converted), past its top at 1 (all of her).
+    // Expand: each width's factor at the end of the sweep (see expand).
+    const grow = Math.max(0, Number(params.expand) || 1);
+    const endSoft = params.expandSoft === false ? 1 : grow;
+    const endRagged = params.expandRagged === false ? 1 : grow;
+    // Below the picture at 0 (nothing converted), past its top at 1 (all of her), with the widths
+    // as they are at each end.
     const low = -(soft + band + ragged * 1.5);
-    const high = 1 + soft + ragged * 1.5;
+    const high = 1 + soft * endSoft + ragged * endRagged * 1.5;
     const from = Number(params.sweepFrom) || 0;
     const to = Math.max(from + 0.001, Number(params.sweepTo) || 1);
     let ease = gsap.parseEase(params.sweepEase || 'none');
@@ -116,13 +129,20 @@ export function init() {
       catchUp: Math.max(0, Number(params.sweepCatchUp) || 0),
       accel: Math.max(0, Number(params.sweepAccel) || 0),
     });
+    // The widths now, from the front's own progress (1 at its start, `expand` at its end).
+    let expandEase = gsap.parseEase(params.expandEase || 'none');
+    if (typeof expandEase !== 'function') expandEase = (x) => x;
+    const widen = 1 + (grow - 1) * expandEase(Math.min(1, Math.max(0, (front - low) / (high - low))));
+    const softNow = soft * (params.expandSoft === false ? 1 : widen);
+    const raggedNow = ragged * (params.expandRagged === false ? 1 : widen);
+    const bandNow = band * (params.expandBand === false ? 1 : widen);
     const p = Math.min(1, Math.max(0, (front - low) / (high - low)));
     sweep.on = params.on === true && (hold.progress > 0 || front > low + 0.001);
     sweep.front = front;
     sweep.progress = p;
-    sweep.soft = soft;
-    sweep.ragged = ragged;
-    sweep.band = band;
+    sweep.soft = softNow;
+    sweep.ragged = raggedNow;
+    sweep.band = bandNow;
     sweep.flicker = Math.min(1, Math.max(0, Number(params.sweepFlicker) || 0));
     sweep.glow = Math.max(0, Number(params.sweepGlow) || 0);
   });

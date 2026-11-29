@@ -50,6 +50,14 @@ export const params = {
   sweepSpeed: 0,
   sweepCatchUp: 0.3,
   sweepAccel: 0.2,
+  // Expand (Jesse, as on the cover dissolve: the front widens over the course of the sweep): its
+  // live band, softness and raggedness are multiplied from 1 as it starts covering her up to
+  // `expand` once it is past her head, along expandEase; the three switches choose which widen.
+  expand: 1,
+  expandEase: 'power1.in',
+  expandBand: true,
+  expandSoft: true,
+  expandRagged: true,
   sweepSoft: 0.052, // share of the hero's height
   sweepRagged: 0.104, // how far columns of blocks run ahead or behind, share of the height
   sweepBand: 0.08, // the live band's height along the front
@@ -229,15 +237,20 @@ export function init() {
   if (!container || !video) return;
 
   // The front, each tick (before the layer draws).
-  const state = { on: false, front: -1 };
+  const state = { on: false, front: -1, soft: 0, ragged: 0, band: 0 };
   const travel = createChase(-1);
   gsap.ticker.add((tickTime, deltaMs) => {
     const soft = Math.max(0, Number(params.sweepSoft) || 0);
     const ragged = Math.max(0, Number(params.sweepRagged) || 0);
     const band = Math.max(0, Number(params.sweepBand) || 0);
-    // Below the picture at 0 (nothing converted), past its top at 1 (all of her).
+    // Expand: each width's factor at the end of the sweep (see expand).
+    const grow = Math.max(0, Number(params.expand) || 1);
+    const endSoft = params.expandSoft === false ? 1 : grow;
+    const endRagged = params.expandRagged === false ? 1 : grow;
+    // Below the picture at 0 (nothing converted), past its top at 1 (all of her), with the widths
+    // as they are at each end.
     const low = -(soft + band + ragged * 1.5);
-    const high = 1 + soft + ragged * 1.5;
+    const high = 1 + soft * endSoft + ragged * endRagged * 1.5;
     const from = Number(params.sweepFrom) || 0;
     const to = Math.max(from + 0.001, Number(params.sweepTo) || 1);
     let ease = gsap.parseEase(params.sweepEase || 'none');
@@ -258,8 +271,18 @@ export function init() {
       catchUp: Math.max(0, Number(params.sweepCatchUp) || 0),
       accel: Math.max(0, Number(params.sweepAccel) || 0),
     });
+    // The widths now, from the front's own progress (1 at its start, `expand` at its end).
+    let expandEase = gsap.parseEase(params.expandEase || 'none');
+    if (typeof expandEase !== 'function') expandEase = (x) => x;
+    const widen = 1 + (grow - 1) * expandEase(Math.min(1, Math.max(0, (front - low) / (high - low))));
+    const softNow = soft * (params.expandSoft === false ? 1 : widen);
+    const raggedNow = ragged * (params.expandRagged === false ? 1 : widen);
+    const bandNow = band * (params.expandBand === false ? 1 : widen);
     state.on = params.on === true && front > low + 0.001;
     state.front = front;
+    state.soft = softNow;
+    state.ragged = raggedNow;
+    state.band = bandNow;
   });
 
   const canvas = document.createElement('canvas');
@@ -344,8 +367,9 @@ function build({ container, video, canvas, gl, program, state }) {
     gl.uniform1f(uniform.uStacked, stacked ? 1 : 0);
     gl.uniform1f(uniform.uTime, still ? 0 : time);
     gl.uniform1f(uniform.uRatio, ratio);
-    gl.uniform4f(uniform.uFront, state.front, Math.max(1e-4, clamp(params.sweepSoft, 0, 0.2)), clamp(params.sweepRagged, 0, 0.3), 1);
-    gl.uniform2f(uniform.uBand, clamp(params.sweepBand, 0, 0.5), clamp(params.bandGlow, 0, 4));
+    // The widths as expanded this tick (see expand).
+    gl.uniform4f(uniform.uFront, state.front, Math.max(1e-4, clamp(state.soft, 0, 0.6)), clamp(state.ragged, 0, 0.9), 1);
+    gl.uniform2f(uniform.uBand, clamp(state.band, 0, 1.5), clamp(params.bandGlow, 0, 4));
     gl.uniform4f(uniform.uBlocks, Math.max(1, Number(params.blockMin) || 6) * ratio, Math.round(clamp(params.blockLevels, 1, 7)),
       clamp(params.blockSplit, 0, 1), still ? 0 : Math.max(0, Number(params.blockRate) || 0));
     gl.uniform4f(uniform.uWave, clamp(params.frontBig, 0, 1), clamp(params.frontReach, 0.001, 1), clamp(params.waveAmount, 0, 1), clamp(params.waveLength, 0.01, 1));
