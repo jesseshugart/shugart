@@ -14,6 +14,11 @@ import { gsap } from '../core/setup.js';
 import { createChase } from '../core/chase.js';
 import { createAsciiLayer, sweep, update as updateAscii } from './ascii-layer.js';
 import { heroHold as hold, heroReturn } from './hero-video.js';
+import { params as glitch, heroFit, stackPane, STACK_FILE } from './hero-glitch.js';
+
+/* Which channel of the stacked file's mattes pane each 'inside' mask reads (red her figure, green
+   her face, blue the glass); the 'outside' masks and 'everywhere' have no extent of their own. */
+const MASK_CHANNELS = { 'inside the glass': 2, 'inside her face': 1, 'inside her': 0 };
 
 export const params = {
   on: true,
@@ -26,12 +31,18 @@ export const params = {
   // sweepTo says (it can run on past the hold); 'markers' runs from sweepFrom to sweepTo.
   sweepRate: 'scroll distance',
   sweepDistance: 1.05,
+  // Travel range (2026-11-29, Jesse: limit it to the mask's height): 'the mask' runs the front from
+  // just below the mask (Glyphs > Where, an 'inside' one) to just above it, read from the footage
+  // on the current frame, so all of the scroll goes into crossing it; 'whole picture' from below
+  // the picture to above it. sweepRangeEase is the seconds the range takes to follow her as she moves.
+  sweepRange: 'the mask',
+  sweepRangeEase: 0.25,
   // Travel (Jesse: the markers set where the front should be; these set how it gets there):
   // it moves toward that place at most sweepSpeed picture heights a second (0: no limit), settles
   // onto it over sweepCatchUp seconds (an ease out), and changes speed over sweepAccel seconds (an
   // ease in). All 0: it follows the scroll exactly.
-  sweepSpeed: 4.75,
-  sweepCatchUp: 0.15,
+  sweepSpeed: 1.5,
+  sweepCatchUp: 0.2,
   sweepAccel: 0,
   sweepSoft: 0.053, // the front's softness, share of the hero's height
   sweepRagged: 0.042, // how far columns step ahead or behind, share of the hero's height
@@ -50,7 +61,7 @@ export const params = {
   drive: 'always',
   opacity: 0.28,
   blend: 'luminosity',
-  mask: 'inside her', // her whole figure
+  mask: 'inside the glass', // her whole figure
   backing: 0.39, // black behind the glyphs, so she is only glyphs where the front has passed
   effect: 1,
   chars: '.─┼█',
@@ -97,6 +108,63 @@ export function update() {
 export function init() {
   // The front, written before the layers draw (this tick is added first; theirs once compiled).
   const travel = createChase(-1);
+
+  // The mask's extent (see sweepRange), read from a small copy of the mattes pane whenever a new
+  // frame is on screen, in shares of the picture canvas's height from the bottom; eased.
+  const video = document.querySelector('.intro-video-container video');
+  const COPY_W = 160;
+  const COPY_H = 72;
+  const copy = document.createElement('canvas');
+  copy.width = COPY_W;
+  copy.height = COPY_H;
+  const copyContext = copy.getContext('2d', { willReadFrequently: true });
+  let copiedTime = -1;
+  let copiedMask = '';
+  let extent = null; // { lo, hi } in the pane (from the bottom), from the last frame read
+  let range = null; // the eased range on the canvas
+  if (video) video.addEventListener('seeked', () => { copiedTime = -1; });
+  const readExtent = () => {
+    const channel = MASK_CHANNELS[params.mask];
+    if (channel === undefined || !video || !copyContext || !video.currentSrc.includes(STACK_FILE)) { extent = null; return; }
+    if (video.readyState < 2 || video.seeking) return;
+    if (video.currentTime === copiedTime && params.mask === copiedMask) return;
+    const pane = stackPane(video, 1);
+    copyContext.drawImage(video, pane.x, pane.y, pane.width, pane.height, 0, 0, COPY_W, COPY_H);
+    const px = copyContext.getImageData(0, 0, COPY_W, COPY_H).data;
+    // The glass reads through its matte's black and white points, as the layers do.
+    const black = channel === 2 ? Math.max(0, Number(glitch.matteBlack) || 0) * 255 : 0;
+    const white = channel === 2 ? Math.max(black / 255 + 0.01, Number(glitch.matteWhite) || 1) * 255 : 255;
+    const cut = black + (white - black) * 0.5;
+    let top = -1;
+    let bottom = -1;
+    for (let y = 0; y < COPY_H; y++) {
+      for (let x = 0; x < COPY_W; x++) {
+        if (px[(y * COPY_W + x) * 4 + channel] > cut) {
+          if (top < 0) top = y;
+          bottom = y;
+          break;
+        }
+      }
+    }
+    copiedTime = video.currentTime;
+    copiedMask = params.mask;
+    extent = top < 0 ? null : { lo: 1 - (bottom + 1) / COPY_H, hi: 1 - top / COPY_H };
+  };
+  // The extent on the picture canvas: pane v (from the bottom) to the canvas, through the cover fit.
+  const maskRange = (dt) => {
+    if (params.sweepRange !== 'the mask') { range = null; return null; }
+    readExtent();
+    const canvas = document.querySelector('.intro-video-container > canvas[data-layer="ascii-sweep"]');
+    if (!extent || !canvas || !canvas.width || !video.videoWidth) return range;
+    const pane = stackPane(video, 0);
+    const coverY = heroFit(canvas, pane.width, pane.height).cover[1];
+    const lo = (extent.lo - 0.5) / coverY + 0.5;
+    const hi = (extent.hi - 0.5) / coverY + 0.5;
+    const ease = Math.max(0, Number(params.sweepRangeEase) || 0);
+    const k = !range || ease <= 0 ? 1 : 1 - Math.exp(-dt / ease);
+    range = range ? { lo: range.lo + (lo - range.lo) * k, hi: range.hi + (hi - range.hi) * k } : { lo, hi };
+    return range;
+  };
   gsap.ticker.add((tickTime, deltaMs) => {
     const soft = Math.max(0, Number(params.sweepSoft) || 0);
     const ragged = Math.max(0, Number(params.sweepRagged) || 0);
@@ -107,8 +175,10 @@ export function init() {
     const endRagged = params.expandRagged === false ? 1 : grow;
     // Below the picture at 0 (nothing converted), past its top at 1 (all of her), with the widths
     // as they are at each end.
-    const low = -(soft + band + ragged * 1.5);
-    const high = 1 + soft * endSoft + ragged * endRagged * 1.5;
+    // From below the bottom to past the top of the picture, or of the mask (see sweepRange).
+    const span = maskRange(Math.min(0.1, Math.max(0, (deltaMs || 0) / 1000)));
+    const low = (span ? span.lo : 0) - (soft + band + ragged * 1.5);
+    const high = (span ? span.hi : 1) + soft * endSoft + ragged * endRagged * 1.5;
     const from = Number(params.sweepFrom) || 0;
     const to = Math.max(from + 0.001, Number(params.sweepTo) || 1);
     let ease = gsap.parseEase(params.sweepEase || 'none');

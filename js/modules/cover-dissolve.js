@@ -44,7 +44,7 @@ export const params = {
   on: true,
   // The band (shares of the hero's height).
   spreadAbove: 0.29, // how far it reaches above the edge, over the picture
-  spreadBelow: 0.12, // and below it, into the cover
+  spreadBelow: 0.08, // and below it, into the cover
   scatterIntensity: 0.1, // how ragged its edges are
   solidCoreRadius: 0.025, // half the height of its solid middle
   minScatterAtCenter: 0.15, // how ragged it still is there

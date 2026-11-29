@@ -209,8 +209,8 @@ export const params = {
   // (topGlide seconds, topGlideEase), the scroll locked meanwhile.
   topTakeoverOn: true,
   topTakeoverAt: 0, // Jesse: as the cover line first touches the indicator
-  topGlide: 1.2,
-  topGlideEase: 'power2.inOut',
+  topGlide: 1.25,
+  topGlideEase: 'power1.inOut',
   // On the way up (Jesse: the sweep should play back as she comes into view, not stay up until
   // the hold): the sweeps scrub back with the cover line, from all of her while she is covered to
   // sweepReturnLeft of the sweep left on her as the line reaches the takeover mark; from there they
@@ -241,11 +241,23 @@ export const params = {
   scrollFaceAtTop: true,
   scrollFaceJump: true, // Jesse: from scrollFaceFrom (looking to her side), so the way up captures her whole turn to the camera
   scrollFaceFrom: 120, // frame she starts from, hidden (scrollFaceJump only)
-  scrollFaceTo: 264, // frame she reaches (facing the viewer) as the scroll lets go
+  scrollFaceTo: 274, // frame she reaches (facing the viewer) as the scroll lets go
   scrollFaceLead: 0.07, // hero heights of scroll before she comes into view where the scrub starts (about 10 frames)
-  scrollFaceEase: 'power2.out', // how the reveal maps onto those frames
-  scrollFaceHold: 1.4, // seconds she holds facing the viewer before the idle drift takes over
+  scrollFaceEase: 'power1.out', // how the reveal maps onto those frames
+  scrollFaceHold: 0.1, // seconds she holds facing the viewer before turning away (Jesse; was 1.4, then 1, then 0)
+  // Then she turns away (2026-11-29, Jesse): from facing the viewer back to her side profile,
+  // scrollFaceAwayTo, at scrollFaceAwaySpeed (1 natural speed), with nothing the cursor does able
+  // to interrupt it; scrolling still takes her over from the frame she is on. At that frame the
+  // idle drift takes over at once (and the cursor, as before). Off: the idle drift after the hold.
+  scrollFaceAwayOn: true,
+  scrollFaceAwayTo: 120,
+  scrollFaceAwaySpeed: 1.25,
   scrollBackAccel: 0.52, // seconds the playback takes to ease in from a standstill on the way up
+  // Easing into the facing frame (2026-11-29, Jesse: she came to an abrupt halt on scrollFaceTo):
+  // on the way up her speed is the distance still to go over scrollBackSettle seconds, with no
+  // floor (scrollMinSpeed kept her at natural speed until she arrived), so she slows to a stop;
+  // at the top the release carries her speed into its ease out. 0: the old behaviour.
+  scrollBackSettle: 0.95,
   scrollHomeSpeed: 1, // after letting go, average speed back to where she was before the scroll (video s per s)
   scrollHomeEase: 'power2.out', // its ease (she is already moving backward when it starts)
 };
@@ -590,6 +602,7 @@ export function init() {
     // `speed` is the signed playback speed; `returned` stays set after letting go until the page
     // scrolls down again.
     let scrollProgress = 0;
+    let turningAway = false; // the way up's turn away is playing (see scrollFaceAwayOn): the cursor can't interrupt it
     const scroll = { active: false, anchor: 0, velocity: 0, eased: 0, reached: 0, speed: 0, start: 0, back: null, returned: false };
     const scrollEndTime = () => Math.min(parseTimecode(params.scrollTo) ?? Infinity, (lastFrame() + 0.5) / FPS);
     const scrollWanted = () => params.scrollOn !== false && scrollProgress > 0.0005 && started && !menuOpen
@@ -676,7 +689,11 @@ export function init() {
       // gentler on the way up: scrollBackAccel).
       const top = Math.max(0.1, Number(params.scrollMaxSpeed) || 8);
       const low = Math.min(top, Math.max(0, Number(params.scrollMinSpeed ?? 1)));
-      const size = Math.min(top, Math.max(low, Math.abs(distance) * Math.max(0.1, Number(params.scrollGain) || 4)));
+      // On the way up, with a settle, she slows to a stop on the frame (no floor; see scrollBackSettle).
+      const settle = scroll.back ? Math.max(0, Number(params.scrollBackSettle) || 0) : 0;
+      const size = settle > 0
+        ? Math.min(top, Math.abs(distance) / settle)
+        : Math.min(top, Math.max(low, Math.abs(distance) * Math.max(0.1, Number(params.scrollGain) || 4)));
       const wanted = Math.sign(distance) * size;
       const accel = Math.max(0, Number(scroll.back ? params.scrollBackAccel : params.scrollAccel) || 0);
       scroll.speed += (wanted - scroll.speed) * (accel > 0 ? 1 - Math.exp(-dt / accel) : 1);
@@ -701,6 +718,7 @@ export function init() {
     const releaseScroll = (home = false) => {
       if (!scroll.active) return;
       const back = scroll.back;
+      const leaving = Math.abs(scroll.velocity || 0); // her speed as the scroll lets go
       stopScroll();
       scroll.returned = scrollProgress > 0.0005; // stays let go until the page scrolls down
       if (home === 'face' && back) {
@@ -711,9 +729,23 @@ export function init() {
         beginMove(playhead.time, to);
         tween = gsap.timeline({ onComplete: () => { tween = null; startFollow(); } });
         if (distance >= 0.5 / FPS) {
-          tween.to(playhead, { time: to, duration: distance, ease: 'power2.out', onUpdate: seek });
+          // Carries on at the speed she had and eases out onto the frame (power2.out starts at twice
+          // the average speed), so the hand-off at the top never restarts her.
+          const settleBack = Math.max(0, Number(params.scrollBackSettle) || 0);
+          const duration = settleBack > 0
+            ? Math.min(4, Math.max(0.15, (2 * distance) / Math.max(leaving, 0.05)))
+            : distance;
+          tween.to(playhead, { time: to, duration, ease: 'power2.out', onUpdate: seek });
         }
         tween.to({}, { duration: hold });
+        // The turn away (scrollFaceAwayOn): back to her side profile, uninterrupted by the cursor.
+        const away = parseTimecode(params.scrollFaceAwayTo);
+        if (params.scrollFaceAwayOn !== false && away !== null && Math.abs(away - to) >= 0.5 / FPS) {
+          const speed = Math.max(0.05, Number(params.scrollFaceAwaySpeed) || 1);
+          tween.call(() => { turningAway = true; beginMove(to, away); });
+          tween.to(playhead, { time: away, duration: Math.abs(away - to) / speed, ease: 'none', onUpdate: seek });
+          tween.call(() => { turningAway = false; });
+        }
         return;
       }
       const distance = Math.abs(playhead.time - scroll.anchor);
@@ -768,6 +800,7 @@ export function init() {
       if (scroll.active || !scrollWanted()) return;
       if (tween) tween.kill();
       tween = null;
+      turningAway = false; // scrolling takes her over, the turn away included
       stopFollow();
       endSteer();
       hovering = false; // a hover in progress is dropped, not played back
@@ -786,6 +819,7 @@ export function init() {
     };
 
     const startFollow = () => {
+      turningAway = false;
       if (frameLock.frame !== null) return;
       if (scrollWanted()) { enterScroll(); return; }
       tween = null;
@@ -867,6 +901,7 @@ export function init() {
       if (frameLock.frame !== null) return;
       endSteer();
       if (tween) tween.kill();
+      turningAway = false;
       stopFollow();
       stopScroll();
       mode = 'held';
@@ -1388,7 +1423,7 @@ export function init() {
     // (trigger off, awakening, menu open) must not move the playhead on leaving.
     let hovering = false;
     let pointerOver = false; // the pointer is on the indicator, whether or not a hover is running
-    const hoverAllowed = () => params.hoverTriggerOn !== false && started && !menuOpen && mode !== 'awaken' && mode !== 'preview' && mode !== 'scroll';
+    const hoverAllowed = () => params.hoverTriggerOn !== false && started && !menuOpen && mode !== 'awaken' && mode !== 'preview' && mode !== 'scroll' && !turningAway;
 
     // The hover's own moves: constant natural speed with a steady brake (see steadyMove), at the
     // hover speeds, not the menu rewind's faster, launch-fast jump. Ends when the target frame

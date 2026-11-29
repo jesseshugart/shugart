@@ -65,7 +65,7 @@ export const params = {
   up: 128, upX: 5.9, upY: 4.7, upOn: true, upClean: '',
   angle: 260, angleX: 82.7, angleY: 18.8, angleOn: true, angleClean: '',
   turn: 264, turnX: 67.8, turnY: 47.7, turnOn: true, turnClean: '',
-  pose6: 264, pose6X: 50, pose6Y: 96.4, pose6On: true, pose6Clean: '',
+  pose6: 278, pose6X: 50, pose6Y: 96.4, pose6On: true, pose6Clean: '',
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',

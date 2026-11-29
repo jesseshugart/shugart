@@ -33,7 +33,7 @@ export const PIXEL_WHERE = ['inside her', 'everywhere'];
 export const params = {
   on: false,
   opacity: 1,
-  blend: 'overlay',
+  blend: 'difference',
   // The front: where in the hold it leaves the bottom and passes the top (shares of the hold).
   sweepFrom: 0.4,
   sweepTo: 0.7,
@@ -42,18 +42,18 @@ export const params = {
   // sweepFrom and takes sweepDistance screen heights of scroll to cover her whole figure, whatever
   // sweepTo says (it can run on past the hold); 'markers' runs from sweepFrom to sweepTo.
   sweepRate: 'scroll distance',
-  sweepDistance: 0.3,
+  sweepDistance: 0.35,
   // Travel (Jesse: the markers set where the front should be; these set how it gets there):
   // it moves toward that place at most sweepSpeed picture heights a second (0: no limit), settles
   // onto it over sweepCatchUp seconds (an ease out), and changes speed over sweepAccel seconds (an
   // ease in). All 0: it follows the scroll exactly.
-  sweepSpeed: 0,
+  sweepSpeed: 0.3,
   sweepCatchUp: 0.3,
   sweepAccel: 0.2,
   // Expand (Jesse, as on the cover dissolve: the front widens over the course of the sweep): its
   // live band, softness and raggedness are multiplied from 1 as it starts covering her up to
   // `expand` once it is past her head, along expandEase; the three switches choose which widen.
-  expand: 1,
+  expand: 0.95,
   expandEase: 'power1.in',
   expandBand: true,
   expandSoft: true,
@@ -61,7 +61,7 @@ export const params = {
   sweepSoft: 0.052, // share of the hero's height
   sweepRagged: 0.104, // how far columns of blocks run ahead or behind, share of the height
   sweepBand: 0.08, // the live band's height along the front
-  bandGlow: 0.35, // extra brightness on the band
+  bandGlow: 0.45, // extra brightness on the band
   where: 'inside her', // the blocks: one of PIXEL_WHERE
   // Blocks.
   blockMin: 4, // the smallest block, css px
