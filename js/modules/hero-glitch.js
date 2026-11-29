@@ -761,12 +761,12 @@ export const params = {
   rigLightBlockOn: false, rigLightBlockUseMask: true, // the mouth's light block: never moves, only keeps the lights off
   rigLowerLipUseMask: true, // use its mask file when present (see RIG_MASK_DIR)
   rigLowerLipMove: 'along its direction', rigLowerLipAngle: -102, rigLowerLipAmount: 0.021, rigLowerLipHinge: true,
-  rigCheekOn: true, rigCheekX: 0.408, rigCheekY: 0.444, rigCheekSize: 0.21, rigCheekShape: 0.75, rigCheekRotate: 0, rigCheekReach: 0.255,
+  rigCheekOn: true, rigCheekX: 0.408, rigCheekY: 0.444, rigCheekSize: 0.21, rigCheekShape: 0.75, rigCheekRotate: 0, rigCheekReach: 0.155,
   rigCheekMaskX: -0.006, rigCheekMaskY: 0.059000000000000004, rigCheekMaskScale: 1.1, rigCheekMaskStretch: 1.51, rigCheekMaskRotate: 6, // its mask moved (picture widths, heights; down +), scaled, stretched (height), turned (degrees)
-  rigCheekSpread: 0.5, // touch: how far its movement reaches from where the cursor touches, picture heights (0: the part moves as one)
+  rigCheekSpread: 0.42, // touch: how far its movement reaches from where the cursor touches, picture heights (0: the part moves as one)
   rigCheekDent: 1, // how strongly the touch dent works inside it (0 none)
   rigCheekUseMask: true, // use its mask file when present (see RIG_MASK_DIR)
-  rigCheekMove: 'along its direction', rigCheekAngle: -114, rigCheekAmount: 0.011, rigCheekHinge: false,
+  rigCheekMove: 'along its direction', rigCheekAngle: -114, rigCheekAmount: 0.028, rigCheekHinge: true,
   rigJawOn: true, rigJawX: 0.33, rigJawY: 0.62, rigJawSize: 0.15, rigJawShape: 0.5, rigJawRotate: 0, rigJawReach: 0.25,
   rigJawMaskX: 0, rigJawMaskY: 0, rigJawMaskScale: 1, rigJawMaskStretch: 1, rigJawMaskRotate: 0, // its mask moved (picture widths, heights; down +), scaled, stretched (height), turned (degrees)
   rigJawSpread: 0.2, // touch: how far its movement reaches from where the cursor touches, picture heights (0: the part moves as one)

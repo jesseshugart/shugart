@@ -61,7 +61,10 @@ export const params = {
   drive: 'always',
   opacity: 0.28,
   blend: 'luminosity',
-  mask: 'inside the glass', // her whole figure
+  mask: 'inside the glass', // where it shows (one of ASCII_MASKS)
+  // Scrolling back up (Jesse): the sweep shows here instead of `mask` while the page last scrolled
+  // up ('same as Where' keeps `mask`); the travel range follows it.
+  returnMask: 'inside her',
   backing: 0.39, // black behind the glyphs, so she is only glyphs where the front has passed
   effect: 1,
   chars: '.─┼█',
@@ -108,6 +111,9 @@ export function update() {
 export function init() {
   // The front, written before the layers draw (this tick is added first; theirs once compiled).
   const travel = createChase(-1);
+  // The mask of the moment: returnMask while the page last scrolled up, else Where.
+  const currentMask = () => (heroReturn.returning && params.returnMask && params.returnMask !== 'same as Where'
+    ? params.returnMask : params.mask);
 
   // The mask's extent (see sweepRange), read from a small copy of the mattes pane whenever a new
   // frame is on screen, in shares of the picture canvas's height from the bottom; eased.
@@ -124,10 +130,10 @@ export function init() {
   let range = null; // the eased range on the canvas
   if (video) video.addEventListener('seeked', () => { copiedTime = -1; });
   const readExtent = () => {
-    const channel = MASK_CHANNELS[params.mask];
+    const channel = MASK_CHANNELS[currentMask()];
     if (channel === undefined || !video || !copyContext || !video.currentSrc.includes(STACK_FILE)) { extent = null; return; }
     if (video.readyState < 2 || video.seeking) return;
-    if (video.currentTime === copiedTime && params.mask === copiedMask) return;
+    if (video.currentTime === copiedTime && currentMask() === copiedMask) return;
     const pane = stackPane(video, 1);
     copyContext.drawImage(video, pane.x, pane.y, pane.width, pane.height, 0, 0, COPY_W, COPY_H);
     const px = copyContext.getImageData(0, 0, COPY_W, COPY_H).data;
@@ -147,7 +153,7 @@ export function init() {
       }
     }
     copiedTime = video.currentTime;
-    copiedMask = params.mask;
+    copiedMask = currentMask();
     extent = top < 0 ? null : { lo: 1 - (bottom + 1) / COPY_H, hi: 1 - top / COPY_H };
   };
   // The extent on the picture canvas: pane v (from the bottom) to the canvas, through the cover fit.
@@ -221,6 +227,7 @@ export function init() {
     params,
     layer: 'ascii-sweep',
     side: 1, // below the front
+    mask: currentMask,
     level: () => (sweep.on && sweep.front > -(sweep.soft + sweep.band + sweep.ragged * 1.5) + 0.001 ? 1 : 0),
   });
 }

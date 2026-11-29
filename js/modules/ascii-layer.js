@@ -345,7 +345,7 @@ export function createAsciiLayer(config) {
   }, gsap.ticker);
 }
 
-function build({ container, video, canvas, gl, program, params, layer, side, level: levelOf, touch: touchOf }) {
+function build({ container, video, canvas, gl, program, params, layer, side, level: levelOf, touch: touchOf, mask: maskOf }) {
   // A setting with the face touch's amount added: `params[key] + touch * params[amount]`.
   let touch = 0;
   const touched = (key, amount) => (Number(params[key]) || 0) + touch * (Number(params[amount]) || 0);
@@ -480,7 +480,8 @@ function build({ container, video, canvas, gl, program, params, layer, side, lev
     const paneW = isStacked ? stackPane(video, 0).width : video.videoWidth;
     const paneH = isStacked ? stackPane(video, 0).height : video.videoHeight;
     const { scale } = heroFit(canvas, paneW, paneH);
-    const maskIndex = isStacked ? Math.max(0, ASCII_MASKS.indexOf(params.mask)) : 0;
+    // The mask: `params.mask`, or the layer's own choice of the moment (config `mask()`).
+    const maskIndex = isStacked ? Math.max(0, ASCII_MASKS.indexOf(maskOf ? maskOf() : params.mask)) : 0;
     if (shaper.prepare(videoTex, frameCount, paneW, paneH, h / (paneH * scale), maskTarget(maskIndex))) gl.useProgram(program);
     gl.viewport(0, 0, w, h);
     const cellH = Math.max(3, touched('size', 'touchSize') || 12) * ratio;
