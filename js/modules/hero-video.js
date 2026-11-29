@@ -1187,7 +1187,8 @@ export function init() {
     window.addEventListener('scroll', onPageScroll, { passive: true });
 
     // The hold's progress, shared (heroHold) and announced (`hero:hold`) when it changes.
-    // The section after the hero, which rises over it once the pin ends (see the parallax below).
+    // The section after the hero, which rises over it once the pin ends (see the parallax below):
+    // the statement section (which holds the field carousel).
     const cover = document.querySelector('.statement');
     // During the hold the section beneath is carried along with the hero, so it stays at the
     // picture's bottom edge (Jesse: the hold must not push it down); it is moved up by the part of
@@ -1214,15 +1215,19 @@ export function init() {
       const u = (s - a) / L;
       return k * s + (1 - k) * L * (u * u * u - (u * u * u * u) / 2);
     };
+    // Never while ScrollTrigger measures (refreshInit to refresh): a trigger refreshed after the
+    // lift is put back (a pin created later, as the carousel's, or any onUpdate during the refresh)
+    // would measure the lifted place instead of the layout one.
+    let measuring = false;
     const liftCover = () => {
-      if (!cover) return;
+      if (!cover || measuring) return;
       const s = pinTrigger ? Math.max(0, window.scrollY - pinTrigger.start) : liftLength;
       const lift = liftLength - s + coverRise(s); // how far above its layout place, px
       cover.style.transform = lift > 0.01 ? `translate3d(0, ${(-lift).toFixed(2)}px, 0)` : '';
     };
     const unliftCover = () => { if (cover) cover.style.transform = ''; };
-    ScrollTrigger.addEventListener('refreshInit', unliftCover);
-    ScrollTrigger.addEventListener('refresh', liftCover);
+    ScrollTrigger.addEventListener('refreshInit', () => { measuring = true; unliftCover(); });
+    ScrollTrigger.addEventListener('refresh', () => { measuring = false; liftCover(); });
 
     const setHold = (value) => {
       const progress = Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;

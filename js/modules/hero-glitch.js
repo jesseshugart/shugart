@@ -42,7 +42,7 @@ import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { observeHero } from '../core/hero-visibility.js';
 import { trail } from './fluid-cursor.js';
 import { gsap, reducedMotion } from '../core/setup.js';
-import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion, steerTouch, heroReturn, heroTitleMotion, sequenceTime } from './hero-video.js';
+import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion, steerTouch, heroReturn, heroTitleMotion, sequenceTime, scrollClock, heroTurn } from './hero-video.js';
 import { POSES, params as gaze } from './hero-gaze.js';
 
 /* What can set an effect's strength. 'start frame' and 'end frame' follow the playhead's
@@ -316,6 +316,25 @@ export const params = {
   bgColor: 0, // how much of the footage's own color returns on it (0 black and white, 1 its color)
   bgTint: '#4173b4', // a color laid over it (color blend: its hue at the picture's brightness)
   bgTintAmount: 0, // 0 to 1
+  // Background gradient (2026-11-29, Jesse: a linear gradient behind her, pushing upward and
+  // filling the hero over the scroll): laid over the Background item only (outside her and the
+  // glass), so she stays in front of it; under every layer above the picture. Angles as CSS (0
+  // toward the top, 90 toward the right), so Color 1 at Start and Color 2 at End, % along the
+  // gradient line (past 0 or 100 starts it off the hero, to push it in from an edge). Each colour
+  // has its opacity; bgGradBlend (GLASS_BLENDS) lays it on the background; bgGradEase 'smooth'
+  // softens the ends; bgGradDither (levels) breaks up banding. All keyframeable on the effects
+  // timeline (the Scroll tab puts keys at places on the page). bgGradOpacity 0 leaves it out.
+  bgGradOpacity: 0,
+  bgGradColor1: '#3a0d0d',
+  bgGradAlpha1: 1,
+  bgGradColor2: '#3a0d0d',
+  bgGradAlpha2: 0,
+  bgGradAngle: 0,
+  bgGradStart: -100,
+  bgGradEnd: 0,
+  bgGradBlend: 'normal',
+  bgGradEase: 'linear',
+  bgGradDither: 1,
   bgDarkenColor: '#0c0c0c', // the page's darken overlay over the whole hero (.overlay.intro-video): its color
   bgDarkenOpacity: 0.2, // and opacity (of the whole layer)
   bgDarkenBlend: 'normal', // one of DARKEN_BLENDS
@@ -557,14 +576,14 @@ export const params = {
   // real reflection, bent over the curved glass (convex: squeezed toward its edge, and arced),
   // brighter toward the rim, blended onto the glass only. Placed on the picture (moves with her
   // and the parallax), shown over a frame range around her facing pose.
-  reflectOn: true,
+  reflectOn: false,
   reflectDrive: 'always',
   reflectText: '', // empty: the page's title
   reflectColor: '#bb3838', // the title's red
   reflectMirror: false, // Jesse: reads the right way round (on: backwards, like a true reflection)
-  reflectX: 0.474, // its centre across the picture, 0 to 1
-  reflectY: 0.412, // and down it, 0 to 1
-  reflectSize: 0.435, // its width, a share of the picture's width
+  reflectX: 0.482, // its centre across the picture, 0 to 1
+  reflectY: 0.352, // and down it, 0 to 1
+  reflectSize: 0.605, // its width, a share of the picture's width
   reflectAngle: 2, // degrees
   reflectCurve: 0.39, // convex glass: squeezes the text toward its ends (0 flat)
   reflectArc: -0.15, // bends the line of text into an arc (negative the other way)
@@ -576,7 +595,83 @@ export const params = {
   reflectFringe: 0.012, // red and blue split outward and in (share of its width)
   reflectRim: 1.5, // extra strength toward the glass's edge (0 none)
   reflectRimWidth: 5.7, // how far in from the edge that reaches, % of the hero's height
-  reflectFrom: 300, // shown from this frame
+  // Distortion (2026-11-29, Jesse): each part 0 to leave it out. Ripple: moving value noise pushes
+  // the text about (reflectWarp, a share of the text's height; Size, cells across its height; Speed).
+  // Wave: the line sways up and down along its length (reflectWave, share of its height; Length,
+  // waves across its width; Speed). Glitch: rows of the text slide sideways at random
+  // (reflectGlitch, share of its width; Rows; Rate, new picks a second; Share of rows moved).
+  // Visor bend: moved by the Visor distortion's own move (1 the same, 0 not at all).
+  reflectWarp: 0,
+  reflectWarpSize: 3,
+  reflectWarpSpeed: 0.5,
+  reflectWave: 0,
+  reflectWaveLength: 1.5,
+  reflectWaveSpeed: 1,
+  reflectGlitch: 0,
+  reflectGlitchRows: 6,
+  reflectGlitchRate: 8,
+  reflectGlitchShare: 0.3,
+  reflectVisorBend: 0,
+  // Shape (same day, Jesse: bend, bulge, stretch and the like), in the text's own box (-1 to 1
+  // across and down it), each neutral by default: Stretch across and down (1 as is), Skew (slants
+  // it, + leans right), Taper (one end taller than the other, + the right end), Bend (curls the
+  // whole word around a circle, letters turning with it; + bows up in the middle), Bulge (a lens
+  // swelling the text around a centre, negative pinches it in), Twist (swirls it around the same
+  // centre, degrees at the centre); Centre across and down (-1 to 1 in its box) and Radius (a share
+  // of its width) for bulge and twist.
+  // Wrap (Jesse: simulating a reflection off a curved glass visor): the text laid on a cylinder
+  // turning away across (reflectWrapX) and down (reflectWrapY), 0 flat to 1 a quarter turn at its
+  // ends: even in the middle, crowding toward the edges as the glass turns away.
+  // Fresnel reflection and transmission (Jesse): glass reflects little facing the eye and nearly
+  // all at a grazing angle, and lets through what it doesn't reflect. The visor's facing angle
+  // comes from a dome profile over the glass's distance field (flat across its middle, turning
+  // away over reflectFresnelWidth % of the hero's height from its edge); Schlick's
+  // F = F0 + (1 - F0)(1 - cos)^power, F0 the reflectance facing on (bare glass 0.04, a coated
+  // visor more). Only the text's reflection (Jesse: the Fresnel is specific to the reflected
+  // text): its strength is F times reflectFresnelGain, and under its letters what's behind the
+  // glass dims by F times reflectTransmit (transmission, 1 - F); nothing changes off the letters.
+  // reflectFresnelView shows F in grey inside the letters. Replaces the rim boost while on.
+  reflectFresnelOn: false,
+  reflectF0: 0.2,
+  reflectFresnelPower: 5,
+  reflectFresnelWidth: 8,
+  reflectFresnelGain: 1,
+  reflectTransmit: 0.6,
+  reflectFresnelView: false,
+  // Frames (Jesse: the Fresnel profile assumes the visor faces the camera): active from
+  // reflectFresnelFrom to reflectFresnelTo, easing in and out over reflectFresnelFade frames
+  // either side (0 switches at once). Outside the range the rim boost applies again.
+  reflectFresnelFrom: 255,
+  reflectFresnelTo: 309,
+  reflectFresnelFade: 10,
+  reflectWrapX: 0,
+  reflectWrapY: 0,
+  reflectStretchX: 1,
+  reflectStretchY: 1,
+  reflectSkew: 0,
+  reflectTaper: 0,
+  reflectBend: 0,
+  reflectBulge: 0,
+  reflectTwist: 0,
+  reflectFormX: 0,
+  reflectFormY: 0,
+  reflectFormRadius: 0.5,
+  // When it starts (2026-11-29, Jesse: it appeared late, or not at all on the way up, because the
+  // frame trails the scroll and the way up never reaches the From frame): 'scroll position' shows
+  // it from reflectFromScroll screen heights past the hold's start (the Scroll tab's units), both
+  // ways, faded over reflectFadeScroll; 'frame' uses reflectFrom (and reflectUntil). With
+  // reflectDuringTurn it also shows throughout her turn on the way back up.
+  reflectStart: 'scroll position',
+  reflectFromScroll: 0.85,
+  reflectFadeScroll: 0.05,
+  reflectDuringTurn: true,
+  // Start and stop frames (Jesse): whatever Starts by says, the reflection shows only on frames
+  // reflectStartFrame to reflectStopFrame (the turn on the way up included), easing in and out over
+  // reflectFrameFade frames (0 switches at once). The defaults cover the whole clip.
+  reflectStartFrame: 0,
+  reflectStopFrame: 309,
+  reflectFrameFade: 0,
+  reflectFrom: 298, // shown from this frame
   reflectTo: 309, // to this frame (with reflectUntil 'the To frame')
   // Until (Jesse: the experience is at the end of the scroll, not the end of the video): 'off
   // screen' keeps it from reflectFrom on, through the parallax, until the hero leaves the screen
@@ -1020,6 +1115,10 @@ const fragmentSource = `
   uniform float uBackdrop; // brightness outside the subject matte
   uniform vec4 uBg; // on, contrast, pivot, color return
   uniform vec4 uBgTint; // tint color, amount
+  uniform vec4 uBgGradA; // the gradient's first colour, its opacity
+  uniform vec4 uBgGradB; // second colour, its opacity
+  uniform vec4 uBgGrad; // opacity (0 off), angle (radians, CSS: 0 up), start, end (0 to 1)
+  uniform vec4 uBgGradLook; // blend (GLASS_BLENDS index), ease (1 smooth), dither (levels)
   uniform float uReveal; // 0 to 1, color returned through the visor matte
   uniform float uRevealSat;
   uniform float uRevealMode; // index in REVEAL_MODES
@@ -1057,6 +1156,15 @@ const fragmentSource = `
   uniform vec4 uReflect; // strength (0 off), exposure (multiplier), above the darken overlay, blend (GLASS_BLENDS index)
   uniform vec4 uReflectShape; // curve, arc, angle (radians), mirror (1 or 0)
   uniform vec4 uReflectLook; // fringe, rim boost, rim width (%), pane aspect (width over height)
+  uniform vec4 uReflectWarp; // ripple amount, size, speed, visor bend
+  uniform vec4 uReflectWave; // wave amount, length, speed, glitch amount
+  uniform vec3 uReflectGlitch; // glitch rows, rate, share
+  uniform vec4 uReflectForm; // stretch across, stretch down, skew, taper
+  uniform vec4 uReflectBend; // bend, bulge, twist (radians), radius (share of its width)
+  uniform vec2 uReflectCentre; // bulge and twist centre, -1 to 1 in its box
+  uniform vec2 uReflectWrap; // wrap across, down (0 flat to 1 a quarter turn)
+  uniform vec4 uFresnel; // on (the effect's strength, 0 off), F0, power, edge width (%)
+  uniform vec4 uFresnelLook; // gain, transmission dimming, unused, view (1 or 0)
   uniform sampler2D uReflectTex; // the text (unit 13), straight alpha, y up
   uniform vec4 uHelmetPos; // the mask's centre (0 to 1, y up), radius (hero heights), feather (share of the radius)
   uniform vec4 uRelightMask; // mode (RELIGHT_MODES index), from, to, above the darken overlay
@@ -1623,6 +1731,20 @@ const fragmentSource = `
     vec3 ratio = footage / max(lumaOf(footage), 0.004);
     r = mix(r, clamp(lumaOf(r) * ratio, 0.0, 1.0), uBg.w);
     r = mix(r, blendMode(r, uBgTint.rgb, 7.0), uBgTint.a);
+    // The gradient, in the hero's own box (the canvas), along a CSS-style angle.
+    if (uBgGrad.x > 0.0) {
+      vec2 px = gl_FragCoord.xy - 0.5 * uResolution;          // from the centre, y up
+      vec2 dir = vec2(sin(uBgGrad.y), cos(uBgGrad.y));         // 0: toward the top
+      float len = abs(uResolution.x * dir.x) + abs(uResolution.y * dir.y);
+      float t = dot(px, dir) / max(len, 1.0) + 0.5;
+      t = clamp((t - uBgGrad.z) / max(uBgGrad.w - uBgGrad.z, 1e-4), 0.0, 1.0);
+      if (uBgGradLook.y > 0.5) t = t * t * (3.0 - 2.0 * t);
+      vec3 gc = mix(uBgGradA.rgb, uBgGradB.rgb, t);
+      float ga = mix(uBgGradA.a, uBgGradB.a, t) * uBgGrad.x;
+      float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+      gc = clamp(gc + n * uBgGradLook.z / 255.0, 0.0, 1.0);
+      r = mix(r, blendMode(r, gc, uBgGradLook.x), ga);
+    }
     return mix(c, r, w);
   }
 
@@ -1856,8 +1978,16 @@ const fragmentSource = `
     // Visor reflection: the title on the curved glass (see reflectOn). Local coordinates around its
     // centre in pane heights, turned, then bent like a convex mirror (squeezed toward the ends,
     // arced), read as the text (mirrored), with red and blue split; brighter toward the rim.
+    // Fresnel (see reflectFresnelOn): the visor's facing angle from a dome profile over the glass's
+    // distance field, Schlick's reflectance F, applied to the text only (below).
+    float fresnel = 1.0;
+    if (uFresnel.x > 0.0 && m.glass > 0.0 && uFieldOn > 0.5) {
+      float e = 1.0 - clamp(m.dist / max(uFresnel.w, 0.01), 0.0, 1.0); // 0 inside, 1 at the edge
+      float facing = sqrt(max(0.0, 1.0 - e * e)); // cos of the angle on a round edge
+      fresnel = uFresnel.y + (1.0 - uFresnel.y) * pow(1.0 - facing, max(uFresnel.z, 0.1));
+    }
     if (uReflect.x > 0.0 && m.glass > 0.0) {
-      vec2 q = (uv - 0.5) * uCover + 0.5;
+      vec2 q = (uv + visorShift * uReflectWarp.w - 0.5) * uCover + 0.5;
       vec2 p = (q - uReflectPos.xy) * vec2(uReflectLook.w, 1.0);
       float ca = cos(uReflectShape.z);
       float sa = sin(uReflectShape.z);
@@ -1865,14 +1995,71 @@ const fragmentSource = `
       vec2 n = p / max(uReflectPos.z, 1e-4); // -1 to 1 across its width
       n *= 1.0 + uReflectShape.x * dot(n, n);
       n.y += uReflectShape.y * n.x * n.x;
-      vec2 t = vec2(n.x, n.y * uReflectPos.z / max(uReflectPos.w, 1e-4)) * 0.5 + 0.5;
+      // Shape: b is the text's box, -1 to 1 across and down (y up); each step maps the point on
+      // the glass back to where it reads in the text.
+      float bx = uReflectPos.z / max(uReflectPos.w, 1e-4); // width over height
+      vec2 b = vec2(n.x, n.y * bx);
+      // Wrap: on the glass x = sin(a * s) / sin(s), so the text reads at asin(x * sin(s)) / s.
+      if (uReflectWrap.x > 0.001) {
+        float sx = uReflectWrap.x * 1.5707;
+        b.x = asin(clamp(b.x * sin(sx), -1.0, 1.0)) / sx + step(1.0, abs(b.x)) * sign(b.x) * 2.0;
+      }
+      if (uReflectWrap.y > 0.001) {
+        float sy = uReflectWrap.y * 1.5707;
+        b.y = asin(clamp(b.y * sin(sy), -1.0, 1.0)) / sy + step(1.0, abs(b.y)) * sign(b.y) * 2.0;
+      }
+      b /= vec2(max(uReflectForm.x, 0.05), max(uReflectForm.y, 0.05));
+      b.x -= uReflectForm.z * b.y;
+      b.y /= max(0.1, 1.0 + uReflectForm.w * b.x);
+      if (abs(uReflectBend.x) > 0.001) {
+        // Around a circle of radius 1 / bend (in widths), the word along its arc.
+        float sg = sign(uReflectBend.x);
+        vec2 w = vec2(b.x, b.y * sg / bx); // width units, flipped so the bow is up
+        float R = 1.0 / abs(uReflectBend.x);
+        vec2 d = vec2(w.x, R + w.y);
+        w = vec2(atan(d.x, d.y) * R, length(d) - R);
+        b = vec2(w.x, w.y * sg * bx);
+      }
+      if (uReflectBend.y != 0.0 || uReflectBend.z != 0.0) {
+        vec2 d = b - uReflectCentre;
+        vec2 dw = vec2(d.x, d.y / bx); // circular in width units
+        float r = length(dw) / max(uReflectBend.w * 2.0, 0.01);
+        float fall = 1.0 - smoothstep(0.0, 1.0, r);
+        dw *= max(0.05, 1.0 - uReflectBend.y * fall);
+        float a = uReflectBend.z * fall * fall;
+        dw = vec2(cos(a) * dw.x - sin(a) * dw.y, sin(a) * dw.x + cos(a) * dw.y);
+        b = uReflectCentre + vec2(dw.x, dw.y * bx);
+      }
+      vec2 t = b * 0.5 + 0.5;
       if (uReflectShape.w > 0.5) t.x = 1.0 - t.x;
+      // Distortion, in the text's own units (t: 0 to 1 across its width and height).
+      float ta = uReflectPos.z / max(uReflectPos.w, 1e-4); // the text's width over its height
+      if (uReflectWarp.x > 0.0) {
+        vec2 np = vec2(t.x * ta, t.y) * uReflectWarp.y;
+        float tw = uTime * uReflectWarp.z;
+        vec2 d = vec2(noise(np + vec2(tw, 0.0)), noise(np + vec2(5.2, 1.3) - vec2(0.0, tw))) - 0.5;
+        t += d * 2.0 * uReflectWarp.x * vec2(1.0 / ta, 1.0);
+      }
+      if (uReflectWave.x > 0.0) t.y += uReflectWave.x * sin((t.x * uReflectWave.y + uTime * uReflectWave.z * 0.5) * 6.2832);
+      if (uReflectWave.w > 0.0) {
+        float row = floor(t.y * max(uReflectGlitch.x, 1.0));
+        float tick = floor(uTime * uReflectGlitch.y);
+        if (hash(vec2(row, tick)) < uReflectGlitch.z) t.x += (hash(vec2(row + 3.1, tick + 7.7)) - 0.5) * 2.0 * uReflectWave.w;
+      }
       vec2 off = (t - 0.5) * uReflectLook.x;
       vec4 tg = texture2D(uReflectTex, t);
       float tr = texture2D(uReflectTex, t + off).r;
       float tb = texture2D(uReflectTex, t - off).b;
       float inside = step(0.0, t.x) * step(t.x, 1.0) * step(0.0, t.y) * step(t.y, 1.0);
       float rim = uFieldOn > 0.5 ? 1.0 + uReflectLook.y * (1.0 - smoothstep(0.0, max(uReflectLook.z, 0.01), m.dist)) : 1.0;
+      if (uFresnel.x > 0.0) {
+        float fa = min(uFresnel.x, 1.0);
+        rim = mix(rim, fresnel * uFresnelLook.x, fa);
+        // Transmission, under the letters only: what's behind lets through 1 - F.
+        float under = fa * min(uReflect.x, 1.0) * tg.a * inside * m.glass;
+        s *= 1.0 - fresnel * uFresnelLook.y * under;
+        if (uFresnelLook.w > 0.5) { s = mix(s, vec3(fresnel), tg.a * inside * m.glass); rim = 0.0; }
+      }
       float k = uReflect.x * tg.a * inside * m.glass * rim;
       if (k > 0.0) s = layerOver(s, clamp(vec3(tr, tg.g, tb) * uReflect.y, 0.0, 1.0), min(k, 1.0), uReflect.w, uReflect.z);
     }
@@ -2965,10 +3152,10 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const uniform = {};
   ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
-    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uReveal',
+    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uBgGradA', 'uBgGradB', 'uBgGrad', 'uBgGradLook', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uReflect', 'uReflectPos', 'uReflectShape', 'uReflectLook', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uReflect', 'uReflectPos', 'uReflectShape', 'uReflectLook', 'uReflectWarp', 'uReflectWave', 'uReflectGlitch', 'uReflectForm', 'uReflectBend', 'uReflectCentre', 'uReflectWrap', 'uFresnel', 'uFresnelLook', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
@@ -3602,6 +3789,16 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.activeTexture(gl.TEXTURE0);
   };
   // Its strength: the drive, times the frame range's window (faded at both ends).
+  // The Fresnel's frame range (reflectFresnelFrom to reflectFresnelTo, faded over reflectFresnelFade).
+  const fresnelFrames = () => {
+    const frame = video.currentTime * FPS;
+    const fade = Math.max(0, Number(params.reflectFresnelFade) || 0);
+    const from = Number(params.reflectFresnelFrom) || 0;
+    const to = Number(params.reflectFresnelTo) || 0;
+    const edge = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+    if (fade <= 0) return frame >= from && frame <= to + 1 ? 1 : 0;
+    return edge((frame - (from - fade)) / fade) * (1 - edge((frame - (to + 1)) / fade));
+  };
   const reflectLevel = () => {
     if (!frameStacked) return 0;
     const level = strength('reflect');
@@ -3612,8 +3809,25 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const to = Number(params.reflectTo) || 0;
     const smooth = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
     const p = reflect.presence;
-    const out = params.reflectUntil === 'the To frame' ? 1 - smooth((frame - to) / fade) : 1;
-    return level * p * p * (3 - 2 * p) * smooth((frame - (from - fade)) / fade) * out;
+    let window;
+    if (params.reflectStart === 'frame') {
+      const out = params.reflectUntil === 'the To frame' ? 1 - smooth((frame - to) / fade) : 1;
+      window = smooth((frame - (from - fade)) / fade) * out;
+    } else {
+      // From a place on the page, until the hero is off screen (it stops drawing then).
+      const scrollFade = Math.max(0.001, Number(params.reflectFadeScroll) || 0);
+      window = smooth((scrollClock() - ((Number(params.reflectFromScroll) || 0) - scrollFade)) / scrollFade);
+    }
+    if (params.reflectDuringTurn !== false && heroTurn.active) window = 1;
+    // The start and stop frames, always.
+    {
+      const span = Math.max(0, Number(params.reflectFrameFade) || 0);
+      const start = Number(params.reflectStartFrame) || 0;
+      const stop = Number(params.reflectStopFrame ?? 309);
+      if (span <= 0) window *= frame >= start && frame <= stop + 1 ? 1 : 0;
+      else window *= smooth((frame - (start - span)) / span) * (1 - smooth((frame - (stop + 1)) / span));
+    }
+    return level * p * p * (3 - 2 * p) * window;
   };
   const reflectUniforms = (cover) => {
     const level = reflectLevel() * Math.min(1, Math.max(0, Number(params.reflectOpacity) || 0));
@@ -3628,20 +3842,39 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const paneOnScreen = Math.max(1, (canvas.clientHeight || canvas.height) / Math.max(0.01, coverY));
     const follow = ((Number(params.reflectFollow) || 0) * heroTitleMotion.relative) / paneOnScreen;
     reflect.follow = follow;
-    Object.assign(reflectView, { follow, aspect: reflect.aspect, cover: heroFit(canvas, pane.width, pane.height).cover, pane: paneAspect });
+    Object.assign(reflectView, { level, follow, aspect: reflect.aspect, cover: heroFit(canvas, pane.width, pane.height).cover, pane: paneAspect });
     gl.uniform4f(uniform.uReflectPos, Number(params.reflectX ?? 0.5), 1 - (Number(params.reflectY ?? 0.3) + follow), halfW, halfW / Math.max(0.1, reflect.aspect));
     gl.uniform4f(uniform.uReflectShape, Number(params.reflectCurve) || 0, Number(params.reflectArc) || 0,
       ((Number(params.reflectAngle) || 0) * Math.PI) / 180, params.reflectMirror === false ? 0 : 1);
     gl.uniform4f(uniform.uReflectLook, Math.max(0, Number(params.reflectFringe) || 0) * 2, Math.max(0, Number(params.reflectRim) || 0),
       Math.max(0.01, Number(params.reflectRimWidth) || 0), paneAspect);
+    const num = (key) => Number(params[key]) || 0;
+    gl.uniform4f(uniform.uReflectWarp, Math.max(0, num('reflectWarp')), Math.max(0.01, num('reflectWarpSize')), num('reflectWarpSpeed'), num('reflectVisorBend'));
+    gl.uniform4f(uniform.uReflectWave, Math.max(0, num('reflectWave')), num('reflectWaveLength'), num('reflectWaveSpeed'), Math.max(0, num('reflectGlitch')));
+    gl.uniform4f(uniform.uReflectForm, num('reflectStretchX') || 1, num('reflectStretchY') || 1, num('reflectSkew'), num('reflectTaper'));
+    gl.uniform4f(uniform.uReflectBend, num('reflectBend'), num('reflectBulge'), (num('reflectTwist') * Math.PI) / 180, Math.max(0.01, num('reflectFormRadius')));
+    // Fresnel follows the effect's own strength (On, Driven by, the timeline), not the text's
+    // scroll window: the glass reflects whether or not the text shows.
+    const fresnelOn = params.reflectFresnelOn === true ? strength('reflect') * fresnelFrames() : 0;
+    gl.uniform4f(uniform.uFresnel, fresnelOn, Math.min(1, Math.max(0, num('reflectF0'))), num('reflectFresnelPower') || 5, Math.max(0.01, num('reflectFresnelWidth')));
+    gl.uniform4f(uniform.uFresnelLook, Math.max(0, num('reflectFresnelGain')), Math.min(1, Math.max(0, num('reflectTransmit'))), 0, params.reflectFresnelView === true ? 1 : 0);
+    gl.uniform2f(uniform.uReflectWrap, Math.min(1, Math.max(0, num('reflectWrapX'))), Math.min(1, Math.max(0, num('reflectWrapY'))));
+    gl.uniform2f(uniform.uReflectCentre, num('reflectFormX'), -num('reflectFormY'));
+    gl.uniform3f(uniform.uReflectGlitch, Math.max(1, num('reflectGlitchRows')), Math.max(0, num('reflectGlitchRate')), Math.min(1, Math.max(0, num('reflectGlitchShare'))));
     gl.activeTexture(gl.TEXTURE13);
     gl.bindTexture(gl.TEXTURE_2D, reflectTex);
     gl.activeTexture(gl.TEXTURE0);
-    reflect.shown = `${level.toFixed(4)}|${heroTitleMotion.relative.toFixed(1)}|${JSON.stringify([params.reflectX, params.reflectY, params.reflectSize, params.reflectCurve, params.reflectArc, params.reflectAngle, params.reflectFollow])}`;
+    reflect.shown = `${level.toFixed(4)}|${heroTitleMotion.relative.toFixed(1)}|${reflectShapeKey()}`;
   };
+  // The settings that change where the reflection draws, for redrawing when one changes.
+  const reflectShapeKey = () => JSON.stringify(Object.keys(params).filter((key) => key.startsWith('reflect')).map((key) => params[key]));
   const reflectMoving = () => {
     const level = reflectLevel() * Math.min(1, Math.max(0, Number(params.reflectOpacity) || 0));
-    return `${level.toFixed(4)}|${heroTitleMotion.relative.toFixed(1)}|${JSON.stringify([params.reflectX, params.reflectY, params.reflectSize, params.reflectCurve, params.reflectArc, params.reflectAngle, params.reflectFollow])}` !== reflect.shown;
+    // A moving distortion redraws every tick while the reflection shows.
+    if (level > 0 && ((Number(params.reflectWarp) > 0 && Number(params.reflectWarpSpeed) !== 0)
+      || (Number(params.reflectWave) > 0 && Number(params.reflectWaveSpeed) !== 0)
+      || (Number(params.reflectGlitch) > 0 && Number(params.reflectGlitchRate) > 0 && Number(params.reflectGlitchShare) > 0))) return true;
+    return `${level.toFixed(4)}|${heroTitleMotion.relative.toFixed(1)}|${reflectShapeKey()}` !== reflect.shown;
   };
 
   // Trail reveal: the trail's canvas copied in (texture unit 6) while it draws, and its uniforms.
@@ -4977,8 +5210,17 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   // mix-blend-mode darken), read from its computed style: its gray level and opacity. [0, 0]
   // when it's missing, hidden or not a darken blend.
   const overlayEl = document.querySelector('.overlay.intro-video');
+  // Applied when a setting changes: from the panel (refresh) and every tick, so keys on the effects
+  // timeline (the gradient's Start and End pushed along the scroll, say) play out. Returns true
+  // when it changed something (the canvas then redraws, since layers above it undo the darken).
+  let darkenShown = '';
+  const darkenKeys = ['bgDarkenColor', 'bgDarkenColor2', 'bgDarkenAlpha1', 'bgDarkenAlpha2', 'bgDarkenOpacity', 'bgDarkenBlend',
+    'bgDarkenFill', 'bgDarkenStart', 'bgDarkenEnd', 'bgDarkenAngle', 'bgDarkenX', 'bgDarkenY', 'bgDarkenSize'];
   const applyDarken = () => {
-    if (!overlayEl) return;
+    if (!overlayEl) return false;
+    const key = darkenKeys.map((k) => params[k]).join('|');
+    if (key === darkenShown) return false;
+    darkenShown = key;
     const rgba = (hex, alpha) => {
       const [r, g, b] = hexColor(hex || '#000000').map((v) => Math.round(v * 255));
       return `rgba(${r}, ${g}, ${b}, ${Math.min(1, Math.max(0, Number(alpha))) * hexAlpha(hex || '#000000')})`;
@@ -4997,6 +5239,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     }
     overlayEl.style.opacity = Number.isFinite(Number(params.bgDarkenOpacity)) ? String(params.bgDarkenOpacity) : '';
     overlayEl.style.mixBlendMode = DARKEN_BLENDS.includes(params.bgDarkenBlend) ? params.bgDarkenBlend : 'darken';
+    return true;
   };
   applyDarken();
   const darkenLevel = () => {
@@ -5068,6 +5311,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     }
     if (distortLevel() > 0) used.add('inner'); // the distortion reads the glass and its distance field
     if (reflectLevel() > 0 && Number(params.reflectRim) > 0) used.add('inner'); // the reflection's rim
+    if (params.reflectFresnelOn === true && strength('reflect') * fresnelFrames() > 0) used.add('inner'); // its Fresnel
     VISOR_LAYERS.forEach(({ id }) => {
       if (layerLevel(id) > 0) cleanList(params[`${id}Mask`]).forEach((name) => used.add(name));
     });
@@ -5094,7 +5338,8 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const faceNeed = Math.max(Math.abs(Number(params.faceInset) || 0) + p('faceFeather') / 2 + p('faceNoise') + p('faceBlocks'),
       lensNeed(LENS_MASK_SHAPES.face) * 0.8);
     const reach = Math.max(nearNeed, p('maskInnerReach'), p('maskOuterReach'), p('maskOutsideGap') + p('maskOutsideSoft') / 2,
-      lensNeed(LENS_MASK_SHAPES.glass), params.reflectOn === true && Number(params.reflectRim) > 0 ? p('reflectRimWidth') : 0);
+      lensNeed(LENS_MASK_SHAPES.glass), params.reflectOn === true && Number(params.reflectRim) > 0 ? p('reflectRimWidth') : 0,
+      params.reflectOn === true && params.reflectFresnelOn === true ? p('reflectFresnelWidth') : 0);
     const texels = (pct) => Math.max(1, pct * perPct);
     const near = texels(nearPct);
     return {
@@ -5239,6 +5484,17 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       Number(params.bgPivot) || 0, Math.min(1, Math.max(0, Number(params.bgColor) || 0)));
     const bgTint = hexColor(params.bgTint || '#000000');
     gl.uniform4f(uniform.uBgTint, bgTint[0], bgTint[1], bgTint[2], Math.min(1, Math.max(0, Number(params.bgTintAmount) || 0)) * hexAlpha(params.bgTint || '#000000'));
+    {
+      const unit = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+      const c1 = hexColor(params.bgGradColor1 || '#000000');
+      const c2 = hexColor(params.bgGradColor2 || '#000000');
+      gl.uniform4f(uniform.uBgGradA, c1[0], c1[1], c1[2], unit(params.bgGradAlpha1) * hexAlpha(params.bgGradColor1 || '#000000'));
+      gl.uniform4f(uniform.uBgGradB, c2[0], c2[1], c2[2], unit(params.bgGradAlpha2) * hexAlpha(params.bgGradColor2 || '#000000'));
+      gl.uniform4f(uniform.uBgGrad, params.bgOn === false ? 0 : unit(params.bgGradOpacity), ((Number(params.bgGradAngle) || 0) * Math.PI) / 180,
+        (Number(params.bgGradStart) || 0) / 100, (Number(params.bgGradEnd ?? 100)) / 100);
+      gl.uniform4f(uniform.uBgGradLook, Math.max(0, GLASS_BLENDS.indexOf(params.bgGradBlend)), params.bgGradEase === 'smooth' ? 1 : 0,
+        Math.max(0, Number(params.bgGradDither) || 0), 0);
+    }
     gl.uniform1f(uniform.uReveal, Math.max(0, Math.min(1, Number(params.revealAmount))) * revealLevel());
     gl.uniform1f(uniform.uRevealSat, Math.max(0, Number(params.revealSaturation)));
     gl.uniform1f(uniform.uVisorView, viewIndex());
@@ -5399,6 +5655,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     sampleHistory(dt);
     steerLens();
     updatePixels(dt);
+    if (applyDarken()) drawWanted = true; // keyed darken settings (effects timeline)
     steerLight();
     steerFocus(dt);
     updateTouch(dt);

@@ -11,7 +11,7 @@
   height: 100vh;
   height: 100svh;
   overflow: hidden;
-  background: #0c0c0c;
+  /* No background: the statement section's black is behind it (Jesse). */
 }
 
 .statement-carousel__slide {
@@ -46,6 +46,42 @@
   line-height: 1.2;
   letter-spacing: -0.01em;
   color: #d6d6d6;
+}
+
+/* The statement's text (js/modules/carousel-statement.js): one layer over the first four slides,
+   so its lines build up across them; above the slides, under the progress bars. The lines use the
+   statement's classes (css/statement.css: masks, the final line and its art slot). */
+.statement-carousel__text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 0 64px; /* lines up with the header */
+  pointer-events: none;
+}
+
+.statement-carousel__text {
+  /* Read once by carousel-statement.js, as the statement's. */
+  --statement-ghost: rgba(255, 255, 255, 0.14);
+  --statement-flash: #bb3838; /* the hero title's red */
+  --statement-fill: #d6d6d6;
+
+  position: relative;
+  margin: 0;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+  font-size: clamp(2rem, 3.6vw, 4rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--statement-ghost);
+}
+
+/* Reduced motion: the slides stack as screens; the text sits on the first, complete. */
+.statement-carousel.is-static .statement-carousel__text-layer {
+  bottom: auto;
+  height: 100vh;
+  height: 100svh;
 }
 
 /* The field: the whole section, behind every slide. Nothing is kept clear for the text. */

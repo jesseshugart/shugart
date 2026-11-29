@@ -10,6 +10,8 @@ import { init as initCarousel, TRIGGER_AT } from './modules/statement-carousel.j
 import { createField } from './modules/field.js';
 import { createChoreo } from './modules/field-choreo.js';
 import { init as initProjectMenu } from './modules/project-menu.js';
+import { createCarouselStatement } from './modules/carousel-statement.js';
+import { ScrollTrigger } from './core/setup.js';
 
 // The saved settings and keyframes (the panel's Save settings writes this file).
 const saved = await fetch(new URL('./modules/field-settings.json', import.meta.url))
@@ -30,15 +32,24 @@ const menu = initProjectMenu();
 // keyframe has it in); leaving the list clears it.
 document.addEventListener('project-menu:hover', ({ detail }) => field?.setImage(detail.bg));
 const section = document.querySelector('.statement-carousel');
+// The statement's text over the first four slides (index.html; the test page keeps its own lines).
+const statement = createCarouselStatement();
 const carousel = initCarousel({
+  progress: statement?.progress ?? {},
   onProgress: (value) => choreo?.update(value),
-  onState: ({ started, index }) => {
+  onState: (state) => {
+    statement?.state(state);
+    const { started, index } = state;
     const onMenu = started && index === slides - 1;
     section?.classList.toggle('is-menu', onMenu);
     menu?.show(onMenu);
     field?.hideLines(onMenu); // no lines behind the project menu (Jesse); the glyphs can still show
   },
 });
+// Measured again with everything in place: the carousel is created after its settings load, and on
+// index it sits in the statement section, which hero-video.js lifts with a transform during the
+// hold; a refresh measures with the lift off, so the pin starts at its layout place.
+if (section) ScrollTrigger.refresh();
 
 /* Local-only control panel and timeline (gitignored). Where the file doesn't exist, the failed
    import is ignored and the page has the field and its keyframes alone. */

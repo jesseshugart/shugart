@@ -219,7 +219,55 @@ export const DEFAULTS = {
   lineColor: '#a19fa0',
   redColor: '#bb3838',
   opacity: 1,           // the whole field: 0 hidden (an intro can fade it in)
+  // The carousel's background (Jesse): the canvas, behind every slide, cleared to this colour at
+  // this opacity (0: transparent, the statement section's black shows through). Keyframeable, so
+  // it can change from slide to slide; not faded by `opacity`.
+  bgColor: '#0b0b0b',
+  bgOpacity: 0,
+  // Background gradient (Jesse): its own layer over the background colour, under the glyphs and
+  // dashes, every part keyframeable across the scroll. gradOpacity 0 leaves it out. Both types are
+  // placed by gradX, gradY (0 to 1 across and up). Linear runs along gradAngle (degrees, 0 left to
+  // right, 90 bottom to top) through that point, from gradStart to gradEnd (% of the way across
+  // the screen at that angle). Radial runs from that point out to gradRadius (a share of the
+  // screen's diagonal), stretched by gradStretch along gradAngle (an ellipse; 1 a circle),
+  // gradStart and gradEnd its stops. Each end has its colour and opacity; gradDither breaks up
+  // banding.
+  gradOpacity: 0,
+  gradType: 'linear',
+  gradColor1: '#0b0b0b',
+  gradAlpha1: 1,
+  gradColor2: '#2a1414',
+  gradAlpha2: 1,
+  gradAngle: 90,
+  gradStart: 0,
+  gradEnd: 100,
+  gradX: 0.5,
+  gradY: 0.5,
+  gradRadius: 0.6,
+  gradStretch: 1,
+  // Against banding (an 8-bit screen has 256 steps per channel, so a slow dark gradient shows
+  // them as stripes): gradDither adds under a level of fine noise (in levels of 255), its pattern
+  // gradDitherType ('interleaved', a gradient noise that spreads evenly with no clumps, the best
+  // at hiding steps; 'random'; 'triangular', two randoms summed, even at every brightness),
+  // changing every frame with gradDitherAnimate so the eye averages it. gradGrain is visible
+  // grain on top (a share of full brightness), gradGrainSize its size in px, gradGrainAnimate
+  // moving it. gradEase shapes the run between the stops ('smooth' leaves no hard line where it
+  // meets its solid ends). gradSpace is where the colours mix: 'srgb' as CSS does, 'linear'
+  // light, or 'oklab' (perceptually even steps, no muddy middle).
+  gradDither: 1,
+  gradDitherType: 'interleaved',
+  gradDitherAnimate: true,
+  gradGrain: 0,
+  gradGrainSize: 1,
+  gradGrainAnimate: true,
+  gradEase: 'linear',
+  gradSpace: 'srgb',
 };
+
+export const GRADIENT_TYPES = ['linear', 'radial'];
+export const GRADIENT_DITHERS = ['interleaved', 'random', 'triangular'];
+export const GRADIENT_EASES = ['linear', 'smooth', 'ease in', 'ease out'];
+export const GRADIENT_SPACES = ['srgb', 'linear', 'oklab'];
 
 /* Controls that stay the same for the whole scene and aren't part of keyframes: how dashes
    move, and the cursor. */
@@ -368,6 +416,7 @@ export function createField(container, initial = {}) {
   let dashes = []; // per dash: grid place and spring state
 
   const lineColor = new THREE.Color();
+  const bgColor = new THREE.Color();
   const redColor = new THREE.Color();
   const mixed = new THREE.Color();
   const dummy = new THREE.Object3D();
@@ -551,6 +600,123 @@ export function createField(container, initial = {}) {
       }
     `,
   });
+  // The background gradient (gradOpacity), drawn after the clear, before the glyphs.
+  const gradScene = new THREE.Scene();
+  const gradUniforms = {
+    uRes: { value: new THREE.Vector2(1, 1) },
+    uColor1: { value: new THREE.Color() }, uColor2: { value: new THREE.Color() },
+    uAlpha: { value: new THREE.Vector3(1, 1, 0) }, // ends' opacities, overall opacity
+    uLine: { value: new THREE.Vector4(0, 0, 0, 1) }, // type (0 linear, 1 radial), angle (rad), start, end
+    uCentre: { value: new THREE.Vector4(0.5, 0.5, 0.6, 1) }, // centre, radius, stretch (radial)
+    uDither: { value: 1 },
+    uNoise: { value: new THREE.Vector4(0, 0, 0, 1) }, // dither type, dither animated, grain amount, grain size (device px)
+    uGrainMove: { value: 1 },
+    uShape: { value: new THREE.Vector2(0, 0) }, // ease (GRADIENT_EASES index), colour space (GRADIENT_SPACES index)
+    uTime: { value: 0 },
+  };
+  const gradMaterial = new THREE.ShaderMaterial({
+    uniforms: gradUniforms,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      uniform vec2 uRes;
+      uniform vec3 uColor1;
+      uniform vec3 uColor2;
+      uniform vec3 uAlpha;
+      uniform vec4 uLine;
+      uniform vec4 uCentre;
+      uniform float uDither;
+      uniform vec4 uNoise;
+      uniform float uGrainMove;
+      uniform vec2 uShape;
+      uniform float uTime;
+      float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      // Interleaved gradient noise (Jimenez): evenly spread, so steps vanish with the least grain.
+      float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+      vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+      vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+      vec3 toOklab(vec3 c) {
+        vec3 l = vec3(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b,
+                      0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b,
+                      0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b);
+        l = pow(max(l, 0.0), vec3(1.0 / 3.0));
+        return vec3(0.2104542553 * l.x + 0.7936177850 * l.y - 0.0040720468 * l.z,
+                    1.9779984951 * l.x - 2.4285922050 * l.y + 0.4505937099 * l.z,
+                    0.0259040371 * l.x + 0.7827717662 * l.y - 0.8086757660 * l.z);
+      }
+      vec3 fromOklab(vec3 c) {
+        vec3 l = vec3(c.x + 0.3963377774 * c.y + 0.2158037573 * c.z,
+                      c.x - 0.1055613458 * c.y - 0.0638541728 * c.z,
+                      c.x - 0.0894841775 * c.y - 1.2914855480 * c.z);
+        l = l * l * l;
+        return vec3(4.0767416621 * l.x - 3.3077115913 * l.y + 0.2309699292 * l.z,
+                   -1.2684380046 * l.x + 2.6097574011 * l.y - 0.3413193965 * l.z,
+                   -0.0041960863 * l.x - 0.7034186147 * l.y + 1.7076147010 * l.z);
+      }
+      void main() {
+        vec2 p = gl_FragCoord.xy / uRes; // 0 to 1, y up
+        float t;
+        vec2 dir = vec2(cos(uLine.y), sin(uLine.y));
+        vec2 q = (p - uCentre.xy) * uRes; // px from the placed point
+        if (uLine.x < 0.5) {
+          // Along the angle through the point, across the whole screen whatever the angle.
+          float reach = 0.5 * (abs(dir.x) * uRes.x + abs(dir.y) * uRes.y);
+          t = dot(q, dir) / max(reach, 1.0) * 0.5 + 0.5;
+        } else {
+          // Out from the point; stretched along the angle into an ellipse.
+          vec2 e = vec2(dot(q, dir) / max(uCentre.w, 0.05), dot(q, vec2(-dir.y, dir.x)));
+          t = length(e) / max(uCentre.z * length(uRes), 1.0);
+        }
+        t = clamp((t - uLine.z) / max(uLine.w - uLine.z, 1e-4), 0.0, 1.0);
+        if (uShape.x > 2.5) t = 1.0 - (1.0 - t) * (1.0 - t);      // ease out
+        else if (uShape.x > 1.5) t = t * t;                       // ease in
+        else if (uShape.x > 0.5) t = t * t * (3.0 - 2.0 * t);     // smooth
+        vec3 c;
+        if (uShape.y > 1.5) c = toSrgb(fromOklab(mix(toOklab(toLinear(uColor1)), toOklab(toLinear(uColor2)), t)));
+        else if (uShape.y > 0.5) c = toSrgb(mix(toLinear(uColor1), toLinear(uColor2), t));
+        else c = mix(uColor1, uColor2, t);
+        float a = mix(uAlpha.x, uAlpha.y, t) * uAlpha.z;
+        // Dither: under a level of fine noise, so the 256 steps don't show as stripes.
+        vec2 fc = gl_FragCoord.xy + (uNoise.y > 0.5 ? vec2(5.588238, 3.217) * floor(uTime * 60.0) : vec2(0.0));
+        float n;
+        if (uNoise.x > 1.5) n = rand(fc) + rand(fc + 17.13) - 1.0;   // triangular
+        else if (uNoise.x > 0.5) n = rand(fc) - 0.5;                 // random
+        else n = ign(fc) - 0.5;                                      // interleaved
+        c += n * uDither / 255.0;
+        // Grain: visible, in cells of the grain size, the same on every channel.
+        if (uNoise.z > 0.0) {
+          vec2 cell = floor(gl_FragCoord.xy / max(uNoise.w, 1.0));
+          float seed = uGrainMove > 0.5 ? floor(uTime * 24.0) : 0.0;
+          c += (rand(cell + seed * 1.618) - 0.5) * uNoise.z;
+        }
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), a);
+      }
+    `,
+  });
+  const gradQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gradMaterial);
+  gradQuad.frustumCulled = false;
+  gradScene.add(gradQuad);
+  function drawGradient() {
+    const opacity = clamp(Number(state.gradOpacity) || 0, 0, 1);
+    if (opacity <= 0) return;
+    const u = gradUniforms;
+    renderer.getDrawingBufferSize(u.uRes.value);
+    u.uColor1.value.set(state.gradColor1);
+    u.uColor2.value.set(state.gradColor2);
+    u.uAlpha.value.set(clamp(Number(state.gradAlpha1) || 0, 0, 1), clamp(Number(state.gradAlpha2) || 0, 0, 1), opacity);
+    u.uLine.value.set(state.gradType === 'radial' ? 1 : 0, ((Number(state.gradAngle) || 0) * Math.PI) / 180,
+      (Number(state.gradStart) || 0) / 100, (Number(state.gradEnd ?? 100)) / 100);
+    u.uCentre.value.set(Number(state.gradX ?? 0.5), Number(state.gradY ?? 0.5), Math.max(0.01, Number(state.gradRadius) || 0.01), Math.max(0.05, Number(state.gradStretch) || 1));
+    u.uDither.value = Math.max(0, Number(state.gradDither) || 0);
+    u.uNoise.value.set(Math.max(0, GRADIENT_DITHERS.indexOf(state.gradDitherType)), state.gradDitherAnimate === false ? 0 : 1,
+      Math.max(0, Number(state.gradGrain) || 0), Math.max(1, (Number(state.gradGrainSize) || 1) * renderer.getPixelRatio()));
+    u.uGrainMove.value = state.gradGrainAnimate === false ? 0 : 1;
+    u.uShape.value.set(Math.max(0, GRADIENT_EASES.indexOf(state.gradEase)), Math.max(0, GRADIENT_SPACES.indexOf(state.gradSpace)));
+    u.uTime.value = time;
+    renderer.render(gradScene, glyphCamera);
+  }
   const glyphQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glyphMaterial);
   glyphQuad.frustumCulled = false;
   glyphScene.add(glyphQuad);
@@ -1310,7 +1476,10 @@ export function createField(container, initial = {}) {
       picture.mix = 0;
       picture.map = null;
     }
+    bgColor.set(state.bgColor);
+    renderer.setClearColor(bgColor, clamp(Number(state.bgOpacity) || 0, 0, 1));
     renderer.clear();
+    drawGradient();
     if (state.linesOn && lines.shown > 0) {
       const height = step(dt);
       frame(height);

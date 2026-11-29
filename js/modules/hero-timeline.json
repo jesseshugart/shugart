@@ -230,5 +230,54 @@
         "ease": "power1.inOut"
       }
     ]
+  },
+  "scroll": {
+    "prop:glitch.reflectSize": [
+      {
+        "t": 1.12,
+        "v": 0.435,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 1.58,
+        "v": 0.45,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.reflectX": [
+      {
+        "t": 1.12,
+        "v": 0.482,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.reflectAngle": [
+      {
+        "t": 1.12,
+        "v": 2,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.reflectY": [
+      {
+        "t": 1.15,
+        "v": 0.584,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.reflectFollow": [
+      {
+        "t": 1.4,
+        "v": 1.16,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.reflectVisorBend": [
+      {
+        "t": 1.39,
+        "v": 0.58,
+        "ease": "power1.inOut"
+      }
+    ]
   }
 }

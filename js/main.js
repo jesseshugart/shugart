@@ -27,7 +27,6 @@ import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initHeroIntro } from './modules/hero-intro.js';
 import { init as initHeroLines } from './modules/hero-lines.js';
-import { init as initStatement } from './modules/statement.js';
 import { init as initPreloader } from './modules/preloader.js';
 
 // Every load starts at the top of the page (Jesse): the browser's own scroll restoration is off
@@ -62,8 +61,7 @@ initNavExpand();
 initNavBackdrop();
 initSoundWave();
 initHeroIntro();
-initHeroLines(); // the side lines' layer follows the hero, above the statement
-initStatement();
+initHeroLines(); // the side lines' layer follows the hero, above the cover
 initPreloader();
 
 /* Local-only tuning panel (gitignored). Where the file doesn't exist, the failed

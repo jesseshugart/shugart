@@ -116,55 +116,25 @@
         </div>
     </section>
 
-    <section class="statement" data-fx="field" data-fx-name="statement">
-        <!-- One scene per line, in line order (statement.js, statement-scenes.js). Placeholders until the artwork exists. -->
-        <div class="statement__imagery" aria-hidden="true">
-            <div class="statement__scene">
-                <div class="statement__scene-bg"></div>
-                <div class="statement__illustration"><span class="statement__shape"></span></div>
-            </div>
-            <div class="statement__scene">
-                <div class="statement__scene-bg"></div>
-                <div class="statement__illustration"><span class="statement__shape"></span></div>
-            </div>
-            <div class="statement__scene">
-                <div class="statement__scene-bg"></div>
-                <div class="statement__illustration"><span class="statement__shape"></span></div>
-            </div>
-        </div>
-        <h2 class="statement__text" aria-label="Make the complex feel simple, the functional feel intuitive, and the ordinary feel exceptional. AI-Ready Design.">
-            <span aria-hidden="true">
-                <span class="statement__mask"><span class="statement__line">Make the complex feel simple,</span></span>
-                <span class="statement__mask"><span class="statement__line">the functional feel intuitive,</span></span>
-                <span class="statement__mask"><span class="statement__line">and the ordinary feel exceptional.</span></span>
-                <span class="statement__line statement__line--final">
-                    <span class="statement__line-text">AI-Ready Design</span>
-                    <span class="statement__line-art"></span>
-                </span>
-            </span>
-        </h2>
-    </section>
-
-    <!-- The field carousel (from slide-one-test.html): the statement as a pinned carousel, one line
-         per slide, then the project menu. -->
-    <section class="statement-carousel" aria-label="Statement">
+    <!-- The statement section: the cover that rises over the hero (hero-video.js's hold crawl,
+         release and covered check, cover-dissolve.js's band on its top edge, the glide back to the
+         top). It holds the field carousel: the statement as a pinned carousel, then the project menu. -->
+    <section class="statement">
+    <div class="statement-carousel" aria-label="Statement">
         <!-- The field (FIELD-BRIEF.md, js/field-scene.js): one layer behind all five slides -->
         <div class="statement-carousel__field" aria-hidden="true"></div>
+        <!-- Slides 1 to 4 carry the statement's text between them (the layer after the slides). -->
         <div class="statement-carousel__slide">
             <span class="statement-carousel__label">Slide 1</span>
-            <p class="statement-carousel__line">Make the complex feel simple,</p>
         </div>
         <div class="statement-carousel__slide">
             <span class="statement-carousel__label">Slide 2</span>
-            <p class="statement-carousel__line">the functional feel intuitive,</p>
         </div>
         <div class="statement-carousel__slide">
             <span class="statement-carousel__label">Slide 3</span>
-            <p class="statement-carousel__line">and the ordinary feel exceptional.</p>
         </div>
         <div class="statement-carousel__slide">
             <span class="statement-carousel__label">Slide 4</span>
-            <p class="statement-carousel__line">AI-Ready Design</p>
         </div>
         <!-- The project menu: the carousel's last slide, so the field carries on behind it (project-menu.js).
              Each entry's card comes from its data attributes; data-bg is kept for the WebGL background. -->
@@ -206,7 +176,23 @@
             </nav>
             <div class="project-menu__stage" aria-hidden="true"></div>
         </div>
+        <!-- The statement's text (carousel-statement.js): one layer over slides 1 to 4, so the lines
+             build up; each line fills with its slide's bar, and the text wipes away for the menu. -->
+        <div class="statement-carousel__text-layer">
+            <h2 class="statement-carousel__text" aria-label="Make the complex feel simple, the functional feel intuitive, and the ordinary feel exceptional. AI-Ready Design.">
+                <span aria-hidden="true">
+                    <span class="statement__mask"><span class="statement__line">Make the complex feel simple,</span></span>
+                    <span class="statement__mask"><span class="statement__line">the functional feel intuitive,</span></span>
+                    <span class="statement__mask"><span class="statement__line">and the ordinary feel exceptional.</span></span>
+                    <span class="statement__line statement__line--final">
+                        <span class="statement__line-text">AI-Ready Design</span>
+                        <span class="statement__line-art"></span>
+                    </span>
+                </span>
+            </h2>
+        </div>
         <div class="statement-carousel__progress" aria-hidden="true"></div>
+    </div>
     </section>
 </div>
 
