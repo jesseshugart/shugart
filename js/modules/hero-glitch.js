@@ -42,7 +42,7 @@ import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { observeHero } from '../core/hero-visibility.js';
 import { trail } from './fluid-cursor.js';
 import { gsap, reducedMotion } from '../core/setup.js';
-import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion, steerTouch } from './hero-video.js';
+import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion, steerTouch, heroReturn, heroTitleMotion, sequenceTime } from './hero-video.js';
 import { POSES, params as gaze } from './hero-gaze.js';
 
 /* What can set an effect's strength. 'start frame' and 'end frame' follow the playhead's
@@ -61,6 +61,11 @@ export const faceTouchSignal = { level: 0, raw: 0 };
 
 /* Every effect, by its settings prefix (`<value>On`, `<value>Drive`) and panel name, in stacking
    order. A pose's "No glitch" list in hero-gaze.js names the ones to fade out near it. */
+/* The visor reflection as drawn, for the panel's on-screen handle: `follow` its offset down the
+   pane from following the title (pane heights), `aspect` the text's width over height, `cover`
+   the picture's cover fit [x, y] and `pane` the pane's width over height. */
+export const reflectView = { follow: 0, aspect: 4, cover: [1, 1], pane: 16 / 9 };
+
 export const EFFECTS = [
   { value: 'timeSplit', label: 'RGB time split' },
   { value: 'interlace', label: 'Interlace' },
@@ -78,6 +83,7 @@ export const EFFECTS = [
   { value: 'pixel', label: 'Pixel reveal' },
   { value: 'relight', label: 'Relight' },
   { value: 'display', label: 'Visor display' },
+  { value: 'reflect', label: 'Visor reflection' }, // the title mirrored on the curved glass (end of the visor stage)
   { value: 'distort', label: 'Visor distortion' }, // bends everything inside the glass (before the visor stage)
   { value: 'mesh', label: 'Face mesh' }, // faint grid lines on her face around the cursor, bent by the depth (after the visor stage)
   { value: 'parallax', label: 'Depth parallax' }, // the scene shifted by depth as the cursor moves (first, before every other stage) // the glass as a screen of vertical streams (visor stage)
@@ -546,6 +552,46 @@ export const params = {
   relightMaskExposure: 0, // the revealed color's exposure, stops
   relightMaskSaturation: 1, // its saturation
   relightMaskAbove: true, // shown at full strength over the page's darken overlay
+  // Visor reflection (2026-11-29, Jesse; an experiment): the title (SHUGART, in its red) reflected on
+  // the visor as she faces the camera: drawn into a texture (the title's own font), mirrored like a
+  // real reflection, bent over the curved glass (convex: squeezed toward its edge, and arced),
+  // brighter toward the rim, blended onto the glass only. Placed on the picture (moves with her
+  // and the parallax), shown over a frame range around her facing pose.
+  reflectOn: true,
+  reflectDrive: 'always',
+  reflectText: '', // empty: the page's title
+  reflectColor: '#bb3838', // the title's red
+  reflectMirror: false, // Jesse: reads the right way round (on: backwards, like a true reflection)
+  reflectX: 0.474, // its centre across the picture, 0 to 1
+  reflectY: 0.412, // and down it, 0 to 1
+  reflectSize: 0.435, // its width, a share of the picture's width
+  reflectAngle: 2, // degrees
+  reflectCurve: 0.39, // convex glass: squeezes the text toward its ends (0 flat)
+  reflectArc: -0.15, // bends the line of text into an arc (negative the other way)
+  reflectOpacity: 0.7,
+  reflectExposure: 0, // stops
+  reflectBlend: 'screen', // one of GLASS_BLENDS
+  reflectAbove: false, // over the page's darken overlay at full strength
+  reflectBlur: 0.5, // softness, px at the texture's 256 px type
+  reflectFringe: 0.012, // red and blue split outward and in (share of its width)
+  reflectRim: 1.5, // extra strength toward the glass's edge (0 none)
+  reflectRimWidth: 5.7, // how far in from the edge that reaches, % of the hero's height
+  reflectFrom: 300, // shown from this frame
+  reflectTo: 309, // to this frame (with reflectUntil 'the To frame')
+  // Until (Jesse: the experience is at the end of the scroll, not the end of the video): 'off
+  // screen' keeps it from reflectFrom on, through the parallax, until the hero leaves the screen
+  // (still only while scrolling up, see reflectWhen); 'the To frame' ends it at reflectTo.
+  reflectUntil: 'off screen',
+  reflectFade: 0, // fading in and out over this many frames either side
+  // Following the title (Jesse: the title's parallax movement emulated in the reflection): the
+  // reflection moves up and down with the name's movement against the picture, times this
+  // (1 the same distance on screen, under 1 less, as a curved mirror shrinks motion; negative the
+  // other way; 0 still).
+  reflectFollow: 0.5,
+  // When (Jesse): 'scrolling up' shows it only while the page last scrolled up (any amount; it
+  // goes once the page scrolls down), easing in and out over reflectSwitch seconds; 'always'.
+  reflectWhen: 'always', // Jesse: persistent, both ways (was 'scrolling up')
+  reflectSwitch: 0.4,
   helmetOn: false, // Helmet reveal: the helmet still (HELMET_REVEAL_FILE) uncovered by a soft round mask that trails the cursor
   helmetAmount: 1, // its opacity in the mask's centre
   helmetRadius: 0.14, // the mask's radius, hero heights
@@ -1007,6 +1053,11 @@ const fragmentSource = `
   uniform vec4 uRelightAim; // aimed (0/1), tilt (radians), flip (1 or -1), presence (the fade out, 0 to 1)
   uniform sampler2D uHelmetTex; // the helmet still (unit 11), in pane coordinates
   uniform vec4 uHelmet; // strength (0 off), exposure (multiplier), above the darken overlay, blend (GLASS_BLENDS index)
+  uniform vec4 uReflectPos; // its centre in the pane (0 to 1, y up), half width and half height (pane heights)
+  uniform vec4 uReflect; // strength (0 off), exposure (multiplier), above the darken overlay, blend (GLASS_BLENDS index)
+  uniform vec4 uReflectShape; // curve, arc, angle (radians), mirror (1 or 0)
+  uniform vec4 uReflectLook; // fringe, rim boost, rim width (%), pane aspect (width over height)
+  uniform sampler2D uReflectTex; // the text (unit 13), straight alpha, y up
   uniform vec4 uHelmetPos; // the mask's centre (0 to 1, y up), radius (hero heights), feather (share of the radius)
   uniform vec4 uRelightMask; // mode (RELIGHT_MODES index), from, to, above the darken overlay
   uniform vec4 uRelightMaskColor; // exposure gain, saturation, tone, surface shaping
@@ -1533,7 +1584,9 @@ const fragmentSource = `
         if (float(i) >= uRelightBlur.y) break;
         float kk = (float(i) + mix(0.5, fract(n1 * 7.13 + float(i) * 0.618), uRelightBlurNoise.x)) / uRelightBlur.y;
         float ang = float(i) * 2.3999632 + turn;
-        sum += relightMaskAt(uv + vec2(cos(ang), sin(ang)) * sqrt(kk) * blurRadius * px, aspect, px);
+        // Faded like the mask above the band (uRelightAim.w): without it the band stayed at full
+        // strength while the light faded out or back in, a hard line at the band's top.
+        sum += relightMaskAt(uv + vec2(cos(ang), sin(ang)) * sqrt(kk) * blurRadius * px, aspect, px) * uRelightAim.w;
       }
       mask = sum / (uRelightBlur.y + 1.0);
     }
@@ -1800,6 +1853,30 @@ const fragmentSource = `
       vec3 c = uLayerColor[i].rgb * mix(1.0, clamp(luma * 2.0, 0.0, 1.0), opt.y);
       s = layerOver(s, c, k, opt.x, opt.w);
     }
+    // Visor reflection: the title on the curved glass (see reflectOn). Local coordinates around its
+    // centre in pane heights, turned, then bent like a convex mirror (squeezed toward the ends,
+    // arced), read as the text (mirrored), with red and blue split; brighter toward the rim.
+    if (uReflect.x > 0.0 && m.glass > 0.0) {
+      vec2 q = (uv - 0.5) * uCover + 0.5;
+      vec2 p = (q - uReflectPos.xy) * vec2(uReflectLook.w, 1.0);
+      float ca = cos(uReflectShape.z);
+      float sa = sin(uReflectShape.z);
+      p = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y);
+      vec2 n = p / max(uReflectPos.z, 1e-4); // -1 to 1 across its width
+      n *= 1.0 + uReflectShape.x * dot(n, n);
+      n.y += uReflectShape.y * n.x * n.x;
+      vec2 t = vec2(n.x, n.y * uReflectPos.z / max(uReflectPos.w, 1e-4)) * 0.5 + 0.5;
+      if (uReflectShape.w > 0.5) t.x = 1.0 - t.x;
+      vec2 off = (t - 0.5) * uReflectLook.x;
+      vec4 tg = texture2D(uReflectTex, t);
+      float tr = texture2D(uReflectTex, t + off).r;
+      float tb = texture2D(uReflectTex, t - off).b;
+      float inside = step(0.0, t.x) * step(t.x, 1.0) * step(0.0, t.y) * step(t.y, 1.0);
+      float rim = uFieldOn > 0.5 ? 1.0 + uReflectLook.y * (1.0 - smoothstep(0.0, max(uReflectLook.z, 0.01), m.dist)) : 1.0;
+      float k = uReflect.x * tg.a * inside * m.glass * rim;
+      if (k > 0.0) s = layerOver(s, clamp(vec3(tr, tg.g, tb) * uReflect.y, 0.0, 1.0), min(k, 1.0), uReflect.w, uReflect.z);
+    }
+
     vec3 result = undoDarken(s);
 
     if (viewIs(4.0)) {
@@ -2723,7 +2800,7 @@ export function curveAt(keys, t) {
 
 /* Seconds into the sequence playing now, and its name, for the panel's playhead. */
 export function sequenceClock() {
-  const time = sequence.preview ?? gsap.ticker.time - sequence.start;
+  const time = sequenceTime();
   return { name: sequence.name, time, duration: sequence.duration, preview: sequence.preview !== null };
 }
 
@@ -2891,7 +2968,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
-    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
+    'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uReflect', 'uReflectPos', 'uReflectShape', 'uReflectLook', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
     uniform[name] = gl.getUniformLocation(program, name);
   });
   gl.uniform1i(gl.getUniformLocation(program, 'uMaskField'), 4);
@@ -2901,6 +2978,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   gl.uniform1i(gl.getUniformLocation(program, 'uDisplay'), 8);
   gl.uniform1i(gl.getUniformLocation(program, 'uRigMask'), 10);
   gl.uniform1i(gl.getUniformLocation(program, 'uHelmetTex'), 11);
+  gl.uniform1i(gl.getUniformLocation(program, 'uReflectTex'), 13);
   gl.uniform1i(gl.getUniformLocation(program, 'uMeshMask'), 12);
 
   // Visor mask field (see fieldExtractSource): two render targets at FIELD_SCALE of the pane,
@@ -3472,6 +3550,99 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     image.onerror = () => {};
     image.src = HELMET_REVEAL_FILE;
   }
+  // Visor reflection: the text drawn into a canvas (the title's font, size 256 px, its color,
+  // softened by the blur) and uploaded to texture unit 13; redrawn when the text, color or blur change.
+  const reflectTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE13);
+  gl.bindTexture(gl.TEXTURE_2D, reflectTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  gl.activeTexture(gl.TEXTURE0);
+  const reflect = { key: '', aspect: 4, fontReady: false, shown: '', presence: 0 };
+  // Scrolling up (reflectWhen): its presence eases toward 1 while the page last scrolled up.
+  gsap.ticker.add((time, deltaMs) => {
+    const want = params.reflectWhen === 'always' || heroReturn.returning ? 1 : 0;
+    if (reflect.presence === want) return;
+    const step = Math.min(0.1, Math.max(0, (deltaMs || 0) / 1000)) / Math.max(0.01, Number(params.reflectSwitch) || 0.01);
+    reflect.presence = want > reflect.presence ? Math.min(1, reflect.presence + step) : Math.max(0, reflect.presence - step);
+  });
+  if (document.fonts?.load) document.fonts.load('400 256px Berghan').then(() => { reflect.fontReady = true; reflect.key = ''; drawWanted = true; }, () => { reflect.fontReady = true; });
+  else reflect.fontReady = true;
+  const reflectText = () => String(params.reflectText || document.querySelector('.intro-title')?.textContent || 'SHUGART').trim().toUpperCase();
+  const updateReflectTexture = () => {
+    const blur = Math.max(0, Number(params.reflectBlur) || 0);
+    const key = `${reflectText()}|${params.reflectColor}|${blur}|${reflect.fontReady}`;
+    if (key === reflect.key || gl.isContextLost()) return;
+    reflect.key = key;
+    const size = 256;
+    const pad = Math.ceil(blur * 3) + 16;
+    const c = document.createElement('canvas');
+    const g = c.getContext('2d');
+    const font = `400 ${size}px Berghan, "Aspekta", sans-serif`;
+    g.font = font;
+    if ('letterSpacing' in g) g.letterSpacing = `${(-4.2 / 320) * size}px`; // the title's tracking
+    const width = Math.ceil(g.measureText(reflectText()).width);
+    c.width = width + pad * 2;
+    c.height = Math.ceil(size * 1.05) + pad * 2;
+    g.font = font;
+    if ('letterSpacing' in g) g.letterSpacing = `${(-4.2 / 320) * size}px`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = /^#[\da-f]{6}/i.test(String(params.reflectColor)) ? String(params.reflectColor).slice(0, 7) : '#bb3838';
+    if (blur > 0) g.filter = `blur(${blur}px)`;
+    g.fillText(reflectText(), c.width / 2, c.height / 2 + size * 0.04);
+    reflect.aspect = c.width / c.height;
+    gl.activeTexture(gl.TEXTURE13);
+    gl.bindTexture(gl.TEXTURE_2D, reflectTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  // Its strength: the drive, times the frame range's window (faded at both ends).
+  const reflectLevel = () => {
+    if (!frameStacked) return 0;
+    const level = strength('reflect');
+    if (level <= 0) return 0;
+    const frame = video.currentTime * FPS; // the footage's own rate (30 read the last frame as past 309)
+    const fade = Math.max(0.001, Number(params.reflectFade) || 0);
+    const from = Number(params.reflectFrom) || 0;
+    const to = Number(params.reflectTo) || 0;
+    const smooth = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+    const p = reflect.presence;
+    const out = params.reflectUntil === 'the To frame' ? 1 - smooth((frame - to) / fade) : 1;
+    return level * p * p * (3 - 2 * p) * smooth((frame - (from - fade)) / fade) * out;
+  };
+  const reflectUniforms = (cover) => {
+    const level = reflectLevel() * Math.min(1, Math.max(0, Number(params.reflectOpacity) || 0));
+    if (level > 0) updateReflectTexture();
+    const pane = stackPane(video, 0);
+    const paneAspect = pane.width / Math.max(1, pane.height);
+    const halfW = (Math.max(0.01, Number(params.reflectSize) || 0.3) * paneAspect) / 2; // pane heights
+    gl.uniform4f(uniform.uReflect, level, 2 ** (Number(params.reflectExposure) || 0), params.reflectAbove === true ? 1 : 0,
+      Math.max(0, GLASS_BLENDS.indexOf(params.reflectBlend)));
+    // The title's parallax (reflectFollow), from screen px to the pane's height.
+    const coverY = heroFit(canvas, pane.width, pane.height).cover[1];
+    const paneOnScreen = Math.max(1, (canvas.clientHeight || canvas.height) / Math.max(0.01, coverY));
+    const follow = ((Number(params.reflectFollow) || 0) * heroTitleMotion.relative) / paneOnScreen;
+    reflect.follow = follow;
+    Object.assign(reflectView, { follow, aspect: reflect.aspect, cover: heroFit(canvas, pane.width, pane.height).cover, pane: paneAspect });
+    gl.uniform4f(uniform.uReflectPos, Number(params.reflectX ?? 0.5), 1 - (Number(params.reflectY ?? 0.3) + follow), halfW, halfW / Math.max(0.1, reflect.aspect));
+    gl.uniform4f(uniform.uReflectShape, Number(params.reflectCurve) || 0, Number(params.reflectArc) || 0,
+      ((Number(params.reflectAngle) || 0) * Math.PI) / 180, params.reflectMirror === false ? 0 : 1);
+    gl.uniform4f(uniform.uReflectLook, Math.max(0, Number(params.reflectFringe) || 0) * 2, Math.max(0, Number(params.reflectRim) || 0),
+      Math.max(0.01, Number(params.reflectRimWidth) || 0), paneAspect);
+    gl.activeTexture(gl.TEXTURE13);
+    gl.bindTexture(gl.TEXTURE_2D, reflectTex);
+    gl.activeTexture(gl.TEXTURE0);
+    reflect.shown = `${level.toFixed(4)}|${heroTitleMotion.relative.toFixed(1)}|${JSON.stringify([params.reflectX, params.reflectY, params.reflectSize, params.reflectCurve, params.reflectArc, params.reflectAngle, params.reflectFollow])}`;
+  };
+  const reflectMoving = () => {
+    const level = reflectLevel() * Math.min(1, Math.max(0, Number(params.reflectOpacity) || 0));
+    return `${level.toFixed(4)}|${heroTitleMotion.relative.toFixed(1)}|${JSON.stringify([params.reflectX, params.reflectY, params.reflectSize, params.reflectCurve, params.reflectArc, params.reflectAngle, params.reflectFollow])}` !== reflect.shown;
+  };
 
   // Trail reveal: the trail's canvas copied in (texture unit 6) while it draws, and its uniforms.
   const trailTex = gl.createTexture();
@@ -4533,7 +4704,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       sequenceStart = sequence.start;
       sequenceFrom = { ...sequenceScale };
     }
-    const clock = sequence.preview ?? now - sequence.start;
+    const clock = sequenceTime(now);
     const fade = sequence.preview !== null ? 1 : Math.min(1, (now - sequence.start) / SEQUENCE_FADE);
     const mix = fade * fade * (3 - 2 * fade);
     const tracks = sequence.name ? timeline[sequence.name] : null;
@@ -4896,6 +5067,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       if (Number(params.displayInset) > 0 || Number(params.displayEdgeBlur) > 0 || Number(params.displayBulge) !== 0 || Number(params.displayCurveShade) > 0) used.add('inner'); // needs the glass's distance field
     }
     if (distortLevel() > 0) used.add('inner'); // the distortion reads the glass and its distance field
+    if (reflectLevel() > 0 && Number(params.reflectRim) > 0) used.add('inner'); // the reflection's rim
     VISOR_LAYERS.forEach(({ id }) => {
       if (layerLevel(id) > 0) cleanList(params[`${id}Mask`]).forEach((name) => used.add(name));
     });
@@ -4922,7 +5094,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const faceNeed = Math.max(Math.abs(Number(params.faceInset) || 0) + p('faceFeather') / 2 + p('faceNoise') + p('faceBlocks'),
       lensNeed(LENS_MASK_SHAPES.face) * 0.8);
     const reach = Math.max(nearNeed, p('maskInnerReach'), p('maskOuterReach'), p('maskOutsideGap') + p('maskOutsideSoft') / 2,
-      lensNeed(LENS_MASK_SHAPES.glass));
+      lensNeed(LENS_MASK_SHAPES.glass), params.reflectOn === true && Number(params.reflectRim) > 0 ? p('reflectRimWidth') : 0);
     const texels = (pct) => Math.max(1, pct * perPct);
     const near = texels(nearPct);
     return {
@@ -5113,6 +5285,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     rigUniforms();
     relightUniforms();
     helmetUniforms();
+    reflectUniforms();
     distortUniforms();
     gl.uniform1f(uniform.uLensMask, specs.length ? lensMaskShape() : 0);
     if (withLens) {
@@ -5245,7 +5418,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     const edgeMoving = frameStacked && ((glassNoiseLevel() > 0.001
       && (Number(params.glassNoiseSpeed) !== 0 || params.glassNoiseDrive !== 'always'))
       || (faceNoiseLevel() > 0.001 && (Number(params.faceNoiseSpeed) !== 0 || params.faceNoiseDrive !== 'always')));
-    const effectOn = edgeMoving || focusActive() || touchActive() || rigActive() || parallaxMoving() || meshMoving() || helmetMoving() || distortMoving() || displayLevel() > 0 || (display && display.last > 0) || (trailActive() && trail.live()) || pix.active || (frameStacked && strength('relight') > 0 && (lightMoving() || presenceMoving())) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
+    const effectOn = reflectMoving() || edgeMoving || focusActive() || touchActive() || rigActive() || parallaxMoving() || meshMoving() || helmetMoving() || distortMoving() || displayLevel() > 0 || (display && display.last > 0) || (trailActive() && trail.live()) || pix.active || (frameStacked && strength('relight') > 0 && (lightMoving() || presenceMoving())) || rgbUniforms().amount > 0.05 || rollPos !== 0 || splitVisible() || interlaceVisible() || lensActive()
       || (tear.shift > 0 && (tear.shift * canvas.width > 0.05 || tear.band > 0.001 || tear.cursor > 0.001));
     // A driven color reveal or light layer fades in and out, so redraw while it changes.
     const reveal = frameStacked ? VISOR_LAYERS.reduce((sum, { id }) => sum + layerLevel(id), revealLevel()) : 0;

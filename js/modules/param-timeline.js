@@ -16,14 +16,18 @@
  */
 
 import { gsap } from '../core/setup.js';
-import { sequence } from './hero-video.js';
+import { sequence, sequenceTime } from './hero-video.js';
 import { timeline, curveAt, params as glitch, requestDraw } from './hero-glitch.js';
 import { params as ascii } from './ascii-layer.js';
 import { params as bitmap } from './bitmap-layer.js';
 import { params as field } from './glitch-field.js';
 import { params as noise } from './hero-noise.js';
+import { params as asciiSweep } from './ascii-sweep.js';
+import { params as pixelSweep } from './pixel-sweep.js';
+import { params as coverDissolve } from './cover-dissolve.js';
 
-export const PARAM_SOURCES = { glitch, ascii, bitmap, field, noise };
+// The sweeps and the cover dissolve too (2026-11-29, Jesse); their modules read params each tick.
+export const PARAM_SOURCES = { glitch, ascii, bitmap, field, noise, asciiSweep, pixelSweep, coverDissolve };
 const FADE = 0.2; // seconds a setting crossfades over when the sequence changes
 
 export const propId = (source, key) => `prop:${source}.${key}`;
@@ -98,7 +102,7 @@ function tick() {
     });
     fadeStart = previewing ? -Infinity : now;
   }
-  const clock = previewing ? sequence.preview : now - sequence.start;
+  const clock = sequenceTime(now); // scroll distance on the Scroll tab, else seconds
   const tracks = sequence.name ? timeline[sequence.name] : null;
 
   // Settings keyed in this sequence: keep their base the first time they animate.

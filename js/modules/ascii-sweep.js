@@ -13,7 +13,7 @@
 import { gsap } from '../core/setup.js';
 import { createChase } from '../core/chase.js';
 import { createAsciiLayer, sweep, update as updateAscii } from './ascii-layer.js';
-import { heroHold as hold, heroReturn } from './hero-video.js';
+import { heroHold as hold, heroReturn, heroTurn } from './hero-video.js';
 import { params as glitch, heroFit, stackPane, STACK_FILE } from './hero-glitch.js';
 
 /* Which channel of the stacked file's mattes pane each 'inside' mask reads (red her figure, green
@@ -65,6 +65,13 @@ export const params = {
   // Scrolling back up (Jesse): the sweep shows here instead of `mask` while the page last scrolled
   // up ('same as Where' keeps `mask`); the travel range follows it.
   returnMask: 'inside her',
+  // Tied to her turn on the way up (Jesse): while scrolling back up, the sweep shows on her only
+  // during her turn from frame 120 to the facing pose (hero-video.js heroTurn), its front moving
+  // with the turn: all of her covered as it starts, cleared as she faces the viewer (turnSweepEase
+  // maps the turn onto it). The rest of the way up it is hidden. Off: it scrubs back with the
+  // cover line (sweepReturnOn in hero-video.js).
+  turnSweepOn: true,
+  turnSweepEase: 'none',
   backing: 0.39, // black behind the glyphs, so she is only glyphs where the front has passed
   effect: 1,
   chars: '.─┼█',
@@ -112,8 +119,9 @@ export function init() {
   // The front, written before the layers draw (this tick is added first; theirs once compiled).
   const travel = createChase(-1);
   // The mask of the moment: returnMask while the page last scrolled up, else Where.
-  const currentMask = () => (heroReturn.returning && params.returnMask && params.returnMask !== 'same as Where'
-    ? params.returnMask : params.mask);
+  // With turnSweepOn, only during her turn (a partial scroll up keeps Where; Jesse).
+  const currentMask = () => (heroReturn.returning && (params.turnSweepOn === false || heroTurn.active)
+    && params.returnMask && params.returnMask !== 'same as Where' ? params.returnMask : params.mask);
 
   // The mask's extent (see sweepRange), read from a small copy of the mattes pane whenever a new
   // frame is on screen, in shares of the picture canvas's height from the bottom; eased.
@@ -197,7 +205,14 @@ export function init() {
     }
     const held = ease(Math.min(1, Math.max(0, raw)));
     // On the way up it scrubs back with the cover line (hero-video.js sweepReturnOn).
-    const target = low + (high - low) * Math.min(held, heroReturn.returnProgress);
+    let target = low + (high - low) * Math.min(held, heroReturn.returnProgress);
+    // On the way up, tied to her turn (turnSweepOn): covered at its start, cleared at its end.
+    // Otherwise (a partial scroll up, with her never covered) it simply follows the scroll back.
+    if (heroReturn.returning && params.turnSweepOn !== false) {
+      let turnEase = gsap.parseEase(params.turnSweepEase || 'none');
+      if (typeof turnEase !== 'function') turnEase = (x) => x;
+      target = heroTurn.active ? low + (high - low) * (1 - turnEase(heroTurn.progress)) : low + (high - low) * held;
+    }
     // Travel toward that place (see sweepSpeed).
     const dt = Math.min(0.1, Math.max(0, (deltaMs || 0) / 1000));
     const front = travel.step(target, dt, {

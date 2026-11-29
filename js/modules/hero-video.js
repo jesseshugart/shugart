@@ -204,6 +204,14 @@ export const params = {
   // the release it moves at the picture's parallax speed (Jesse: so the cover rises beneath it and
   // it sits on the black), or, off, at frontSpeed of the page's speed.
   frontWithPicture: true,
+  // The title and tagline on layers of their own (2026-11-29, Jesse: they moved with the picture,
+  // which isn't parallax): after the release the name moves at titleSpeed and the tagline at
+  // taglineSpeed of the page's speed (along the same smooth release; the picture moves at its parallax
+  // speed, about 0.45 at 1600 x 900, the cover at 1), so they separate from the picture and each other. titleLayersOn
+  // off: both move with the foreground as before.
+  titleLayersOn: true,
+  titleSpeed: 0.9,
+  taglineSpeed: 0.84,
   // Back to the top (Jesse): scrolling up, once the cover edge has passed this share of the scroll
   // indicator on its way down, the page takes over and glides the rest of the way to the top
   // (topGlide seconds, topGlideEase), the scroll locked meanwhile.
@@ -315,6 +323,18 @@ const beginSequence = (name, duration = null) => {
    a paused scrub still shows the effects as they are in motion), and the playhead, the hover
    trigger and the idle drift wait. The menu button ends it. */
 export const previewMotion = { active: false, velocity: 0 };
+/* The clock the effects timeline reads for the sequence playing (2026-11-29, Jesse: keys that
+   follow the scroll): a preview's own time; for 'scroll', the scroll distance from the hold's
+   start in screen heights (so keys on the Scroll tab sit at places on the page, not moments);
+   otherwise seconds since the sequence began. */
+export function sequenceTime(now = gsap.ticker.time) {
+  if (sequence.preview !== null && sequence.preview !== undefined) return sequence.preview;
+  if (sequence.name === 'scroll') return scrollClock();
+  return now - sequence.start;
+}
+export function scrollClock() {
+  return (window.scrollY - heroHold.start) / Math.max(1, window.innerHeight);
+}
 export function startPreview(name) { return previewApi.start(name); }
 export function seekPreview(time) { previewApi.seek(time); }
 export function endPreview() { previewApi.end(); }
@@ -335,6 +355,15 @@ export const heroHold = { progress: 0, start: 0, length: 0 };
 // gradually as the picture and the cover: `shift` is how far below the hero box's own place it is
 // drawn, px (hero-lines.js adds it to the foreground's layer, .hero-front).
 export const heroFront = { shift: 0 };
+// The title's parallax against the picture (2026-11-29): `relative` is how far the name has moved
+// on screen relative to the picture, px (negative: up), 0 at rest; hero-glitch.js moves the
+// visor reflection with it (reflectFollow).
+export const heroTitleMotion = { relative: 0 };
+
+// Her turn on the way up (see scrollFaceAtTop): `active` while she turns from scrollFaceFrom (or
+// the frame she started from) to the facing frame, `progress` 0 to 1 through it, by frame;
+// ascii-sweep.js ties its front to it (turnSweepOn).
+export const heroTurn = { active: false, progress: 0 };
 
 // The sweeps on the way up (see sweepReturnOn); ascii-sweep.js and pixel-sweep.js read it each tick.
 export const heroReturn = {
@@ -677,6 +706,7 @@ export function init() {
         scroll.reached = Math.max(scroll.reached, scroll.eased);
       }
       const goal = scrollTarget();
+      if (scroll.back) turnAt(scroll.back);
       const distance = goal - playhead.time;
       // Within ScrollyVideo's frameThreshold: rest there (its video pauses).
       if (Math.abs(distance) < 0.001) {
@@ -704,11 +734,22 @@ export function init() {
       scroll.velocity = step / dt;
       playhead.time = Math.max(0, Math.min((lastFrame() + 0.5) / FPS, playhead.time + step));
       seek();
+      if (scroll.back) turnAt(scroll.back);
     };
+    // Her turn's progress (heroTurn), from `from` to `to` by the frame on screen.
+    // Only a turn that began with her covered (from scrollFaceFrom) counts: turning around with
+    // her still in view (a partial scroll) is no turn for the sweep (Jesse).
+    const turnAt = ({ from, to, covered }) => {
+      if (!covered) { heroTurn.active = false; return; }
+      heroTurn.active = true;
+      heroTurn.progress = Math.abs(to - from) < 1e-4 ? 1 : Math.min(1, Math.max(0, (playhead.time - from) / (to - from)));
+    };
+    const endTurn = () => { heroTurn.active = false; };
     const stopScroll = () => {
       if (!scroll.active) return;
       scroll.active = false;
       scroll.back = null;
+      endTurn();
       gsap.ticker.remove(scrollTick);
     };
     // Let go of the scroll. home: she plays back on her own to `anchor`, where she was when the
@@ -735,7 +776,9 @@ export function init() {
           const duration = settleBack > 0
             ? Math.min(4, Math.max(0.15, (2 * distance) / Math.max(leaving, 0.05)))
             : distance;
-          tween.to(playhead, { time: to, duration, ease: 'power2.out', onUpdate: seek });
+          // The turn's last part (heroTurn) carries on with her, then ends.
+          tween.to(playhead, { time: to, duration, ease: 'power2.out', onUpdate: () => { seek(); turnAt({ ...back, to }); } });
+          tween.call(endTurn);
         }
         tween.to({}, { duration: hold });
         // The turn away (scrollFaceAwayOn): back to her side profile, uninterrupted by the cursor.
@@ -772,7 +815,7 @@ export function init() {
           // Still covered, no jump: from the frame she is on, scrubbed from the lead point.
           const start = -faceLead();
           const now = Math.max(start, reveal);
-          scroll.back = { from: playhead.time, to, shown: start, eased: now, reached: now };
+          scroll.back = { from: playhead.time, to, shown: start, eased: now, reached: now, covered: true };
         } else if (reveal <= 0.002) {
           // Still covered: put her on scrollFaceFrom, unseen, and scrub from the lead point.
           const from = Math.min(parseTimecode(params.scrollFaceFrom) ?? playhead.time, to);
@@ -781,10 +824,10 @@ export function init() {
           seek();
           const start = -faceLead();
           const now = Math.max(start, reveal);
-          scroll.back = { from, to, shown: start, eased: now, reached: now };
+          scroll.back = { from, to, shown: start, eased: now, reached: now, covered: true };
         } else {
           // Partly in view: from the frame on screen, no jump.
-          scroll.back = { from: playhead.time, to, shown: reveal, eased: reveal, reached: reveal };
+          scroll.back = { from: playhead.time, to, shown: reveal, eased: reveal, reached: reveal, covered: false };
         }
         beginMove(scroll.back.from, to);
       } else if (direction > 0 && scroll.back) {
@@ -801,6 +844,7 @@ export function init() {
       if (tween) tween.kill();
       tween = null;
       turningAway = false; // scrolling takes her over, the turn away included
+      heroTurn.active = false;
       stopFollow();
       endSteer();
       hovering = false; // a hover in progress is dropped, not played back
@@ -820,6 +864,7 @@ export function init() {
 
     const startFollow = () => {
       turningAway = false;
+      heroTurn.active = false;
       if (frameLock.frame !== null) return;
       if (scrollWanted()) { enterScroll(); return; }
       tween = null;
@@ -902,6 +947,7 @@ export function init() {
       endSteer();
       if (tween) tween.kill();
       turningAway = false;
+      heroTurn.active = false;
       stopFollow();
       stopScroll();
       mode = 'held';
@@ -1228,8 +1274,10 @@ export function init() {
       if (parallaxEl) parallaxEl.style.transform = '';
       parallaxEl = null;
       heroFront.shift = 0;
+      heroTitleMotion.relative = 0;
       const title = hero?.querySelector('.title-container');
       if (title) title.style.translate = '';
+      hero?.querySelectorAll('.intro-title-container, .secondary-title').forEach((el) => { el.style.translate = ''; });
       if (coverTrigger) coverTrigger.kill();
       if (liftTrigger) liftTrigger.kill();
       liftTrigger = null;
@@ -1333,6 +1381,8 @@ export function init() {
         return v * L * (u * u * u - (u * u * u * u) / 2);
       };
       const titleEl = hero.querySelector('.title-container');
+      const nameEl = hero.querySelector('.intro-title-container');
+      const taglineEl = hero.querySelector('.secondary-title');
       if (pinTrigger) {
         if (picture && parallaxRate() > 0) parallaxEl = picture;
         const place = (self) => {
@@ -1350,6 +1400,19 @@ export function init() {
           heroFront.shift = Math.abs(shift) > 0.01 ? shift : 0;
           // The title and tagline, in the hero under the cover, move with the same shift.
           if (titleEl) titleEl.style.translate = heroFront.shift ? `0 ${heroFront.shift.toFixed(2)}px` : '';
+          // Their own layers (titleLayersOn): each placed by the difference between its own rise and
+          // the container's, so the name and tagline move at their own speeds.
+          const own = (el, key) => {
+            if (!el) return;
+            const speed = Math.min(1.5, Math.max(0, Number(params[key])));
+            const extra = params.titleLayersOn === false || !Number.isFinite(speed) ? 0 : riseAt(sc, frontV) - riseAt(sc, speed);
+            el.style.translate = Math.abs(extra) > 0.01 ? `0 ${extra.toFixed(2)}px` : '';
+          };
+          own(nameEl, 'titleSpeed');
+          own(taglineEl, 'taglineSpeed');
+          // The name against the picture: its own rise less the picture's (see heroTitleMotion).
+          const nameSpeed = params.titleLayersOn === false ? frontV : Math.min(1.5, Math.max(0, Number(params.titleSpeed) || 0));
+          heroTitleMotion.relative = -(riseAt(sc, nameSpeed) - riseAt(sc, 1 - parallaxRate()));
         };
         parallaxTrigger = ScrollTrigger.create({
           trigger: pinTrigger.spacer || hero.parentElement,
@@ -1573,9 +1636,16 @@ export function init() {
         else startFollow();
       },
     };
+    let scrollPreview = false;
     previewApi = {
       start(name) {
         if (!started || !SEQUENCES.some(({ value }) => value === name)) return null;
+        // The Scroll tab previews by scrolling the page itself (its clock is the scroll): nothing
+        // is taken over, so the scroll, the parallax and every effect play as they do.
+        if (name === 'scroll') {
+          scrollPreview = true;
+          return { duration: null, video: true, scroll: true };
+        }
         if (tween) tween.kill();
         tween = null;
         stopFollow();
@@ -1591,11 +1661,18 @@ export function init() {
         return { duration: plan ? plan.duration : null, video: Boolean(plan) };
       },
       seek(time) {
+        if (scrollPreview) {
+          const y = Math.max(0, heroHold.start + time * window.innerHeight);
+          if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
+          else window.scrollTo(0, y);
+          return;
+        }
         if (!previewMotion.active) return;
         sequence.preview = Math.max(0, time);
         if (plan) placeAt(sequence.preview);
       },
       end() {
+        if (scrollPreview) { scrollPreview = false; return; }
         if (!previewMotion.active) return;
         previewMotion.active = false;
         previewMotion.velocity = 0;
