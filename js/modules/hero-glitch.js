@@ -561,28 +561,28 @@ export const params = {
   // cursor and glitchy blocks. Applied after the parallax and touch, before every other stage.
   distortOn: false,
   distortDrive: 'always',
-  distortKeepInside: false, // never read from outside the glass, so the visor's edge stays put
-  distortRefract: -2.5, // curved glass: how far the picture is pulled in at the rim, % of the hero's height (negative pushes out)
-  distortReach: 0.5, // how far in from the edge the curve reaches, %
-  distortMagnify: 0, // magnification inside the glass (negative shrinks), around Centre X and Y
-  distortX: 0.415, // the magnification's centre, 0 to 1 across the canvas
-  distortY: 0.345, // and down
-  distortFringe: 0.18, // color fringing at the rim: red and blue split along the curve, %
-  distortRipple: 11, // ripple or heat haze: how far the picture wobbles, css px
+  distortKeepInside: true, // never read from outside the glass, so the visor's edge stays put
+  distortRefract: 6, // curved glass: how far the picture is pulled in at the rim, % of the hero's height (negative pushes out)
+  distortReach: 2.3, // how far in from the edge the curve reaches, %
+  distortMagnify: 0.02, // magnification inside the glass (negative shrinks), around Centre X and Y
+  distortX: 0.325, // the magnification's centre, 0 to 1 across the canvas
+  distortY: 0, // and down
+  distortFringe: 0.35, // color fringing at the rim: red and blue split along the curve, %
+  distortRipple: 12.25, // ripple or heat haze: how far the picture wobbles, css px
   distortRippleSize: 155, // the size of its waves, css px
   distortRippleSpeed: 0.4, // how fast it moves
   distortRippleRise: 0.12, // how much it drifts upward, like heat (0 none)
   distortCursor: 0, // cursor lens: positive bulges (magnifies) under the cursor, negative pinches
-  distortCursorRadius: 12, // its radius, % of the hero's height
-  distortCursorLag: 0.12, // seconds it takes to catch the cursor
-  distortDrag: 0, // the glass dragged along as the cursor moves, springing back (0 none, 1 full)
+  distortCursorRadius: 29, // its radius, % of the hero's height
+  distortCursorLag: 0.35, // seconds it takes to catch the cursor
+  distortDrag: 0.39, // the glass dragged along as the cursor moves, springing back (0 none, 1 full)
   distortSpring: 2.5, // how fast it springs back (cycles a second)
-  distortBounce: 0.5, // how much it overshoots (0 none, 0.9 wobbly)
+  distortBounce: 0.21, // how much it overshoots (0 none, 0.9 wobbly)
   distortBlocks: 0, // digital block shift: how far blocks slide sideways, css px
-  distortBlockW: 90, // a block's width, css px
-  distortBlockH: 18, // a block's height, css px
-  distortBlockRate: 5, // how often the blocks change, a second
-  distortBlockShare: 0.12, // share of blocks shifted at a time
+  distortBlockW: 339, // a block's width, css px
+  distortBlockH: 234, // a block's height, css px
+  distortBlockRate: 7.1, // how often the blocks change, a second
+  distortBlockShare: 0.29, // share of blocks shifted at a time
   helmetWhere: 'held frame', // one of HELMET_WHERE: only while the first frame is held (it is cut from it), or always
   relightMaskTone: 0.37, // 0: the color at the grey treatment's own brightness (hue and saturation only, no heavy lights or darks); 1: the footage's own lighting
   relightMaskSpecular: 0, // how much the highlight shapes the mask (it opens most where surfaces catch the light); nothing is added as light
@@ -647,19 +647,19 @@ export const params = {
   faceTouchRise: 0.12, // seconds to rise toward a stronger touch
   faceTouchFall: 0.6, // seconds to fall back
   meshAvoid: 'Nose, Upper lip, Lower lip', // rig parts (labels) the mesh keeps clear of: it fades out before reaching them
-  meshAvoidFade: 0.035, // how far before those parts it has faded out, hero heights
-  meshOpacity: 0.025, // the lines' strength at the cursor
-  meshCell: 0.005, // the grid's spacing, hero heights
-  meshWidth: 0.3, // line width, css px
-  meshCross: 0.79, // the second direction's lines: 1 a square mesh, 0 horizontal scan lines only
-  meshBend: 0.12, // how far the depth shifts the lines (hero heights from far to near): their curve over her forms
-  meshSmooth: 4, // the depth read over this many css px, so its compression ripples don't wobble the lines
-  meshRadius: 0.255, // the reach around the cursor, hero heights
-  meshSoft: 0.85, // share of the reach over which they fade out
-  meshShade: 0.72, // 0 even; 1 brighter where her surface faces the light (top left), fainter where it turns away
-  meshLag: 0.18, // seconds the patch takes to catch up with the cursor
-  meshFadeIn: 0.35, // seconds to appear when the cursor comes onto her face
-  meshFadeOut: 0.5, // seconds to fade when it leaves
+  meshAvoidFade: 0.091, // how far before those parts it has faded out, hero heights
+  meshOpacity: 0.06, // the lines' strength at the cursor
+  meshCell: 0.029, // the grid's spacing, hero heights
+  meshWidth: 0.65, // line width, css px
+  meshCross: 0.96, // the second direction's lines: 1 a square mesh, 0 horizontal scan lines only
+  meshBend: 0.288, // how far the depth shifts the lines (hero heights from far to near): their curve over her forms
+  meshSmooth: 19.5, // the depth read over this many css px, so its compression ripples don't wobble the lines
+  meshRadius: 0.25, // the reach around the cursor, hero heights
+  meshSoft: 0.31, // share of the reach over which they fade out
+  meshShade: 0.97, // 0 even; 1 brighter where her surface faces the light (top left), fainter where it turns away
+  meshLag: 1.3, // seconds the patch takes to catch up with the cursor
+  meshFadeIn: 0.59, // seconds to appear when the cursor comes onto her face
+  meshFadeOut: 0.33, // seconds to fade when it leaves
   // Visor display: the glass as a screen of vertical streams, her face forming out of them where
   // it is bright, the whole display trailing her movement (visorDisplay in the shader, the cell
   // pass in displaySource). WebGL 2 and the stacked file only.
@@ -797,7 +797,7 @@ export const params = {
   trailBg: 1, trailSubject: 1, trailGlass: 1, trailFace: 1, // per region amounts
   pixOn: false,
   pixDrive: 'always',
-  pixCell: 14, // cell size, css px
+  pixCell: 8, // cell size, css px
   pixGap: 1, // css px left between cells, so the grid shows in what is revealed
   pixBrush: 9, // brush radius, % of the hero's height
   pixFalloff: 0.7, // 0 a hard brush edge, 1 a soft one (more of it falls under each object's reach)

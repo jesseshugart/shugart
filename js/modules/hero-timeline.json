@@ -208,6 +208,27 @@
         "v": 2.5,
         "ease": "power1.inOut"
       }
+    ],
+    "prop:glitch.meshAvoidFade": [
+      {
+        "t": 0,
+        "v": 0.036,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.meshFadeIn": [
+      {
+        "t": 0,
+        "v": 1.81,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.distortBlockH": [
+      {
+        "t": 0,
+        "v": 5,
+        "ease": "power1.inOut"
+      }
     ]
   }
 }

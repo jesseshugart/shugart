@@ -4,7 +4,7 @@
  * one at a time as they're ported.
  */
 
-import './core/setup.js';
+import { lenis } from './core/setup.js';
 import { init as initHeroVideo } from './modules/hero-video.js';
 import { init as initHeroGaze } from './modules/hero-gaze.js';
 import { init as initHeroGlitch } from './modules/hero-glitch.js';
@@ -28,6 +28,17 @@ import { init as initHeroIntro } from './modules/hero-intro.js';
 import { init as initHeroLines } from './modules/hero-lines.js';
 import { init as initStatement } from './modules/statement.js';
 import { init as initPreloader } from './modules/preloader.js';
+
+// Every load starts at the top of the page (Jesse): the browser's own scroll restoration is off
+// (also set inline in index.html's head, which runs first), and the page and Lenis are put at 0
+// now, before any module measures its triggers, and again once the page has loaded.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+const toTop = () => {
+  window.scrollTo(0, 0);
+  lenis?.scrollTo(0, { immediate: true, force: true });
+};
+toTop();
+if (document.readyState !== 'complete') window.addEventListener('load', toTop, { once: true });
 
 initParamTimeline(); // before every effect's tick: keyed settings are applied first in each frame
 initHeroGlitch(); // first of the modules: it picks the hero's video file (stacked or live) before the others wait on it

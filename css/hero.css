@@ -3,12 +3,13 @@
    ========================================================================== */
 
 .landing-container,
-.hero-lines {
+.hero-front {
   /* The hero is the picture (the video and every canvas fill it): its height comes from the
      window's width at the video's own shape (1600 x 720, so 45vw), so the whole frame shows and
      scales with the window, from 720px tall (narrower windows crop its sides) up to 1080
      (HERO_MAX_HEIGHT in hero-glitch.js; wider windows show the page beside it). The side lines'
-     layer (.hero-lines) has the same box and measures, so the lines stay where they were. */
+     layer (.hero-front: scroll indicator, side lines) has the same box and measures, so they stay
+     where they were. */
   --hero-picture: clamp(720px, 45vw, 1080px);
   height: var(--hero-picture);
   /* The composition scales with the picture: --u is one design pixel, against a 1920 x 1080
@@ -36,8 +37,8 @@
 }
 
 /* Above the statement (z-index 2), under the header; moved onto the hero each frame by
-   modules/hero-lines.js. */
-.hero-lines {
+   modules/hero-lines.js. Its own items take the pointer where they need it (the indicator). */
+.hero-front {
   position: fixed;
   top: 0;
   left: 0;
@@ -125,6 +126,7 @@ h1.intro-title {
 
 .scroll-indicator {
   position: absolute;
+  pointer-events: auto; /* its hover plays the video (its layer, .hero-front, lets the pointer through) */
   left: 50%;
   bottom: calc(var(--hero-below) + 17 * var(--u-ui));
   z-index: 1;

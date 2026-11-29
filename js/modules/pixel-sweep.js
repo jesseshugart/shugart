@@ -23,9 +23,10 @@
  */
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
+import { createChase } from '../core/chase.js';
 import { observeHero } from '../core/hero-visibility.js';
 import { STACK_FILE, STACK_GLSL, stackPane, heroFit } from './hero-glitch.js';
-import { heroHold } from './hero-video.js';
+import { heroHold, heroReturn } from './hero-video.js';
 
 export const PIXEL_WHERE = ['inside her', 'everywhere'];
 
@@ -37,6 +38,18 @@ export const params = {
   sweepFrom: 0.4,
   sweepTo: 0.7,
   sweepEase: 'none',
+  // Speed (Jesse: the sweep's speed set apart from the markers): 'scroll distance' starts at
+  // sweepFrom and takes sweepDistance screen heights of scroll to cover her whole figure, whatever
+  // sweepTo says (it can run on past the hold); 'markers' runs from sweepFrom to sweepTo.
+  sweepRate: 'scroll distance',
+  sweepDistance: 0.3,
+  // Travel (Jesse: the markers set where the front should be; these set how it gets there):
+  // it moves toward that place at most sweepSpeed picture heights a second (0: no limit), settles
+  // onto it over sweepCatchUp seconds (an ease out), and changes speed over sweepAccel seconds (an
+  // ease in). All 0: it follows the scroll exactly.
+  sweepSpeed: 0,
+  sweepCatchUp: 0.3,
+  sweepAccel: 0.2,
   sweepSoft: 0.052, // share of the hero's height
   sweepRagged: 0.104, // how far columns of blocks run ahead or behind, share of the height
   sweepBand: 0.08, // the live band's height along the front
@@ -217,19 +230,36 @@ export function init() {
 
   // The front, each tick (before the layer draws).
   const state = { on: false, front: -1 };
-  gsap.ticker.add(() => {
+  const travel = createChase(-1);
+  gsap.ticker.add((tickTime, deltaMs) => {
+    const soft = Math.max(0, Number(params.sweepSoft) || 0);
+    const ragged = Math.max(0, Number(params.sweepRagged) || 0);
+    const band = Math.max(0, Number(params.sweepBand) || 0);
+    // Below the picture at 0 (nothing converted), past its top at 1 (all of her).
+    const low = -(soft + band + ragged * 1.5);
+    const high = 1 + soft + ragged * 1.5;
     const from = Number(params.sweepFrom) || 0;
     const to = Math.max(from + 0.001, Number(params.sweepTo) || 1);
     let ease = gsap.parseEase(params.sweepEase || 'none');
     if (typeof ease !== 'function') ease = (x) => x;
-    const p = ease(Math.min(1, Math.max(0, (heroHold.progress - from) / (to - from))));
-    const soft = Math.max(0, Number(params.sweepSoft) || 0);
-    const ragged = Math.max(0, Number(params.sweepRagged) || 0);
-    const band = Math.max(0, Number(params.sweepBand) || 0);
-    const low = -(soft + band + ragged * 1.5);
-    const high = 1 + soft + ragged * 1.5;
-    state.on = params.on === true && heroHold.progress > 0 && p > 0;
-    state.front = low + (high - low) * p;
+    let raw = (heroHold.progress - from) / (to - from);
+    if (params.sweepRate === 'scroll distance') {
+      // Scroll since the start marker, over the distance (see sweepRate).
+      const scrolled = window.scrollY - heroHold.start - from * heroHold.length;
+      raw = scrolled / (Math.max(0.01, Number(params.sweepDistance) || 0.01) * window.innerHeight);
+    }
+    const held = ease(Math.min(1, Math.max(0, raw)));
+    // On the way up it scrubs back with the cover line (hero-video.js sweepReturnOn).
+    const target = low + (high - low) * Math.min(held, heroReturn.returnProgress);
+    // Travel toward that place (see sweepSpeed).
+    const dt = Math.min(0.1, Math.max(0, (deltaMs || 0) / 1000));
+    const front = travel.step(target, dt, {
+      speed: Math.max(0, Number(params.sweepSpeed) || 0),
+      catchUp: Math.max(0, Number(params.sweepCatchUp) || 0),
+      accel: Math.max(0, Number(params.sweepAccel) || 0),
+    });
+    state.on = params.on === true && front > low + 0.001;
+    state.front = front;
   });
 
   const canvas = document.createElement('canvas');

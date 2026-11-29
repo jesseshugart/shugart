@@ -11,38 +11,51 @@
  * the sweep's. Stacked file only (it needs her matte and the depth).
  */
 import { gsap } from '../core/setup.js';
+import { createChase } from '../core/chase.js';
 import { createAsciiLayer, sweep, update as updateAscii } from './ascii-layer.js';
-import { heroHold as hold } from './hero-video.js';
+import { heroHold as hold, heroReturn } from './hero-video.js';
 
 export const params = {
-  on: false,
+  on: true,
   // The sweep: where in the hold it starts and reaches the top of the picture (0 to 1 of the hold).
-  sweepFrom: 0.3,
-  sweepTo: 0.81,
-  sweepEase: 'none', // how the hold's progress maps onto the front's height
-  sweepSoft: 0.064, // the front's softness, share of the hero's height
-  sweepRagged: 0.108, // how far columns step ahead or behind, share of the hero's height
-  sweepBand: 0.06, // the live band's height along the front
-  sweepFlicker: 0.71, // 0 to 1; share of the band's cells scrambling through the ramp
-  sweepGlow: 2.55, // extra ink brightness on the band (0 none)
+  sweepFrom: 0.34,
+  sweepTo: 1,
+  sweepEase: 'power1.in', // how the hold's progress maps onto the front's height
+  // Speed (Jesse: the sweep's speed set apart from the markers): 'scroll distance' starts at
+  // sweepFrom and takes sweepDistance screen heights of scroll to cover her whole figure, whatever
+  // sweepTo says (it can run on past the hold); 'markers' runs from sweepFrom to sweepTo.
+  sweepRate: 'scroll distance',
+  sweepDistance: 1.05,
+  // Travel (Jesse: the markers set where the front should be; these set how it gets there):
+  // it moves toward that place at most sweepSpeed picture heights a second (0: no limit), settles
+  // onto it over sweepCatchUp seconds (an ease out), and changes speed over sweepAccel seconds (an
+  // ease in). All 0: it follows the scroll exactly.
+  sweepSpeed: 4.75,
+  sweepCatchUp: 0.15,
+  sweepAccel: 0,
+  sweepSoft: 0.053, // the front's softness, share of the hero's height
+  sweepRagged: 0.042, // how far columns step ahead or behind, share of the hero's height
+  sweepBand: 0.095, // the live band's height along the front
+  sweepFlicker: 0.53, // 0 to 1; share of the band's cells scrambling through the ramp
+  sweepGlow: 2.8, // extra ink brightness on the band (0 none)
   // The glyphs (as in ascii-layer.js).
   drive: 'always',
   opacity: 0.28,
-  blend: 'normal',
+  blend: 'luminosity',
   mask: 'inside her', // her whole figure
-  backing: 0.36, // black behind the glyphs, so she is only glyphs where the front has passed
+  backing: 0.39, // black behind the glyphs, so she is only glyphs where the front has passed
   effect: 1,
   chars: '.─┼█',
-  size: 19,
+  size: 11,
   aspect: 0.63,
-  bold: false,
-  black: 0.03,
-  white: 0.53,
+  bold: true,
+  black: 0.21,
+  white: 0.79,
   gamma: 1,
-  invert: false,
+  invert: true,
   cutoff: 0.29,
-  color: '#e8e8e8',
-  footageColor: 0.64,
+  color: '#333333',
+  footageColor: 0.66,
   dim: 0.15,
   dimLevel: 0.5,
   flicker: 0.06,
@@ -55,18 +68,18 @@ export const params = {
   depthMix: 0.7, // brightness mostly from the depth
   depthBlack: 0.4,
   depthWhite: 0.55, // close to the black point: hard black and white
-  depthInvert: false,
+  depthInvert: true,
   depthEdge: 0.8, // outlines along sharp depth changes
-  depthEdgeGain: 14,
+  depthEdgeGain: 20.5,
   // Breaking up her outline (Jesse: the silhouette itself fragments, pixelates and scatters).
-  breakAmount: 1, // 0 to 1; how much the edge breaks up (0 a clean silhouette)
-  breakReach: 0.03, // how far in and out from the outline it works, share of the hero's height
+  breakAmount: 0.56, // 0 to 1; how much the edge breaks up (0 a clean silhouette)
+  breakReach: 0.045, // how far in and out from the outline it works, share of the hero's height
   breakScatter: 0.08, // how far debris flies off the outline, share of the hero's height
-  breakDrop: 0.45, // share of the cells just inside the edge that drop out
-  breakDebris: 0.35, // share of the cells outside her that pick up debris
+  breakDrop: 0.31, // share of the cells just inside the edge that drop out
+  breakDebris: 0.25, // share of the cells outside her that pick up debris
   breakBlock: 3, // pixelated blocks along the edge, in cells
   breakRate: 6, // re-picks a second
-  breakGrow: 0.6, // 0 to 1; how much of it waits for the sweep (1 none at its start, full at its end)
+  breakGrow: 0.14, // 0 to 1; how much of it waits for the sweep (1 none at its start, full at its end)
 };
 
 export function update() {
@@ -75,20 +88,37 @@ export function update() {
 
 export function init() {
   // The front, written before the layers draw (this tick is added first; theirs once compiled).
-  gsap.ticker.add(() => {
-    const from = Number(params.sweepFrom) || 0;
-    const to = Math.max(from + 0.001, Number(params.sweepTo) || 1);
-    let ease = gsap.parseEase(params.sweepEase || 'none');
-    if (typeof ease !== 'function') ease = (x) => x;
-    const p = ease(Math.min(1, Math.max(0, (hold.progress - from) / (to - from))));
+  const travel = createChase(-1);
+  gsap.ticker.add((tickTime, deltaMs) => {
     const soft = Math.max(0, Number(params.sweepSoft) || 0);
     const ragged = Math.max(0, Number(params.sweepRagged) || 0);
     const band = Math.max(0, Number(params.sweepBand) || 0);
     // Below the picture at 0 (nothing converted), past its top at 1 (all of her).
     const low = -(soft + band + ragged * 1.5);
     const high = 1 + soft + ragged * 1.5;
-    sweep.on = params.on === true && hold.progress > 0;
-    sweep.front = low + (high - low) * p;
+    const from = Number(params.sweepFrom) || 0;
+    const to = Math.max(from + 0.001, Number(params.sweepTo) || 1);
+    let ease = gsap.parseEase(params.sweepEase || 'none');
+    if (typeof ease !== 'function') ease = (x) => x;
+    let raw = (hold.progress - from) / (to - from);
+    if (params.sweepRate === 'scroll distance') {
+      // Scroll since the start marker, over the distance (see sweepRate).
+      const scrolled = window.scrollY - hold.start - from * hold.length;
+      raw = scrolled / (Math.max(0.01, Number(params.sweepDistance) || 0.01) * window.innerHeight);
+    }
+    const held = ease(Math.min(1, Math.max(0, raw)));
+    // On the way up it scrubs back with the cover line (hero-video.js sweepReturnOn).
+    const target = low + (high - low) * Math.min(held, heroReturn.returnProgress);
+    // Travel toward that place (see sweepSpeed).
+    const dt = Math.min(0.1, Math.max(0, (deltaMs || 0) / 1000));
+    const front = travel.step(target, dt, {
+      speed: Math.max(0, Number(params.sweepSpeed) || 0),
+      catchUp: Math.max(0, Number(params.sweepCatchUp) || 0),
+      accel: Math.max(0, Number(params.sweepAccel) || 0),
+    });
+    const p = Math.min(1, Math.max(0, (front - low) / (high - low)));
+    sweep.on = params.on === true && (hold.progress > 0 || front > low + 0.001);
+    sweep.front = front;
     sweep.progress = p;
     sweep.soft = soft;
     sweep.ragged = ragged;
