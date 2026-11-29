@@ -324,10 +324,24 @@ export const params = {
   // has its opacity; bgGradBlend (GLASS_BLENDS) lays it on the background; bgGradEase 'smooth'
   // softens the ends; bgGradDither (levels) breaks up banding. All keyframeable on the effects
   // timeline (the Scroll tab puts keys at places on the page). bgGradOpacity 0 leaves it out.
+  // Light-up (2026-11-29, Jesse: the intro reveal driven by light, from the black of the logo
+  // intro to her lit, instead of the preloader panel sliding away): how much light reaches each
+  // part of the picture, 0 black to 1 as it is, all keyframeable (the Awaken tab of the effects
+  // timeline holds the reveal). lightExposure everything; lightBackground outside her and the
+  // glass (with its gradient, so the gradient can come up first); lightSubject her figure;
+  // lightGlass the visor. lightOverlays dims the overlay canvases (ASCII on her face, bitmap,
+  // glitch field, sweeps, grain), all but the background ASCII (ascii-backdrop.js, its own
+  // opacity), so nothing shows before its light. Stacked file only (it uses the mattes).
+  lightOn: true,
+  lightExposure: 1,
+  lightBackground: 1,
+  lightSubject: 1,
+  lightGlass: 1,
+  lightOverlays: 1,
   bgGradOpacity: 0,
-  bgGradColor1: '#3a0d0d',
+  bgGradColor1: '#7a1a1a',
   bgGradAlpha1: 1,
-  bgGradColor2: '#3a0d0d',
+  bgGradColor2: '#7a1a1a',
   bgGradAlpha2: 0,
   bgGradAngle: 0,
   bgGradStart: -100,
@@ -1119,6 +1133,7 @@ const fragmentSource = `
   uniform vec4 uBgGradB; // second colour, its opacity
   uniform vec4 uBgGrad; // opacity (0 off), angle (radians, CSS: 0 up), start, end (0 to 1)
   uniform vec4 uBgGradLook; // blend (GLASS_BLENDS index), ease (1 smooth), dither (levels)
+  uniform vec4 uLight; // light-up: exposure, background, her figure, the glass (1 each: as it is)
   uniform float uReveal; // 0 to 1, color returned through the visor matte
   uniform float uRevealSat;
   uniform float uRevealMode; // index in REVEAL_MODES
@@ -2063,6 +2078,10 @@ const fragmentSource = `
       float k = uReflect.x * tg.a * inside * m.glass * rim;
       if (k > 0.0) s = layerOver(s, clamp(vec3(tr, tg.g, tb) * uReflect.y, 0.0, 1.0), min(k, 1.0), uReflect.w, uReflect.z);
     }
+
+    // Light-up (see lightOn): the light reaching each part, background, her, the glass.
+    float lit = mix(mix(uLight.y, uLight.z, m.subject), uLight.w, m.glass) * uLight.x;
+    s *= lit;
 
     vec3 result = undoDarken(s);
 
@@ -3152,7 +3171,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const uniform = {};
   ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
-    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uBgGradA', 'uBgGradB', 'uBgGrad', 'uBgGradLook', 'uReveal',
+    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uBgGradA', 'uBgGradB', 'uBgGrad', 'uBgGradLook', 'uLight', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
     'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uReflect', 'uReflectPos', 'uReflectShape', 'uReflectLook', 'uReflectWarp', 'uReflectWave', 'uReflectGlitch', 'uReflectForm', 'uReflectBend', 'uReflectCentre', 'uReflectWrap', 'uFresnel', 'uFresnelLook', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
@@ -5214,6 +5233,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   // timeline (the gradient's Start and End pushed along the scroll, say) play out. Returns true
   // when it changed something (the canvas then redraws, since layers above it undo the darken).
   let darkenShown = '';
+  let overlayLight = 1; // the overlay canvases' light-up brightness, as last set
   const darkenKeys = ['bgDarkenColor', 'bgDarkenColor2', 'bgDarkenAlpha1', 'bgDarkenAlpha2', 'bgDarkenOpacity', 'bgDarkenBlend',
     'bgDarkenFill', 'bgDarkenStart', 'bgDarkenEnd', 'bgDarkenAngle', 'bgDarkenX', 'bgDarkenY', 'bgDarkenSize'];
   const applyDarken = () => {
@@ -5492,6 +5512,8 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       gl.uniform4f(uniform.uBgGradB, c2[0], c2[1], c2[2], unit(params.bgGradAlpha2) * hexAlpha(params.bgGradColor2 || '#000000'));
       gl.uniform4f(uniform.uBgGrad, params.bgOn === false ? 0 : unit(params.bgGradOpacity), ((Number(params.bgGradAngle) || 0) * Math.PI) / 180,
         (Number(params.bgGradStart) || 0) / 100, (Number(params.bgGradEnd ?? 100)) / 100);
+      const light = (key) => (params.lightOn === false ? 1 : Math.max(0, Number(params[key] ?? 1)));
+      gl.uniform4f(uniform.uLight, light('lightExposure'), light('lightBackground'), light('lightSubject'), light('lightGlass'));
       gl.uniform4f(uniform.uBgGradLook, Math.max(0, GLASS_BLENDS.indexOf(params.bgGradBlend)), params.bgGradEase === 'smooth' ? 1 : 0,
         Math.max(0, Number(params.bgGradDither) || 0), 0);
     }
@@ -5656,6 +5678,20 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     steerLens();
     updatePixels(dt);
     if (applyDarken()) drawWanted = true; // keyed darken settings (effects timeline)
+    // The overlay canvases' light (lightOverlays times exposure), as a CSS brightness, set only
+    // while it isn't 1 (and once back to 1), so their own modules' styles are left alone.
+    {
+      const k = params.lightOn === false ? 1
+        : Math.max(0, Number(params.lightOverlays ?? 1)) * Math.max(0, Number(params.lightExposure ?? 1));
+      const shown = Math.round(k * 1000) / 1000;
+      if (shown !== 1 || overlayLight !== 1) {
+        overlayLight = shown;
+        const filter = shown === 1 ? '' : `brightness(${shown})`;
+        canvas.parentElement?.querySelectorAll(':scope > canvas').forEach((el) => {
+          if (el !== canvas && el.dataset.layer !== 'ascii-backdrop' && el.style.filter !== filter) el.style.filter = filter;
+        });
+      }
+    }
     steerLight();
     steerFocus(dt);
     updateTouch(dt);

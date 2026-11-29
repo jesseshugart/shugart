@@ -13,6 +13,7 @@ import { init as initGlitchField } from './modules/glitch-field.js';
 import { init as initBitmapLayer } from './modules/bitmap-layer.js';
 import { init as initAsciiLayer } from './modules/ascii-layer.js';
 import { init as initAsciiSweep } from './modules/ascii-sweep.js';
+import { init as initAsciiBackdrop } from './modules/ascii-backdrop.js';
 import { init as initPixelSweep } from './modules/pixel-sweep.js';
 import { init as initCoverDissolve } from './modules/cover-dissolve.js';
 import { init as initFxTargets } from './modules/fx-targets.js';
@@ -48,6 +49,7 @@ initGlitchField(); // after hero-glitch: it reads that module's drives each tick
 initBitmapLayer(); // likewise, and after the field so its canvas stacks above it
 initAsciiLayer(); // likewise, above the bitmap layer
 initAsciiSweep(); // the hold's sweep: her figure turned to glyphs from the bottom up, above the ASCII layer
+initAsciiBackdrop(); // ASCII on the background, for the light-up reveal (keyed on the Awaken tab)
 initPixelSweep(); // the hold's block sweep and blur, under the ASCII sweep
 initCoverDissolve(); // the band of character cells along the top edge of the cover rising over the hero
 initGlass(); // the lens blur as glass on any element marked data-glass; after hero-glitch, which draws it over the hero

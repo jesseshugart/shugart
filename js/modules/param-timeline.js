@@ -23,11 +23,12 @@ import { params as bitmap } from './bitmap-layer.js';
 import { params as field } from './glitch-field.js';
 import { params as noise } from './hero-noise.js';
 import { params as asciiSweep } from './ascii-sweep.js';
+import { params as asciiBackdrop } from './ascii-backdrop.js';
 import { params as pixelSweep } from './pixel-sweep.js';
 import { params as coverDissolve } from './cover-dissolve.js';
 
 // The sweeps and the cover dissolve too (2026-11-29, Jesse); their modules read params each tick.
-export const PARAM_SOURCES = { glitch, ascii, bitmap, field, noise, asciiSweep, pixelSweep, coverDissolve };
+export const PARAM_SOURCES = { glitch, ascii, bitmap, field, noise, asciiSweep, pixelSweep, coverDissolve, asciiBackdrop };
 const FADE = 0.2; // seconds a setting crossfades over when the sequence changes
 
 export const propId = (source, key) => `prop:${source}.${key}`;

@@ -59,6 +59,142 @@
         "v": 0.35,
         "ease": "power1.inOut"
       }
+    ],
+    "prop:glitch.lightBackground": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power2.out"
+      },
+      {
+        "t": 0.8,
+        "v": 0.85,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 2.4,
+        "v": 1,
+        "ease": "power2.inOut"
+      }
+    ],
+    "prop:glitch.lightSubject": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 0.6,
+        "v": 0,
+        "ease": "power2.in"
+      },
+      {
+        "t": 1.8,
+        "v": 0.7,
+        "ease": "power2.out"
+      },
+      {
+        "t": 2.6,
+        "v": 1,
+        "ease": "power2.inOut"
+      }
+    ],
+    "prop:glitch.lightGlass": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 1.4,
+        "v": 0,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 2.6,
+        "v": 1,
+        "ease": "power2.inOut"
+      }
+    ],
+    "prop:glitch.lightOverlays": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 1.2,
+        "v": 0,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 2.6,
+        "v": 1,
+        "ease": "power2.inOut"
+      }
+    ],
+    "prop:glitch.bgGradOpacity": [
+      {
+        "t": 0,
+        "v": 1,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 2.6,
+        "v": 1,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 3.6,
+        "v": 0,
+        "ease": "power2.inOut"
+      }
+    ],
+    "prop:glitch.bgGradStart": [
+      {
+        "t": 0,
+        "v": -100,
+        "ease": "power2.out"
+      },
+      {
+        "t": 1.6,
+        "v": 60,
+        "ease": "power2.inOut"
+      }
+    ],
+    "prop:glitch.bgGradEnd": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power2.out"
+      },
+      {
+        "t": 1.6,
+        "v": 160,
+        "ease": "power2.inOut"
+      }
+    ],
+    "prop:asciiBackdrop.opacity": [
+      {
+        "t": 0,
+        "v": 0,
+        "ease": "power2.out"
+      },
+      {
+        "t": 0.5,
+        "v": 0.6,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 1.6,
+        "v": 0.6,
+        "ease": "power2.inOut"
+      },
+      {
+        "t": 2.8,
+        "v": 0,
+        "ease": "power2.inOut"
+      }
     ]
   },
   "rewind": {
