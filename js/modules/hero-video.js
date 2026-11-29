@@ -208,7 +208,7 @@ export const params = {
   // indicator on its way down, the page takes over and glides the rest of the way to the top
   // (topGlide seconds, topGlideEase), the scroll locked meanwhile.
   topTakeoverOn: true,
-  topTakeoverAt: 0.4,
+  topTakeoverAt: 0, // Jesse: as the cover line first touches the indicator
   topGlide: 1.2,
   topGlideEase: 'power2.inOut',
   // On the way up (Jesse: the sweep should play back as she comes into view, not stay up until
@@ -233,7 +233,14 @@ export const params = {
   // scrubs her forward, so she is already moving as she appears and turns to face the viewer,
   // reaching scrollFaceTo as scrollReturnAt of the hero shows. Turning around with her partly in
   // view scrubs from the frame on screen instead (no jump).
-  scrollFaceFrom: 120, // frame she starts from, hidden
+  // In sync to the top (2026-11-28, Jesse: no jump back and no play out; the whole transition
+  // scrubbed with the scroll, so she is looking straight at the viewer when the page is all the
+  // way up): scrollFaceAtTop runs the scrub until the page's top (the glide to the top included),
+  // instead of letting go at scrollReturnAt; scrollFaceJump false starts from the frame she is on
+  // instead of putting her on scrollFaceFrom while covered.
+  scrollFaceAtTop: true,
+  scrollFaceJump: true, // Jesse: from scrollFaceFrom (looking to her side), so the way up captures her whole turn to the camera
+  scrollFaceFrom: 120, // frame she starts from, hidden (scrollFaceJump only)
   scrollFaceTo: 264, // frame she reaches (facing the viewer) as the scroll lets go
   scrollFaceLead: 0.07, // hero heights of scroll before she comes into view where the scrub starts (about 10 frames)
   scrollFaceEase: 'power2.out', // how the reveal maps onto those frames
@@ -599,6 +606,15 @@ export function init() {
       const pin = pinTrigger ? Math.max(0, Number(params.scrollPin) || 0) * window.innerHeight : 0;
       return (returnTrigger.start + pin + height - window.scrollY) / height;
     };
+    // The way up's end on the reveal measure: the page's top (scrollFaceAtTop), else returnAt.
+    const atTop = () => params.scrollFaceAtTop !== false;
+    const backEnd = () => {
+      if (!atTop()) return returnAt();
+      const height = hero ? hero.offsetHeight : 0;
+      if (!returnTrigger || height <= 0) return returnAt();
+      const pin = pinTrigger ? Math.max(0, Number(params.scrollPin) || 0) * window.innerHeight : 0;
+      return (returnTrigger.start + pin + height) / height; // heroReveal() with the page at 0
+    };
     const scrollTarget = () => {
       let ease = gsap.parseEase(params.scrollEase || 'none');
       if (typeof ease !== 'function') ease = (p) => p;
@@ -608,7 +624,7 @@ export function init() {
         const b = scroll.back;
         let faceEase = gsap.parseEase(params.scrollFaceEase || 'none');
         if (typeof faceEase !== 'function') faceEase = (p) => p;
-        const span = returnAt() - b.shown;
+        const span = backEnd() - b.shown;
         const p = span < 0.001 ? 1 : (b.eased - b.shown) / span;
         return b.from + (b.to - b.from) * faceEase(Math.min(1, Math.max(0, p)));
       }
@@ -623,9 +639,10 @@ export function init() {
       if (!scroll.active || !Number.isFinite(video.duration)) return;
       const dt = Math.min(0.1, deltaMs / 1000);
       if (dt <= 0) return;
-      // Back at the top (a jump the way up didn't catch): let go.
+      // Back at the top: let go (on the way up in sync, she settles onto the facing frame and holds;
+      // otherwise, a jump the way up didn't catch, she plays home).
       if (scrollProgress <= 0.0005) {
-        releaseScroll(true);
+        releaseScroll(scroll.back && atTop() ? 'face' : true);
         return;
       }
       // The scrub: the eased value chases the scroll's.
@@ -637,8 +654,8 @@ export function init() {
         b.reached = Math.max(b.reached, b.eased); // the way up only ever plays one way
         b.eased = b.reached;
         // The hero back to returnAt in view (the page itself, not the eased value): let go,
-        // and she finishes the turn on her own and holds.
-        if (heroReveal() >= returnAt() - 0.001) {
+        // and she finishes the turn on her own and holds. In sync to the top, only the top lets go.
+        if (!atTop() && heroReveal() >= returnAt() - 0.001) {
           releaseScroll('face');
           return;
         }
@@ -717,9 +734,14 @@ export function init() {
       if (!scroll.active) return;
       if (direction < 0 && !scroll.back) {
         const reveal = heroReveal();
-        if (reveal >= returnAt() - 0.001) { releaseScroll(true); return; }
+        if (reveal >= backEnd() - 0.001) { releaseScroll(true); return; }
         const to = parseTimecode(params.scrollFaceTo) ?? playhead.time;
-        if (reveal <= 0.002) {
+        if (reveal <= 0.002 && !params.scrollFaceJump) {
+          // Still covered, no jump: from the frame she is on, scrubbed from the lead point.
+          const start = -faceLead();
+          const now = Math.max(start, reveal);
+          scroll.back = { from: playhead.time, to, shown: start, eased: now, reached: now };
+        } else if (reveal <= 0.002) {
           // Still covered: put her on scrollFaceFrom, unseen, and scrub from the lead point.
           const from = Math.min(parseTimecode(params.scrollFaceFrom) ?? playhead.time, to);
           playhead.time = from;

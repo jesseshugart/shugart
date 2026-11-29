@@ -74,7 +74,7 @@ export const params = {
   // multiplied from 1 at Starts at up to `expand` at Gone by (on the chosen measure), along
   // expandEase; expandAbove / expandBelow choose which side grows. 1: no change.
   expand: 3.75,
-  expandEase: 'power1.in',
+  expandEase: 'power2.out',
   expandAbove: true,
   expandBelow: true,
   // Crop (Jesse: a hard top edge synced to the cover line, so the band can sit right against it
@@ -102,8 +102,8 @@ export const params = {
   characters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@$%&*+=?!<>{}[]',
   fontScale: 0.5, // the character's size, share of the cell
   bold: false,
-  shuffle: 1, // characters picked again this many times a second (0: fixed, as in the original)
-  grid: 'screen', // 'screen': the band passes over cells fixed to the window; 'cover': they ride with the edge
+  shuffle: 9, // characters picked again this many times a second (0: fixed, as in the original)
+  grid: 'cover', // 'screen': the band passes over cells fixed to the window; 'cover': they ride with the edge
   opacity: 1,
   // Blend modes (Jesse): `blend` the whole band against the page beneath it (CSS mix-blend-mode),
   // `charBlend` the characters against their own cells (one of CHAR_BLENDS; 'cut out' punches
