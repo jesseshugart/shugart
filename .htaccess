@@ -1,0 +1,21 @@
+# jesseshugart.io deploys from this repository (Hostinger, Deploy from GitHub, into public_html).
+# Serve only the site: the repository's notes, tools and references stay private.
+
+# Always https (the server redirected http before this file existed; kept here in case this file
+# replaced one that did it).
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Notes and scripts: Markdown, Node and Python files.
+<FilesMatch "\.(md|mjs|py)$">
+  Require all denied
+</FilesMatch>
+
+# Dotfiles (.gitignore, this file) and the Arc export profile.
+<FilesMatch "^(\..*|arc\.profile\.json)$">
+  Require all denied
+</FilesMatch>
+
+# Working folders: tools, references, and local-only folders should they ever be uploaded.
+RedirectMatch 404 ^/(tools|references|book|images-in)(/|$)
