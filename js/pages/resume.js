@@ -6,7 +6,8 @@
  * - The entrance waits for `entered`: the name rises by character (0.75 s, 0.02 s apart,
  *   power3.out, the menu's rise), then the title by line and the contact line and download fade
  *   up (0.6 s, from 0.35 s).
- * - Each section's label and content fade up as they come into view (0.8 s power3.out).
+ * - Each section's label and content fade up as they come into view (0.8 s power3.out), once the
+ *   page is shown; what's on screen from the start waits AFTER_INTRO, so it follows the name.
  * - Each job unfolds as a menu entry as it comes into view (UNFOLD, the menu's timings): its number
  *   and the company's first letter rise from their masks, the rest of the company slides in from
  *   the right letter by letter, the slanted divider draws in, the role and dates slide in from the
@@ -16,6 +17,11 @@
  */
 
 import { gsap, SplitText, reducedMotion } from '../core/setup.js';
+
+// What's already on screen when the page opens (the summary, say) waits for the intro: it starts
+// this long after the name begins rising (2026-11-30, Jesse: the summary was there before the
+// title came in).
+const AFTER_INTRO = 0.9;
 
 const UNFOLD = {
   rise: 0.75, // number and first letter rising; the rest sliding in (project-menu.js)
@@ -31,28 +37,44 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
 
   const ctx = gsap.context(() => {
     if (reducedMotion) {
-      gsap.set(main.querySelectorAll('[data-chars], [data-lines], [data-rise]'), { visibility: 'visible' });
+      gsap.set(main.querySelectorAll('[data-chars], [data-lines], [data-rise], [data-job], [data-section] > .rsm__label, [data-section] > .rsm__content > *'), { visibility: 'visible' });
       return;
     }
 
-    // Sections: their label and content fade up as they arrive (the experience list's jobs have
-    // their own unfold, below).
-    main.querySelectorAll('[data-section]').forEach((section) => {
+    // Sections: hidden from the start, then their label and content fade up as they arrive, once the
+    // page is shown (the experience list's jobs have their own unfold, below).
+    const sections = [...main.querySelectorAll('[data-section]')].map((section) => {
       const parts = [section.querySelector('.rsm__label'), ...section.querySelectorAll('.rsm__content > :not(.rsm__job)')].filter(Boolean);
-      gsap.from(parts, {
-        autoAlpha: 0,
-        y: 24,
-        duration: 0.8,
-        ease: 'power3.out',
-        stagger: 0.06,
-        scrollTrigger: { trigger: section, scroller, start: 'top 85%' },
-      });
+      gsap.set(parts, { autoAlpha: 0, y: 24 });
+      return { section, parts };
     });
+    const jobs = [...main.querySelectorAll('[data-job]')];
+    gsap.set(jobs, { autoAlpha: 0 });
 
-    // Jobs: each unfolds as a menu entry.
-    document.fonts.ready.then(() => ctx.add(() => {
+    // On screen at the start (start 'top 85%' already passed): after the intro.
+    const waitFor = (element) => {
+      const top = element.getBoundingClientRect().top;
+      const height = scroller === window ? window.innerHeight : scroller.clientHeight;
+      return top < height * 0.85 ? AFTER_INTRO : 0;
+    };
+
+    Promise.all([entered, document.fonts.ready]).then(() => ctx.add(() => {
       if (!main.isConnected) return;
-      main.querySelectorAll('[data-job]').forEach((job) => {
+      sections.forEach(({ section, parts }) => {
+        gsap.to(parts, {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.8,
+          ease: 'power3.out',
+          stagger: 0.06,
+          delay: waitFor(section),
+          scrollTrigger: { trigger: section, scroller, start: 'top 85%' },
+        });
+      });
+
+      // Jobs: each unfolds as a menu entry.
+      jobs.forEach((job) => {
+        gsap.set(job, { autoAlpha: 1 });
         const index = job.querySelector('.rsm__index');
         const company = job.querySelector('.rsm__company');
         const divider = job.querySelector('.rsm__divider');
@@ -63,6 +85,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
         const [first, ...rest] = split.chars;
         const tl = gsap.timeline({
           defaults: { ease: 'power3.out' },
+          delay: waitFor(job),
           scrollTrigger: { trigger: job, scroller, start: 'top 85%' },
         });
         tl.from([index, first], { yPercent: 100, autoAlpha: 0, duration: UNFOLD.rise }, 0)

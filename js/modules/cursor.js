@@ -4,6 +4,9 @@
  * fades in on the first mouse move, and fades out when the pointer leaves the window.
  * Elements with data-cursor="scroll" switch it to a larger labelled lens while hovered;
  * data-cursor="hidden" fades it out and shrinks it while over that element (the nav bar).
+ * data-cursor="fill" (2026-11-30, Jesse: the resume's Download PDF) makes the circle fill that
+ * element: it takes the element's size and corner rounding and holds on its centre (through any
+ * scroll) until the pointer leaves, then eases back to the circle and follows again (FILL).
  * Touch: while the menu breathes and the pointer is on her face (`hero:face-touch`, from
  * hero-glitch.js) it eases into a lighter touch: larger, its dot faded, over a blur lens.
  *
@@ -14,6 +17,8 @@
 import { gsap, reducedMotion } from '../core/setup.js';
 
 const FOLLOW = { duration: 0.3, ease: 'power3.out' }; // old build: 20% of the gap per frame
+// data-cursor="fill": the circle taking an element's shape, and giving it back.
+const FILL = { duration: 0.45, ease: 'power3.out' };
 const MIN_SCALE = 0.4; // how small the dot gets when the circle is far behind the pointer
 const SCALE_FALLOFF = 200; // pixels of lag at which the dot would reach zero (before the floor)
 const TOUCH_EASE = 'power3.out';
@@ -98,6 +103,9 @@ export function init() {
 
   gsap.set(circle, { xPercent: -50, yPercent: -50 });
 
+  // data-cursor="fill": the element the circle is filling, or null.
+  let filling = null;
+
   const follow = reducedMotion ? { duration: 0 } : FOLLOW;
   const moveX = gsap.quickTo(circle, 'x', follow);
   const moveY = gsap.quickTo(circle, 'y', follow);
@@ -131,13 +139,25 @@ export function init() {
       return;
     }
 
+    if (filling) return; // held on the element it fills
     moveX(pointer.x);
     moveY(pointer.y);
+  };
+
+  // Filling an element: on its centre, the dot whole.
+  const holdOnFill = () => {
+    const r = filling.getBoundingClientRect();
+    moveX(r.left + r.width / 2);
+    moveY(r.top + r.height / 2);
+    setDotScaleX(1);
+    setDotScaleY(1);
+    gsap.set(lens, { x: gsap.getProperty(circle, 'x'), y: gsap.getProperty(circle, 'y') });
   };
 
   // The farther the circle trails the pointer, the smaller the dot.
   const shrinkWithLag = () => {
     if (!seen) return;
+    if (filling) { holdOnFill(); return; }
     const lag = Math.hypot(pointer.x - gsap.getProperty(circle, 'x'), pointer.y - gsap.getProperty(circle, 'y'));
     const scale = Math.max(MIN_SCALE, 1 - lag / SCALE_FALLOFF);
     setDotScaleX(scale);
@@ -187,8 +207,38 @@ export function init() {
   // underneath, so it is already in place when it returns.
   let hiddenByMode = false;
 
+  // data-cursor="fill": the circle becomes the element's shape and holds on it; leaving it, back to
+  // the circle, following the pointer. The stylesheet's size transition is off meanwhile, so the
+  // shape follows the tween exactly.
+  const setFill = (el) => {
+    if (el === filling) return;
+    filling = el;
+    const ease = { duration: reducedMotion ? 0 : FILL.duration, ease: FILL.ease, overwrite: 'auto' };
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const radius = getComputedStyle(el).borderRadius || '0px';
+      circle.style.transition = 'none';
+      gsap.to(circle, { width: r.width, height: r.height, borderRadius: radius, ...ease });
+      gsap.to(dot, { borderRadius: radius, ...ease });
+      holdOnFill();
+    } else {
+      gsap.to(circle, {
+        width: 50, height: 50, borderRadius: '50%', ...ease,
+        onComplete: () => {
+          gsap.set(circle, { clearProps: 'width,height,borderRadius' });
+          circle.style.transition = '';
+          applyTouch(true);
+        },
+      });
+      gsap.to(dot, { borderRadius: '50%', ...ease, onComplete: () => gsap.set(dot, { clearProps: 'borderRadius' }) });
+      moveX(pointer.x);
+      moveY(pointer.y);
+    }
+  };
+
   const onOver = (event) => {
     const target = event.target.closest('[data-cursor]');
+    setFill(target?.dataset.cursor === 'fill' ? target : null);
     if (target) {
       circle.dataset.mode = target.dataset.cursor;
       label.textContent = target.dataset.cursorLabel || '';
@@ -209,6 +259,7 @@ export function init() {
   document.addEventListener('pointerover', onOver);
   document.addEventListener('mouseleave', () => {
     left = true;
+    setFill(null);
     hide();
   });
   document.addEventListener('mouseenter', show);

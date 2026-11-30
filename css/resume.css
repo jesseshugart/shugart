@@ -269,10 +269,14 @@
   color: var(--ink);
 }
 
-/* Hidden until the intro's reveal. */
+/* Hidden until the intro's reveal, and the sections and jobs until theirs (resume.js shows them;
+   hidden here too, so they don't show for a moment before the script runs on a direct load). */
 .rsm [data-chars],
 .rsm [data-lines],
-.rsm [data-rise] {
+.rsm [data-rise],
+.rsm [data-section] > .rsm__label,
+.rsm [data-section] > .rsm__content > :not(.rsm__job),
+.rsm [data-job] {
   visibility: hidden;
 }
 
