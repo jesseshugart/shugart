@@ -415,5 +415,35 @@
         "ease": "power1.inOut"
       }
     ]
+  },
+  "portfolio": {
+    "prop:pageExit.blackTime": [
+      {
+        "t": 0.86,
+        "v": 1.45,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:pageExit.blackDelay": [
+      {
+        "t": 0.86,
+        "v": 0,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:pageExit.black": [
+      {
+        "t": 0.86,
+        "v": 1,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:pageExit.cellSize": [
+      {
+        "t": 0.96,
+        "v": 17,
+        "ease": "power1.inOut"
+      }
+    ]
   }
 }

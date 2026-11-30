@@ -51,6 +51,7 @@ export const POSES = [
 
 export const params = {
   cursorGazeOn: true, // false: the cursor never steers her gaze and the idle drift always leads (the follow code and pose positions are kept)
+  cursorInVideo: true, // the cursor only steers her while it is over the video's box (2026-11-30, Jesse); outside it, as if it had left
   sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
   idleAfter: 1.5, // seconds the mouse must be still before the idle drift takes the lead back
   dwellMin: 1.9, // idle: shortest time the subject holds a look before choosing the next
@@ -59,12 +60,12 @@ export const params = {
   idleMax: 210, // idle: the latest frame it may look at; poses past it are skipped
   poseBias: 0.6, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 0.9, // idle: the smallest move between looks, in seconds of video
-  down: 46, downX: 10.2, downY: 87.7, downOn: true, downClean: '',
+  down: 46, downX: 13.5, downY: 87.8, downOn: true, downClean: '',
   pose7: 42, pose7X: 27.6, pose7Y: 91.5, pose7On: false, pose7Clean: '',
-  straight: 73, straightX: 7.3, straightY: 41.4, straightOn: true, straightClean: '',
-  up: 128, upX: 5.9, upY: 4.7, upOn: true, upClean: '',
-  angle: 260, angleX: 82.7, angleY: 18.8, angleOn: true, angleClean: '',
-  turn: 264, turnX: 67.8, turnY: 47.7, turnOn: true, turnClean: '',
+  straight: 73, straightX: 7.2, straightY: 41.4, straightOn: true, straightClean: '',
+  up: 128, upX: 9, upY: 12, upOn: true, upClean: '',
+  angle: 260, angleX: 82.5, angleY: 99.7, angleOn: true, angleClean: '',
+  turn: 264, turnX: 83, turnY: 10.8, turnOn: true, turnClean: '',
   pose6: 278, pose6X: 50, pose6Y: 96.4, pose6On: true, pose6Clean: '',
 };
 
@@ -162,8 +163,28 @@ export function init() {
       idleCall = gsap.delayedCall(gsap.utils.random(params.dwellMin, params.dwellMax), lookSomewhere);
     };
 
+    // The video's box on screen (the hero, which scrolls and parallaxes with the page).
+    const area = document.querySelector('.landing-container');
+    const overVideo = () => {
+      if (params.cursorInVideo === false || state.x === null) return true;
+      const box = (area || video).getBoundingClientRect();
+      return state.x >= box.left && state.x <= box.right && state.y >= box.top && state.y <= box.bottom;
+    };
+    // The cursor lets go of her (the idle drift leads) without forgetting where it is.
+    const release = () => {
+      cursorTarget = null;
+      cursorActive = false;
+      if (quietCall) quietCall.kill();
+      steer();
+    };
+
     refresh = () => {
       if (state.x === null) return;
+      // A scroll can carry the video out from under a still pointer.
+      if (!overVideo()) {
+        if (cursorActive || cursorTarget !== null) release();
+        return;
+      }
 
       const rect = video.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -207,6 +228,13 @@ export function init() {
       }
       state.x = event.clientX;
       state.y = event.clientY;
+
+      // Outside the video's box (the page below it, the rest of the window): as if the pointer had
+      // left, so the idle drift leads. The position is kept, so the scroll can bring it back in.
+      if (!overVideo()) {
+        if (cursorActive || cursorTarget !== null) release();
+        return;
+      }
 
       if (hoverActive) {
         if (hoverArrived) armHoverStill();

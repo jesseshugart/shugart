@@ -283,9 +283,34 @@ export function init() {
         }
         hoverHeld = true;
         unfolded.push(resolve);
-        if (entrance.progress() === 0) entrance.invalidate();
-        entrance.timeScale(1).play();
+        // Two frames later (2026-11-30, Jesse: a stutter at the very start): the router removes the
+        // case study and wakes the index (scrolling, drawing, the page made interactive again) right
+        // after this is called; the unfold starts once that heavy frame is over, on a settled page.
+        // From folded it starts past the entrance's empty lead-in (UNFOLD.delay), so coming back
+        // from a case study the first title moves at once (Jesse: a second of nothing before it).
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!shown || !hoverHeld) return; // the slide was left meanwhile
+          if (entrance.progress() === 0) {
+            entrance.invalidate();
+            entrance.timeScale(1).play(UNFOLD.delay);
+          } else entrance.timeScale(1).play();
+        }));
       });
+    },
+    // Play the unfold again from folded (menu-wipe.js: arriving on the menu under the black, the
+    // titles unfold as it fades rather than while hidden).
+    replay() {
+      if (!shown) return;
+      close();
+      entranceDone = false;
+      gsap.killTweensOf(metas.map((m) => m.divider));
+      if (reducedMotion) {
+        entrance.progress(1);
+        entranceDone = true;
+        return;
+      }
+      entrance.invalidate();
+      entrance.timeScale(1).restart(true);
     },
     items,
   };

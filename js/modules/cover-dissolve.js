@@ -201,19 +201,13 @@ export function init() {
     const below = Math.max(0.001, num(params.spreadBelow, 0.25)) * built * (params.expandBelow === false ? 1 : widen);
     const scatter = num(params.scatterIntensity, 0.15);
     const core = Math.max(0.001, num(params.solidCoreRadius, 0.025)) * built;
-    const minScatter = clamp(num(params.minScatterAtCenter, 0.3), 0, 1);
-    const threshold = num(params.visibilityThreshold, 0.65);
-    const size = Math.max(4, Math.round(num(params.cellSize, 16)));
     const centre = edgeTop + num(params.offset) * H;
     const cropY = params.cropOn === true ? edgeTop + num(params.cropOffset) * H : -Infinity;
-    const wholeCells = params.cropCells === 'whole cells';
     // How far above the line a cell may still reach (px): none at hardness 1.
     const looseness = 1 - clamp(num(params.cropHard, 1), 0, 1);
     const slack = looseness * (above + Math.abs(scatter)) * H;
-    const outer = cropY - slack; // nothing at all above this
     const shuffle = reducedMotion.matches ? 0 : Math.max(0, num(params.shuffle));
     const shuffleTick = shuffle > 0 ? Math.floor(time * shuffle) : 0;
-    const chars = Array.from(String(params.characters || '#'));
 
     // Redrawn only when something it shows has changed.
     const key = [vw, vh, Math.round(centre * 2), built.toFixed(3), shuffleTick, JSON.stringify(params)].join('|');
@@ -231,59 +225,76 @@ export function init() {
     canvas.style.opacity = String(clamp(num(params.opacity, 1), 0, 1));
     canvas.style.mixBlendMode = params.blend || 'normal';
 
-    // Rows the band can reach (with its scatter), on screen only. The grid is fixed to the window,
-    // or rides with the edge ('cover': rows counted from the edge, so each cell keeps its character).
-    const reach = (Math.max(above, below) + Math.abs(scatter)) * H;
-    const shift = params.grid === 'cover' ? ((centre % size) + size) % size : 0;
-    const rowBase = params.grid === 'cover' ? Math.floor(centre / size) : 0;
-    const firstRow = Math.max(Math.floor((centre - reach - shift) / size), Math.floor(-shift / size) - 1,
-      Number.isFinite(cropY) ? Math.floor((outer - shift) / size) - 1 : -Infinity);
-    const lastRow = Math.min(Math.ceil((centre + reach - shift) / size), Math.ceil((vh - shift) / size));
-    const columns = Math.ceil(vw / size);
-    const cells = [];
-    for (let row = firstRow; row <= lastRow; row++) {
-      const y = row * size + shift;
-      if (y + size <= outer || (wholeCells && y < outer)) continue; // above the crop at its loosest
-      const id = row - rowBase; // the cell's row for its hash (fixed to the window, or to the edge)
-      const d = (y + size / 2 - centre) / H; // below the centre positive
-      const raw = Math.abs(d);
-      const strength = clamp(raw / core, minScatter, 1);
-      for (let col = 0; col < columns; col++) {
-        const scattered = d + (hash(id, col, 269.3) - 0.5) * scatter * strength;
-        const n = scattered >= 0 ? scattered / below : -scattered / above;
-        if (n >= 1) continue;
-        const density = (1 - n) * (1 - n);
-        if (density <= hash(id, col, 127.1) * threshold) continue;
-        // Above the crop line: each cell may reach its own random share of the slack.
-        if (y < cropY) {
-          const over = cropY - (wholeCells ? y : y + size); // how far it reaches above the line
-          if (over > slack * hash(id, col, 51.7)) continue;
-        }
-        cells.push(col * size, y, id, col);
-      }
-    }
-    if (!cells.length) return;
-
-    // The crop's hard edge, cutting through the cells it crosses.
-    ctx.save();
-    if (Number.isFinite(cropY) && !wholeCells) {
-      ctx.beginPath();
-      ctx.rect(0, outer, vw, Math.max(0, vh - outer));
-      ctx.clip();
-    }
-    ctx.fillStyle = params.color || '#ff6426';
-    for (let i = 0; i < cells.length; i += 4) ctx.fillRect(cells[i], cells[i + 1], size, size);
-    const fontSize = Math.max(4, Math.round(size * clamp(num(params.fontScale, 0.7), 0.2, 1.2)));
-    ctx.font = `${params.bold === true ? 700 : 500} ${fontSize}px "DM Mono", ui-monospace, Consolas, monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = params.textColor || '#000';
-    ctx.globalCompositeOperation = params.charBlend === 'cut out' ? 'destination-out'
-      : !params.charBlend || params.charBlend === 'normal' ? 'source-over' : params.charBlend;
-    for (let i = 0; i < cells.length; i += 4) {
-      const pick = Math.floor(hash(cells[i + 2] + shuffleTick * 31.7, cells[i + 3], 311.7) * chars.length);
-      ctx.fillText(chars[Math.min(chars.length - 1, pick)], cells[i] + size / 2, cells[i + 1] + size / 2 + size * 0.04);
-    }
-    ctx.restore();
+    drawBand(ctx, { vw, vh, H, centre, above, below, core, shuffleTick, cropY, slack });
   });
+}
+
+/* Draws the band of cells around a horizontal line at `centre` (px from the window's top), with
+   the cell settings in `params`: `above` / `below` / `core` are shares of `H` (px), as in the
+   panel. Exported so other effects draw the same band (page-exit.js): `p` is the settings
+   object to read (this module's params by default); `color` and `textColor` override the cells'
+   colours. `cropY` and
+   `slack` are the crop (see params; none by default). */
+export function drawBand(ctx, { vw, vh, H, centre, above, below, core, shuffleTick = 0, cropY = -Infinity, slack = 0, p = params, color = p.color, textColor = p.textColor }) {
+  const scatter = num(p.scatterIntensity, 0.15);
+  const minScatter = clamp(num(p.minScatterAtCenter, 0.3), 0, 1);
+  const threshold = num(p.visibilityThreshold, 0.65);
+  const size = Math.max(4, Math.round(num(p.cellSize, 16)));
+  const wholeCells = p.cropCells === 'whole cells';
+  const outer = cropY - slack; // nothing at all above this
+  const chars = Array.from(String(p.characters || '#'));
+  // Rows the band can reach (with its scatter), on screen only. The grid is fixed to the window,
+  // or rides with the edge ('cover': rows counted from the edge, so each cell keeps its character).
+  const reach = (Math.max(above, below) + Math.abs(scatter)) * H;
+  const shift = p.grid === 'cover' ? ((centre % size) + size) % size : 0;
+  const rowBase = p.grid === 'cover' ? Math.floor(centre / size) : 0;
+  const firstRow = Math.max(Math.floor((centre - reach - shift) / size), Math.floor(-shift / size) - 1,
+    Number.isFinite(cropY) ? Math.floor((outer - shift) / size) - 1 : -Infinity);
+  const lastRow = Math.min(Math.ceil((centre + reach - shift) / size), Math.ceil((vh - shift) / size));
+  const columns = Math.ceil(vw / size);
+  const cells = [];
+  for (let row = firstRow; row <= lastRow; row++) {
+    const y = row * size + shift;
+    if (y + size <= outer || (wholeCells && y < outer)) continue; // above the crop at its loosest
+    const id = row - rowBase; // the cell's row for its hash (fixed to the window, or to the edge)
+    const d = (y + size / 2 - centre) / H; // below the centre positive
+    const raw = Math.abs(d);
+    const strength = clamp(raw / core, minScatter, 1);
+    for (let col = 0; col < columns; col++) {
+      const scattered = d + (hash(id, col, 269.3) - 0.5) * scatter * strength;
+      const n = scattered >= 0 ? scattered / below : -scattered / above;
+      if (n >= 1) continue;
+      const density = (1 - n) * (1 - n);
+      if (density <= hash(id, col, 127.1) * threshold) continue;
+      // Above the crop line: each cell may reach its own random share of the slack.
+      if (y < cropY) {
+        const over = cropY - (wholeCells ? y : y + size); // how far it reaches above the line
+        if (over > slack * hash(id, col, 51.7)) continue;
+      }
+      cells.push(col * size, y, id, col);
+    }
+  }
+  if (!cells.length) return;
+
+  // The crop's hard edge, cutting through the cells it crosses.
+  ctx.save();
+  if (Number.isFinite(cropY) && !wholeCells) {
+    ctx.beginPath();
+    ctx.rect(0, outer, vw, Math.max(0, vh - outer));
+    ctx.clip();
+  }
+  ctx.fillStyle = color || '#ff6426';
+  for (let i = 0; i < cells.length; i += 4) ctx.fillRect(cells[i], cells[i + 1], size, size);
+  const fontSize = Math.max(4, Math.round(size * clamp(num(p.fontScale, 0.7), 0.2, 1.2)));
+  ctx.font = `${p.bold === true ? 700 : 500} ${fontSize}px "DM Mono", ui-monospace, Consolas, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = textColor || '#000';
+  ctx.globalCompositeOperation = p.charBlend === 'cut out' ? 'destination-out'
+    : !p.charBlend || p.charBlend === 'normal' ? 'source-over' : p.charBlend;
+  for (let i = 0; i < cells.length; i += 4) {
+    const pick = Math.floor(hash(cells[i + 2] + shuffleTick * 31.7, cells[i + 3], 311.7) * chars.length);
+    ctx.fillText(chars[Math.min(chars.length - 1, pick)], cells[i] + size / 2, cells[i + 1] + size / 2 + size * 0.04);
+  }
+  ctx.restore();
 }

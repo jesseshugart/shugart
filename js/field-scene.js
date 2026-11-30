@@ -13,6 +13,7 @@ import { init as initProjectMenu } from './modules/project-menu.js';
 import { createCarouselStatement } from './modules/carousel-statement.js';
 import { createMenuTransition } from './modules/menu-transition.js';
 import { createMenuToPage } from './modules/menu-to-page.js';
+import { createMenuWipe } from './modules/menu-wipe.js';
 import { ScrollTrigger } from './core/setup.js';
 
 // The saved settings and keyframes (the panel's Save settings writes this file).
@@ -59,6 +60,10 @@ const carousel = initCarousel({
 // index it sits in the statement section, which hero-video.js lifts with a transform during the
 // hold; a refresh measures with the lift off, so the pin starts at its layout place.
 if (section) ScrollTrigger.refresh();
+
+// The header's Portfolio: the dissolve wipes the screen to black and the page moves to the menu
+// (menu-wipe.js; not on the menu itself, and a case study over the index closes as usual).
+if (section && document.querySelector('.statement')) createMenuWipe({ carousel, section, menu });
 
 /* Local-only control panel and timeline (gitignored). Where the file doesn't exist, the failed
    import is ignored and the page has the field and its keyframes alone. */

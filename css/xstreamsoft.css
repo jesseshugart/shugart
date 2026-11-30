@@ -49,7 +49,6 @@
 }
 .xss section.xss__panel--intro {
   align-items: center;
-  justify-content: flex-end;
 }
 .xss section.xss__panel--between {
   justify-content: space-between;
@@ -59,7 +58,6 @@
 .xss__intro {
   display: flex;
   flex-direction: column;
-  width: 100%;
   user-select: none;
 }
 .xss__title {
@@ -217,27 +215,4 @@
 .xss__scroller span {
   padding: 0 3em;
   font-size: 13px;
-}
-
-/* Back to the menu, upper left, just below the site header's box (120 px tall, and it takes the
-   pointer, so anything under it can't be clicked); a light background keeps it readable when it
-   floats over the pictures. */
-.xss__back {
-  position: fixed;
-  top: 132px;
-  left: 56px;
-  padding: 6px 8px;
-  background: #fafafa;
-  z-index: 3;
-  font-family: var(--font-titles);
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: #222222;
-  text-decoration: none;
-}
-.xss__back:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }

@@ -64,7 +64,7 @@ nav {
   justify-content: space-between;
   height: 55px;
   width: inherit;
-  gap: 24px;
+  gap: 8px;
   padding-right: 8px;
   border-radius: 20px;
 }
@@ -186,4 +186,21 @@ nav {
   justify-content: flex-end;
   gap: 24px;
   width: 180px;
+}
+
+/* Portfolio, the menu button (menu-wipe.js): a link, looking like the label it was. */
+.nav-portfolio {
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 5px;
+    transition: text-decoration-color 0.3s;
+}
+.nav-portfolio:hover,
+.nav-portfolio:focus-visible {
+    text-decoration-color: currentColor;
+}
+/* On the menu there's nowhere to go (menu-wipe.js sets aria-disabled). */
+.nav-portfolio[aria-disabled="true"] {
+    cursor: default;
+    text-decoration-color: transparent;
 }

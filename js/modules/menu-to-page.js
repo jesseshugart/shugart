@@ -23,11 +23,17 @@
  * Back mirrors it: the case study's content goes out (its own leave(), given as `exit`), its
  * background fades to the menu's black (TIMING.fade), the layer is hidden (black on black) and
  * the menu's titles unfold (the menu's own unfold).
+ *
+ * By the header's Portfolio (Jesse, 2026-11-29): page-exit.js covers the case study from the
+ * bottom in its own background colour (an ASCII wipe or an ASCII dissolve), then fades the covered
+ * screen to the menu's black; its settings and keys are on the effects timeline's Portfolio tab.
+ * Then the layer is hidden and the titles unfold.
  */
 
 import { gsap, reducedMotion } from '../core/setup.js';
 import { setTransition } from '../core/router.js';
 import { whenImagesReady } from '../core/utils.js';
+import { play as playExit } from './page-exit.js';
 
 export const TIMING = {
   fade: 0.8, // the background, from the menu's black to the case study's colour
@@ -84,7 +90,14 @@ export function createMenuToPage({ menu }) {
     enter();
   }
 
-  async function back({ main, layer, exit }) {
+  async function back({ main, layer, exit, link }) {
+    if (link?.classList.contains('nav-portfolio')) {
+      const veil = await playExit(layer, getComputedStyle(main).backgroundColor);
+      layer.style.opacity = '0';
+      veil.remove();
+      menu.back();
+      return;
+    }
     await exit();
     await gsap.to(main, {
       backgroundColor: BLACK,

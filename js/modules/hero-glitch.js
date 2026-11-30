@@ -769,6 +769,7 @@ export const params = {
   parallaxFocus: 0.45, // the depth that stays still (0 far to 1 near); nearer moves with the cursor, farther against it
   parallaxVertical: 0.6, // how much the cursor's height moves it, against its sideways position
   parallaxLag: 0.6, // seconds it takes to follow the cursor
+  parallaxInVideo: true, // only while the cursor is over the video's box; outside it eases back to the centre (2026-11-30, Jesse)
   parallaxInvert: false, // near parts move away from the cursor instead
   parallaxSteps: 4, // refinements per pixel (more: cleaner edges where depth jumps)
   // Face mesh (an experiment, Jesse: the depth map seen as a faint web where the cursor touches
@@ -4600,13 +4601,20 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     if (l > 0.35) { touchLight.x /= l; touchLight.y /= l; }
   };
   // Depth parallax: the cursor's place on screen (-1 to 1 from the centre, y up), eased; back to
-  // the centre when the pointer leaves or is over a panel.
+  // the centre when the pointer leaves, is over a panel, or (parallaxInVideo) is off the video's box.
   const parallaxAt = { x: 0, y: 0 };
+  let heroArea = null; // the video's box (the hero), found on first use
   let parallaxShown = { x: NaN, y: NaN, level: NaN };
   const steerParallax = (dt) => {
     let tx = 0;
     let ty = 0;
-    if (cursorInside && pointerClient && finePointer.matches) {
+    let over = true;
+    if (params.parallaxInVideo !== false && pointerClient) {
+      heroArea ??= document.querySelector('.landing-container') || document.querySelector('.intro-video-container');
+      const box = heroArea?.getBoundingClientRect() ?? { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
+      over = pointerClient.x >= box.left && pointerClient.x <= box.right && pointerClient.y >= box.top && pointerClient.y <= box.bottom;
+    }
+    if (cursorInside && pointerClient && finePointer.matches && over) {
       tx = (pointerClient.x / Math.max(1, window.innerWidth)) * 2 - 1;
       ty = 1 - (pointerClient.y / Math.max(1, window.innerHeight)) * 2;
     }

@@ -299,7 +299,17 @@ export const SEQUENCES = [
   { value: 'hoverBack', label: 'Hover back' },
   { value: 'follow', label: 'Following' },
   { value: 'scroll', label: 'Scroll' },
+  // Not the hero's: the Portfolio transition from a case study to the menu (page-exit.js), on
+  // its own clock while it plays; registered with registerSequence.
+  { value: 'portfolio', label: 'Portfolio (case study to menu)' },
 ];
+
+/* Sequences other modules run (page-exit.js): their preview goes to them, not to the playhead.
+   `api` is { start() -> { duration } or null, seek(time), end() }. */
+const externalSequences = {};
+export function registerSequence(name, api) {
+  externalSequences[name] = api;
+}
 
 /* The sequence playing now: its name (a SEQUENCES value, null before the first), when it began
    (gsap.ticker.time, seconds) and its planned length in seconds (null for the open-ended hold and
@@ -1642,8 +1652,16 @@ export function init() {
       },
     };
     let scrollPreview = false;
+    let external = null; // the sequence previewed, when it is another module's
     previewApi = {
       start(name) {
+        if (external) { external.end(); external = null; }
+        if (externalSequences[name]) {
+          const result = externalSequences[name].start();
+          if (!result) return null;
+          external = externalSequences[name];
+          return { duration: result.duration ?? null, video: false };
+        }
         if (!started || !SEQUENCES.some(({ value }) => value === name)) return null;
         // The Scroll tab previews by scrolling the page itself (its clock is the scroll): nothing
         // is taken over, so the scroll, the parallax and every effect play as they do.
@@ -1666,6 +1684,7 @@ export function init() {
         return { duration: plan ? plan.duration : null, video: Boolean(plan) };
       },
       seek(time) {
+        if (external) { external.seek(time); return; }
         if (scrollPreview) {
           const y = Math.max(0, heroHold.start + time * window.innerHeight);
           if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
@@ -1677,6 +1696,7 @@ export function init() {
         if (plan) placeAt(sequence.preview);
       },
       end() {
+        if (external) { external.end(); external = null; return; }
         if (scrollPreview) { scrollPreview = false; return; }
         if (!previewMotion.active) return;
         previewMotion.active = false;

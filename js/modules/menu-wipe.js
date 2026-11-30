@@ -1,0 +1,112 @@
+/**
+ * The header's "Portfolio" as a menu button (Jesse, 2026-11-29).
+ *
+ * On the index, anywhere but the project menu: the page fades to black (TIMING.out s); under the
+ * black the page jumps to the project menu (the carousel's last slide) and waits (TIMING.hold)
+ * for the carousel to finish arriving; then the black fades away (TIMING.in s) as the titles
+ * unfold (the menu's own entrance, replayed from the start). On the menu it does nothing.
+ * (A first version wiped the cover dissolve's band up the screen; Jesse found it forced and too
+ * fast, and chose a fade out and in.)
+ *
+ * With a case study open over the index, the click is left to the router, which closes it with
+ * the menu transition's way back (menu-to-page.js). On a case study loaded directly, the link
+ * (index.html#menu) loads the index, which goes straight to the menu behind its preloader
+ * (Jesse: Portfolio never takes you back to the top).
+ *
+ * While the menu is showing the link is disabled (aria-disabled, no hover underline, default
+ * cursor; nav.css), since there's nowhere to go.
+ */
+
+import { gsap, ScrollTrigger, lenis, reducedMotion } from '../core/setup.js';
+import { whenPreloaded } from '../core/utils.js';
+
+export const TIMING = {
+  out: 0.9, // to black
+  outEase: 'power2.inOut',
+  hold: 0.8, // all black after the jump, while the carousel finishes moving to the menu slide
+             // (its slide wipe and the statement's text wiping away take 1 s, power4.inOut, so
+             // by 0.8 s they are all but done; was 1.05)
+  in: 1.2, // the black fading away from over the menu
+  inEase: 'power2.inOut',
+};
+const BLACK = '#0b0b0b';
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+export function createMenuWipe({ carousel, section, menu }) {
+  const button = document.querySelector('.nav-portfolio');
+  if (!button || !carousel || !section) return null;
+
+  const veil = document.createElement('div');
+  veil.className = 'menu-wipe';
+  veil.setAttribute('aria-hidden', 'true');
+  Object.assign(veil.style, {
+    position: 'fixed', inset: '0', zIndex: '45', background: BLACK,
+    opacity: '0', visibility: 'hidden', pointerEvents: 'none',
+  });
+  document.body.append(veil);
+  let busy = false;
+
+  // The page's place on the menu: the carousel's pin, just before its end.
+  function toMenu() {
+    const range = carousel.range?.();
+    if (!range) return;
+    const y = Math.max(0, range.end - 10);
+    if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
+    else window.scrollTo(0, y);
+    ScrollTrigger.update();
+  }
+
+  async function play() {
+    busy = true;
+    const speed = reducedMotion ? 0.4 : 1;
+    veil.style.pointerEvents = 'auto'; // nothing beneath takes a click meanwhile
+    await gsap.to(veil, { autoAlpha: 1, duration: TIMING.out * speed, ease: TIMING.outEase });
+    await reveal();
+  }
+
+  // From all black: to the menu, then the black fades as the titles unfold.
+  async function reveal() {
+    busy = true;
+    const speed = reducedMotion ? 0.4 : 1;
+    toMenu();
+    await frame();
+    await frame();
+    if (TIMING.hold) await new Promise((resolve) => gsap.delayedCall(TIMING.hold, resolve));
+    veil.style.pointerEvents = 'none';
+    menu?.replay(); // the titles unfold as the black fades
+    await gsap.to(veil, { autoAlpha: 0, duration: TIMING.in * speed, ease: TIMING.inEase });
+    busy = false;
+  }
+
+  // Disabled while the menu shows.
+  const markDisabled = () => {
+    const onMenu = section.classList.contains('is-menu');
+    if (onMenu) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
+  };
+  new MutationObserver(markDisabled).observe(section, { attributes: true, attributeFilter: ['class'] });
+  markDisabled();
+
+  // Arriving from a case study loaded on its own (index.html#menu): the page starts black under the
+  // preloader; once the preloader has finished (the page measured and settled), it moves to the
+  // menu and the black fades as the titles unfold, as from the button. The hash is dropped, so a
+  // reload starts at the top as usual.
+  if (location.hash === '#menu') {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    busy = true;
+    gsap.set(veil, { autoAlpha: 1 });
+    veil.style.pointerEvents = 'auto';
+    whenPreloaded().then(reveal);
+  }
+
+  button.addEventListener('click', (event) => {
+    // A case study open over the index: the router takes it back to the menu.
+    if (document.querySelector('.page-layer')) return;
+    event.preventDefault();
+    if (busy || section.classList.contains('is-menu')) return;
+    play();
+  });
+
+  return { play };
+}

@@ -27,7 +27,8 @@
  * content out (a promise) and is handed to a transition's back() as `exit`.
  *
  * Transitions: a module on the index can register one with setTransition({ accepts(link),
- * leave({ link, main, layer, enter }), back({ main, layer, exit }) }). When a clicked link is accepted, the
+ * leave({ link, main, layer, enter }), back({ main, layer, exit, link }) }); `link` is the link
+ * clicked to go back (null for the Back button). When a clicked link is accepted, the
  * layer opens invisible (opacity 0, the index still drawing beneath it, its pointer blocked) with
  * the page already in it, so leave() can measure where things land; leave() plays the way in and
  * shows the layer, and only then is the index paused. Closing a layer opened that way resumes the
@@ -241,7 +242,7 @@ function takeMissedPop() {
 }
 
 // Back to the index under the layer.
-async function close({ push = true } = {}) {
+async function close({ push = true, link = null } = {}) {
   navigation++;
   if (!layer) return;
   if (push) history.pushState({ route: 'home' }, '', home);
@@ -251,7 +252,7 @@ async function close({ push = true } = {}) {
     layer.scroller.lenis?.stop();
     pauseSite(false); // the index draws again under the layer
     const exit = () => Promise.resolve(current.leave?.()).catch(() => {});
-    await Promise.resolve(transition.back({ main: current.main, layer: layer.element, exit })).catch(() => {});
+    await Promise.resolve(transition.back({ main: current.main, layer: layer.element, exit, link })).catch(() => {});
     busy = false;
   }
   unmountCurrent();
@@ -285,7 +286,7 @@ function onClick(event) {
     // The index, under the layer: close it. With nothing open, the browser's own (a reload).
     if (!layer) return;
     event.preventDefault();
-    if (!busy) close();
+    if (!busy) close({ link: hit.link });
     return;
   }
   event.preventDefault();

@@ -128,7 +128,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       overwrite: true,
     }, 0);
     tl.to(tag, { autoAlpha: 0, duration: 0.4, ease: 'power2.in', overwrite: true }, 0);
-    tl.to([strip, main.querySelector('.xss__back')], { autoAlpha: 0, duration: 0.5, ease: 'power2.in' }, 0.3);
+    tl.to(strip, { autoAlpha: 0, duration: 0.5, ease: 'power2.in' }, 0.3);
     return tl.then();
   }
 
@@ -138,7 +138,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       images.forEach((img) => img.removeEventListener('load', refresh));
       splits.forEach((split) => split.revert());
       ctx.revert();
-      gsap.killTweensOf([strip, tag, main.querySelector('.xss__back'), ...main.querySelectorAll('.xss__marker')]);
+      gsap.killTweensOf([strip, tag, ...main.querySelectorAll('.xss__marker')]);
       main.querySelectorAll('.xss__marker').forEach((marker) => marker.remove());
     },
   };
