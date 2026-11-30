@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>State of Ohio Design System, Jesse Shugart</title>
+    <!-- The State of Ohio Design System case study, carried over from the old build's ohio-ds.html
+         (content and images as they were). Opened over the index by the project menu, or loaded directly. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
+    <link rel="stylesheet" href="./css/fonts.css">
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/cursor.css">
+    <link rel="stylesheet" href="./css/scrollbar.css">
+    <link rel="stylesheet" href="./css/page.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="./css/ohio-ds.css">
+</head>
+<body>
+
+<div class="page-wrapper">
+    <div class="navbar-backdrop" aria-hidden="true"></div>
+    <header>
+        <div class="nav-element">
+            <a class="nav-text nav-portfolio" href="./index.html#menu">Portfolio</a>
+        </div>
+        <div class="navbar-container" data-cursor="hidden">
+            <nav>        
+                <div class="nav-logo">
+                    <a href="./index.html" aria-label="Jesse Shugart, home">
+                        <img src="./assets/images/logo.svg" alt="">
+                    </a>
+                </div>
+
+                <div class="menu-toggle-container">
+                    <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                </div>
+            </nav>
+        </div>
+        <div class="right-button-group">
+            <div class="resume-button nav-text">2026 resume</div>
+            <div class="sound-toggle">
+                <svg class="sound-wave" viewBox="0 0 32 20" aria-hidden="true" focusable="false">
+                    <path d="M0 10H32"/>
+                </svg>
+            </div>
+        </div>
+    </header>
+
+    <main class="ods" data-page="ohio-ds">
+        <section class="ods__intro">
+            <div class="ods__intro-inner">
+                <div class="ods__titles">
+                    <h1 class="ods__title ods__title--top" data-chars>State of Ohio <span class="ods__title-line">Design System</span></h1>
+                </div>
+                <div class="ods__intro-content">
+                    <div class="ods__subtitle" data-lines>
+                        Case Study: Designing the foundation for digital consistency, scale, and accessibility across Ohio&rsquo;s government services.
+                    </div>
+                    <div class="ods__details">
+                        <div class="ods__detail"><p data-lines>Client</p><p data-lines>The State of Ohio - DAS</p></div>
+                        <div class="ods__detail"><p data-lines>Role</p><p data-lines>UX Visual Designer</p></div>
+                        <div class="ods__detail"><p data-lines>Services</p><p data-lines>UX / UI Design</p><p data-lines>Accessibility Compliance</p><p data-lines>Frontend Development</p></div>
+                        <div class="ods__detail"><p data-lines>Duration</p><p data-lines>2023 &ndash; 2025</p></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="ods__body">
+            <div class="ods__container">
+                <div class="ods__picture" data-parallax>
+                    <div class="ods__picture-inner" data-scale-in>
+                        <img class="ods__picture-img" src="./assets/images/projects/ohio-design-system-case/ds-landing-intro.webp" alt="The State of Ohio Design System landing page">
+                    </div>
+                </div>
+            </div>
+
+            <div class="ods__container">
+                <div class="ods__text">
+                    <div class="ods__lead" data-rise-lines>
+                        As a Senior UX Visual Designer, I led the design and evolution of the State of Ohio's new design system &mdash;
+                        creating scalable, WCAG-compliant components and guidelines that now serve dozens of state agency websites and web applications.
+                    </div>
+                    <div class="ods__block">
+                        <h2 class="ods__h2">The Challenge</h2>
+                        <p>
+                            The existing State of Ohio's UI component library had become outdated, fragmented, and insufficient for the growing digital needs of the state&rsquo;s various agencies.
+                            Over time, independent design and development efforts led to significant inconsistencies in UI patterns, accessibility compliance, and overall user experience across the statewide ecosystem.
+                        </p>
+                    </div>
+                    <p>Many agency teams were forced to reinvent UI components from scratch due to the lack of a centralized, well-documented, and modern design foundation. As a result:</p>
+                    <ul>
+                        <li>Brand cohesion was lost with divergent visual styles, typography, and layout systems.</li>
+                        <li>Accessibility risks emerged with numerous components failing to meet WCAG 2.2 standards.</li>
+                        <li>Development time increased as engineers rebuilt similar elements without reusable resources or clear design guidance.</li>
+                        <li>Mobile and responsive behavior was inconsistent creating friction for end users&mdash;especially those relying on assistive technologies or mobile-first access.</li>
+                    </ul>
+                    <p>
+                        The challenge was not just visual &mdash; it was systemic. We needed to create a comprehensive, scalable,
+                        and accessible design system that could unify the digital presence of all agencies and establish a trusted single source of truth for UI design and development
+                        across the state.
+                    </p>
+                </div>
+            </div>
+
+            <div class="ods__container">
+                <div class="ods__text">
+                    <h2 class="ods__h2">My Role &amp; Responsibilities</h2>
+                    <p class="ods__list-header">As part of a cross-functional team, I was responsible for:</p>
+                    <p class="ods__phase">Phase 1</p>
+                    <ul>
+                        <li>Conducting UI audits across agency websites and applications</li>
+                        <li>Establish foundational style rules and guidelines</li>
+                        <li>Redesigning existing components for visual and functional consistency</li>
+                        <li>Creating new components based on actual user and agency needs</li>
+                        <li>Defining component interaction behavior and responsive states</li>
+                    </ul>
+                    <p class="ods__phase">Phase 2</p>
+                    <ul>
+                        <li>Visual design of the new React Storybook Design System web app</li>
+                        <li>Collaborating with developers on handoff, documentation, and build standards</li>
+                        <li>Contributing to the design system site documentation</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="ods__container">
+                <div class="ods__text">
+                    <h2 class="ods__h2">UX &amp; UI Design Process</h2>
+                    <p class="ods__phase">Phase 1</p>
+                    <p class="ods__list-header">1. Component Audit &amp; Pattern Analysis</p>
+                    <ul>
+                        <li>Identified redundant or misused components across agency sites</li>
+                        <li>Mapped inconsistencies in typography, spacing, color, buttons, and form fields</li>
+                        <li>Compiled a list of all 'base-level' elements and components essential to building our first proof of concept websites</li>
+                    </ul>
+                    <p class="ods__list-header">2. Visual Style Guide</p>
+                    <ul>
+                        <li class="ods__lead-in">Established foundational style rules:</li>
+                        <li>Typography scale</li>
+                        <li>8pt spacing system</li>
+                        <li>Extended color palettes with ADA contrast pass</li>
+                        <li>Photography and illustration guidance</li>
+                        <li>Iconography system</li>
+                    </ul>
+                    <p class="ods__list-header">3. Component Design</p>
+                    <ul>
+                        <li class="ods__lead-in">Following atomic-design methodology, I designed and documented over 50 scalable UI elements, components and patterns including:</li>
+                        <li><strong>Navigation:</strong> headers, menus, tabs, breadcrumbs</li>
+                        <li><strong>Content:</strong> Banners, cards, tiles, tables, modals</li>
+                        <li><strong>Forms &amp; Inputs:</strong> buttons, dropdowns, toggles, accessible inputs, date pickers</li>
+                        <li><strong>Media:</strong> video players, image sliders, photo galleries</li>
+                        <li><strong>Feedback &amp; Status:</strong> alerts, loaders, validation messaging, status indicators</li>
+                        <li><strong>Layout templates:</strong> landing, secondary &amp; tertiary pages</li>
+                        <li class="ods__lead-in ods__lead-in--after">Each component was designed in multiple variants to accommodate different content needs, interaction states, and device contexts.</li>
+                    </ul>
+                    <p class="ods__list-header">4. UX Guidelines &amp; Functional Specification</p>
+                    <ul>
+                        <li>Developed use-case-driven specs for all elements and components <br>(e.g., Button: Primary, Secondary, Disabled, Icon usage)</li>
+                        <li>Defined functional rules for complex components (modals, dropdowns, accordions) to guide development and reduce ambiguity.</li>
+                        <li>Established accessibility guidelines (color contrast, keyboard navigation, ARIA roles) to align with WCAG and Section 508 compliance.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- The first slideshow as a pinned strip (2026-11-30, Jesse, to compare with the slideshow
+                 below): it holds on screen while the scroll moves the pictures across (ohio-ds.js). -->
+            <div class="ods__strip-track" data-strip aria-label="Components">
+                <div class="ods__strip-stage">
+                    <div class="ods__strip">
+                        <div class="ods__strip-item"><img class="ods__strip-img" src="./assets/images/projects/ohio-design-system-case/ds-imgs-panels-01.webp" alt="Design system component panels"></div>
+                        <div class="ods__strip-item"><img class="ods__strip-img ods__strip-img--natural" src="./assets/images/projects/ohio-design-system-case/pagelayouts.webp" alt="Page layout templates"></div>
+                        <div class="ods__strip-item"><img class="ods__strip-img" src="./assets/images/projects/ohio-design-system-case/header-blue-3col.webp" alt="A blue header with three columns"></div>
+                        <div class="ods__strip-item"><img class="ods__strip-img" src="./assets/images/projects/ohio-design-system-case/slider-thumbs-tablet-03.webp" alt="An image slider with thumbnails on a tablet"></div>
+                        <div class="ods__strip-item"><img class="ods__strip-img" src="./assets/images/projects/ohio-design-system-case/img-slider-2.webp" alt="An image slider"></div>
+                        <div class="ods__strip-item"><img class="ods__strip-img ods__strip-img--natural" src="./assets/images/projects/ohio-design-system-case/ds-modal-01.webp" alt="A modal dialog"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ods__container">
+                <div class="ods__text">
+                    <p class="ods__phase">Phase 2</p>
+                    <p class="ods__list-header">5. Dev Collaboration &amp; Documentation</p>
+                    <ul>
+                        <li>Formatted finalized component designs into UXPin, creating interactive prototypes with developer-ready build specifications to streamline handoff and ensure design accuracy.</li>
+                        <li>Created documentation that included usage rationale, do/don&rsquo;t visuals, and accessibility notes.</li>
+                        <li>Supplied hand-coded HTML/CSS component builds as reference for developers, enabling efficient conversion to reusable components within the frontend framework.</li>
+                        <li>Reviewed live builds for pixel accuracy and interaction consistency.</li>
+                    </ul>
+                    <p class="ods__list-header">6. Visual Design for the React Storybook App</p>
+                    <ul>
+                        <li>Led the visual design and customization of the React Storybook Design System application, ensuring a cohesive and modern user experience.</li>
+                        <li>Designed and developed the application&rsquo;s landing page, establishing the visual tone and design direction for the system.</li>
+                        <li>Designed and developed section landing pages and tertiary-level pages, applying consistent layouts, typography, and interaction patterns.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="ods__container ods__container--slides" style="margin-bottom: 50px;">
+                <div class="ods__slideshow" data-slideshow aria-roledescription="carousel" aria-label="The Storybook app">
+                    <div class="ods__slides">
+                        <div class="ods__slide"><img class="ods__slide-img" src="./assets/images/projects/ohio-design-system-case/ds-landing-intro.webp" alt="The design system app's landing page"></div>
+                        <div class="ods__slide"><img class="ods__slide-img" src="./assets/images/projects/ohio-design-system-case/desktop-landing-2.webp" alt="A section landing page"></div>
+                        <div class="ods__slide"><img class="ods__slide-img" src="./assets/images/projects/ohio-design-system-case/designsys-mockup.webp" alt="The design system app on a desktop"></div>
+                    </div>
+                    <div class="ods__thumbnails-wrapper"><div class="ods__thumbnails" data-thumbnails></div></div>
+                </div>
+            </div>
+
+            <div class="ods__container">
+                <div class="ods__text">
+                    <h2 class="ods__h2">Outcome <br>&amp; Results</h2>
+                    <ul>
+                        <li>Successfull launch of the State of Ohio Design System application</li>
+                        <li>50+ design system components implemented across state agency websites and applications</li>
+                        <li>Improved accessibility scores</li>
+                        <li>Set a foundation for the headless CMS migration and future expansion</li>
+                        <li>Accelerated dev time with a shared UI library and single source of truth</li>
+                    </ul>
+                </div>
+                <div class="ods__text">
+                    <h2 class="ods__h2">Key Takeaways</h2>
+                    <p>
+                        Building a statewide design system taught me the importance of designing for scalability, clarity,
+                        and cross-functional collaboration. It reinforced that great systems don't just look good &mdash;
+                        they empower teams to build consistent, inclusive experiences at scale.
+                    </p>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+    <script type="module" src="./js/case-entry.js"></script>
+</body>
+</html>

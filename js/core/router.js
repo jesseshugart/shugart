@@ -42,6 +42,7 @@ import { pauseSite } from './site.js';
 const PAGES = {
   'case-study': () => import('../pages/case-study.js'),
   xstreamsoft: () => import('../pages/xstreamsoft.js'),
+  'ohio-ds': () => import('../pages/ohio-ds.js'),
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');
