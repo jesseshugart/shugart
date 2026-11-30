@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="./css/preloader.css">
     <link rel="stylesheet" href="./css/cursor.css">
     <link rel="stylesheet" href="./css/scrollbar.css">
+    <link rel="stylesheet" href="./css/page.css">
     <!-- <noscript><style>.preloader { display: none; }</style></noscript> -->
 </head>
 <body>
@@ -137,7 +138,7 @@
             <span class="statement-carousel__label">Slide 4</span>
         </div>
         <!-- The project menu: the carousel's last slide, so the field carries on behind it (project-menu.js).
-             Each entry's card comes from its data attributes; data-bg is kept for the WebGL background. -->
+             Hovering an entry redraws its data-bg picture in the field and unfolds its tags and descriptor. -->
         <div class="statement-carousel__slide statement-carousel__slide--menu">
             <nav class="project-menu" aria-label="Projects">
                 <ol class="project-menu__list">
@@ -149,7 +150,7 @@
                     <li><a class="project-menu__item" data-soon data-variant="2"
                         data-tags="Product redesign, Accessibility, Section 508"
                         data-desc="A year-long redesign of the state's identity platform, for citizens and state staff">OHID</a></li>
-                    <li><a class="project-menu__item" href="./spoek.html" data-variant="3"
+                    <li><a class="project-menu__item" href="./case-study-test.html" data-variant="3"
                         data-img="./assets/images/projects/spoek/card.webp"
                         data-bg="./assets/images/projects/spoek/bg.webp"
                         data-tags="Component library, Front-end, AI-assisted workflow"
@@ -174,7 +175,6 @@
                         data-desc="UX/UI design and front-end build for five eCommerce storefronts, including Walmart Contacts">National Vision</a></li>
                 </ol>
             </nav>
-            <div class="project-menu__stage" aria-hidden="true"></div>
         </div>
         <!-- The statement's text (carousel-statement.js): one layer over slides 1 to 4, so the lines
              build up; each line fills with its slide's bar, and the text wipes away for the menu. -->

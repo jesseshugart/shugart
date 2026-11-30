@@ -1,0 +1,66 @@
+/* Case study pages. Placeholder layout until the case study design exists (PAGE-TRANSITION-BRIEF.md). */
+
+.case-study {
+  min-height: 100vh;
+  padding: 0 64px 20vh;
+  background: #0b0b0b;
+  color: #edece8;
+  font-family: 'aspekta', sans-serif;
+}
+
+/* The header: the project's background picture covering the screen (the same picture and fit the
+   field shows as the transition hands over; menu-transition.js), the title over its lower left. */
+.case-study__hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100vh;
+  margin: 0 -64px 12vh;
+  padding: 0 64px 10vh;
+  overflow: hidden;
+}
+
+.case-study__hero-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.case-study__hero-text {
+  position: relative;
+}
+
+.case-study__eyebrow {
+  margin: 0 0 16px;
+  opacity: 0.6;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* In the project menu's typeface, so the title flying in from the menu is a move and a scale. */
+.case-study__title {
+  margin: 0;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+  font-size: clamp(48px, 9vw, 160px);
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  outline: none;
+}
+
+.case-study__section {
+  display: block;
+  position: relative;
+  height: auto;
+  max-width: 720px;
+  min-height: 60vh;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.case-study__section a { color: inherit; }

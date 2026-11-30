@@ -11,6 +11,8 @@ import { createField } from './modules/field.js';
 import { createChoreo } from './modules/field-choreo.js';
 import { init as initProjectMenu } from './modules/project-menu.js';
 import { createCarouselStatement } from './modules/carousel-statement.js';
+import { createMenuTransition } from './modules/menu-transition.js';
+import { createMenuToPage } from './modules/menu-to-page.js';
 import { ScrollTrigger } from './core/setup.js';
 
 // The saved settings and keyframes (the panel's Save settings writes this file).
@@ -31,6 +33,13 @@ const menu = initProjectMenu();
 // The hovered project's background is redrawn by the field (the Image contours pattern, where a
 // keyframe has it in); leaving the list clears it.
 document.addEventListener('project-menu:hover', ({ detail }) => field?.setImage(detail.bg));
+// Clicking a project: the menu goes out, its black fades to the case study's background, then the
+// case study's entrance plays (menu-to-page.js; core/router.js).
+createMenuToPage({ menu });
+// The earlier click-through (the glyphs resolving into the picture, the title flying to the
+// heading), switched off (2026-11-29, Jesse): kept in case any of it is wanted later.
+const MENU_TRANSITION = false;
+if (MENU_TRANSITION) createMenuTransition({ field, menu });
 const section = document.querySelector('.statement-carousel');
 // The statement's text over the first four slides (index.html; the test page keeps its own lines).
 const statement = createCarouselStatement();

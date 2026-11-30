@@ -1,16 +1,19 @@
 /**
- * Project menu (slide-one-test.html; LANDING-PAGE-BRIEF.md, scene 3)
+ * Project menu (index.html and slide-one-test.html; LANDING-PAGE-BRIEF.md, scene 3)
  *
- * The carousel's last slide, so the field keeps running behind it. A list of project titles;
- * hovering (or focusing) one opens its preview card on the stage to the right: the image
- * wipes open with a clip-path from one of three directions (the card's variant) while the
- * title, tags and descriptor slide in. Rebuilt from the old landing page (old js/main.js),
- * keeping its timings: image open 1 s power3.out, close 0.75 s power3.out (1 s power2.out
- * when leaving the list), text 0.5 s from 75 px away, outgoing card fading over 0.5 s after
- * 0.2 s.
+ * The carousel's last slide, so the field keeps running behind it. A list of project titles.
  *
- * Each hover is announced as `project-menu:hover` on document ({ index, item, bg }, or
- * index -1 on leaving), so the WebGL background can redraw that project's image.
+ * Hover (2026-11-29, Jesse: directions 1 and 3 of the hover rethink, so the hover leads into the
+ * page transition, PAGE-TRANSITION-BRIEF.md): there is no preview card any more. The field is the
+ * preview: each hover is announced as `project-menu:hover` on document ({ index, item, bg }, or
+ * index -1 on leaving), and the field redraws that project's picture across the whole screen.
+ * The title is the doorway: the hovered title brightens and its meta line (its tags, and its
+ * descriptor) unfolds from its divider, the same unfold as the titles' entrance (width from 0,
+ * HOVER.unfold s power4.inOut, its two lines sliding in from the right, HOVER.rise s power3.out,
+ * HOVER.stagger apart); the other titles dim and their dividers fold back (to HOVER.foldTo of
+ * their height). Leaving folds the meta line back (HOVER.close s) and the dividers return. A
+ * darker zone behind the list while a project is hovered (.project-menu__scrim, CSS) keeps the
+ * titles readable over the glyphs. The click-through to the case study comes later.
  *
  * The entrance is triggered, not scrubbed: when the carousel arrives on this slide (show(true))
  * the titles unfold, and when it leaves (show(false)) they fold back up, twice as fast. The
@@ -21,25 +24,12 @@
  * from 0.25s), its letters sliding in from the right one after another (0.75s, 0.05s apart,
  * from 0.5s); a Coming soon tag fades in once its title has unfolded. Default ease power3.out.
  *
- * Markup: .project-menu__list > li > a.project-menu__item (data-variant 1 to 3, data-img,
- * data-bg, data-tags, data-desc, data-fit="contain" for artwork that mustn't be cropped,
- * data-soon for entries whose page doesn't exist yet), and an empty .project-menu__stage.
+ * Markup: .project-menu__list > li > a.project-menu__item (data-bg, data-tags, data-desc,
+ * data-soon for entries whose page doesn't exist yet). data-img and data-variant belonged to the
+ * old card and are no longer read.
  */
 
 import { gsap, SplitText, reducedMotion } from '../core/setup.js';
-
-// Where each variant's image is collapsed to before it wipes open, and where its text starts.
-const CLOSED = {
-  1: 'inset(100% 0% 0% 0%)', // up from the bottom edge
-  2: 'inset(0% 0% 0% 100%)', // in from the right edge
-  3: 'inset(0% 100% 0% 0%)', // in from the left edge
-};
-const OPEN = 'inset(0% 0% 0% 0%)';
-const TEXT_FROM = {
-  1: { title: { x: 75 }, tags: { y: -75 }, desc: { x: -75 } },
-  2: { title: { x: -75 }, tags: { y: -75 }, desc: { y: 75 } },
-  3: { title: { x: 75 }, tags: { y: 75 }, desc: { x: 75 } },
-};
 
 const UNFOLD = {
   delay: 0.5,          // when the first title starts
@@ -50,15 +40,34 @@ const UNFOLD = {
   dividerAngle: 20,    // degrees
 };
 
+// The hover: the meta line unfolding from the hovered title's divider, the others folding back.
+const HOVER = {
+  unfold: 0.8,  // the meta line's width, from 0 (power4.inOut)
+  rise: 0.6,    // its tags and descriptor sliding in from the right (power3.out)
+  stagger: 0.08,
+  close: 0.45,  // folding back on leaving (power3.inOut)
+  foldTo: 0.35, // the other titles' dividers, as a share of their height
+  fold: 0.5,    // and how long they take
+};
+
 export function init() {
   const menu = document.querySelector('.project-menu');
-  const stage = document.querySelector('.project-menu__stage');
-  if (!menu || !stage) return null;
+  if (!menu) return null;
   const list = menu.querySelector('.project-menu__list');
   const items = [...menu.querySelectorAll('.project-menu__item')];
 
-  // Each entry: number, title and divider (and its Coming soon tag), for the unfold.
-  items.forEach((item, i) => {
+  // A darker zone behind the list, shown while a project is hovered.
+  const slide = menu.closest('.statement-carousel__slide--menu');
+  if (slide && !slide.querySelector('.project-menu__scrim')) {
+    const scrim = document.createElement('div');
+    scrim.className = 'project-menu__scrim';
+    scrim.setAttribute('aria-hidden', 'true');
+    slide.prepend(scrim);
+  }
+
+  // Each entry: number, title and divider (and its Coming soon tag), for the unfold; then its
+  // meta line (tags and descriptor), for the hover.
+  const metas = items.map((item, i) => {
     const title = item.textContent.trim();
     item.dataset.title = title;
     item.innerHTML = `
@@ -66,82 +75,80 @@ export function init() {
       <span class="project-menu__label">${title}</span>
       <span class="project-menu__divider" aria-hidden="true"></span>
       ${item.hasAttribute('data-soon') ? '<span class="project-menu__soon">Coming soon</span>' : ''}`;
-  });
-
-  // One card per entry.
-  const cards = items.map((item) => {
-    const variant = TEXT_FROM[item.dataset.variant] ? item.dataset.variant : '1';
     if (item.hasAttribute('data-soon')) {
       item.setAttribute('role', 'link');
       item.setAttribute('aria-disabled', 'true');
       item.tabIndex = 0;
     }
-    const card = document.createElement('div');
-    card.className = `project-menu__card project-menu__card--v${variant}`;
-    const img = item.dataset.img
-      ? `<img src="${item.dataset.img}" alt="" loading="lazy" decoding="async"${item.dataset.fit ? ` style="object-fit:${item.dataset.fit}"` : ''}>`
-      : '<span class="project-menu__placeholder">Image to come</span>';
-    card.innerHTML = `
-      <div class="project-menu__img${item.dataset.fit ? ' is-contain' : ''}">${img}</div>
-      <div class="project-menu__title">${item.dataset.title}</div>
-      <div class="project-menu__tags">${item.dataset.tags || ''}</div>
-      <div class="project-menu__desc">${item.dataset.desc || ''}</div>`;
-    stage.append(card);
-    const parts = {
-      card,
-      variant,
-      img: card.querySelector('.project-menu__img'),
-      title: card.querySelector('.project-menu__title'),
-      tags: card.querySelector('.project-menu__tags'),
-      desc: card.querySelector('.project-menu__desc'),
-    };
-    hide(parts, true);
-    gsap.set(card, { autoAlpha: 0 });
-    return parts;
+    const meta = document.createElement('span');
+    meta.className = 'project-menu__meta';
+    const inner = document.createElement('span');
+    inner.className = 'project-menu__meta-inner';
+    const tags = document.createElement('span');
+    tags.className = 'project-menu__tags';
+    tags.textContent = item.dataset.tags || '';
+    const desc = document.createElement('span');
+    desc.className = 'project-menu__desc';
+    desc.textContent = item.dataset.desc || '';
+    inner.append(tags, desc);
+    meta.append(inner);
+    item.append(meta);
+    gsap.set(meta, { width: 0 });
+    gsap.set([tags, desc], { xPercent: 40, opacity: 0 });
+    return { meta, lines: [tags, desc], divider: item.querySelector('.project-menu__divider') };
   });
 
-  // A card's text back to where it starts (and its image collapsed when `instant`).
-  function hide(c, instant = false) {
-    for (const key of ['title', 'tags', 'desc']) gsap.set(c[key], { ...TEXT_FROM[c.variant][key], opacity: 0 });
-    if (instant) gsap.set(c.img, { clipPath: CLOSED[c.variant] });
+  let active = -1;
+  let entranceDone = false; // the dividers belong to the entrance until it has finished
+  function unfoldMeta(index, on) {
+    const m = metas[index];
+    if (!m) return;
+    gsap.killTweensOf([m.meta, ...m.lines]);
+    const speed = reducedMotion ? 0 : 1;
+    if (on) {
+      gsap.to(m.meta, {
+        width: () => m.meta.scrollWidth,
+        duration: HOVER.unfold * speed,
+        ease: 'power4.inOut',
+        onComplete: () => gsap.set(m.meta, { width: 'auto' }),
+      });
+      gsap.to(m.lines, { xPercent: 0, opacity: 1, duration: HOVER.rise * speed, stagger: HOVER.stagger, ease: 'power3.out', delay: 0.15 * speed });
+    } else {
+      gsap.to(m.meta, { width: 0, duration: HOVER.close * speed, ease: 'power3.inOut' });
+      gsap.to(m.lines, { xPercent: 40, opacity: 0, duration: HOVER.close * speed, ease: 'power3.inOut' });
+    }
+  }
+  function foldDividers() {
+    if (!entranceDone) return;
+    const speed = reducedMotion ? 0 : 1;
+    metas.forEach((m, i) => gsap.to(m.divider, {
+      scaleY: active >= 0 && i !== active ? HOVER.foldTo : 1,
+      duration: HOVER.fold * speed,
+      ease: 'power3.out',
+      overwrite: 'auto',
+    }));
   }
 
-  let active = -1;
+  // Held while the titles unfold on the way back from a case study (back()): no hover until
+  // they're all open, then the entry under the pointer (or with focus) answers.
+  let hoverHeld = false;
   function open(index) {
+    if (hoverHeld) return;
     if (index === active) return;
-    const instant = reducedMotion ? 0 : 1;
-    if (active >= 0) {
-      const old = cards[active];
-      gsap.killTweensOf([old.card, old.img]);
-      gsap.to(old.img, { clipPath: CLOSED[old.variant], duration: 0.75 * instant, ease: 'power3.out' });
-      gsap.to(old.card, { autoAlpha: 0, duration: 0.5 * instant, delay: 0.2 * instant });
-      hide(old);
-    }
+    if (active >= 0) unfoldMeta(active, false);
     active = index;
     items.forEach((item, i) => item.classList.toggle('is-active', i === index));
     list.classList.toggle('has-active', index >= 0);
+    slide?.classList.toggle('has-active', index >= 0);
     document.dispatchEvent(new CustomEvent('project-menu:hover', {
       detail: { index, item: items[index] || null, bg: items[index]?.dataset.bg || null },
     }));
-    if (index < 0) return;
-    const c = cards[index];
-    gsap.killTweensOf([c.card, c.img, c.title, c.tags, c.desc]);
-    gsap.set(c.card, { zIndex: 2 });
-    cards.forEach((other) => other !== c && gsap.set(other.card, { zIndex: 1 }));
-    gsap.to(c.card, { autoAlpha: 1, duration: 0.1 * instant });
-    gsap.to([c.title, c.tags, c.desc], { x: 0, y: 0, opacity: 1, duration: 0.5 * instant });
-    gsap.to(c.img, { clipPath: OPEN, duration: 1 * instant, ease: 'power3.out' });
+    if (index >= 0) unfoldMeta(index, true);
+    foldDividers();
   }
 
-  // Leaving the list closes the card: image back over 1 s, then the card fades.
+  // Leaving the list folds everything back.
   function close() {
-    if (active < 0) return;
-    const c = cards[active];
-    const instant = reducedMotion ? 0 : 1;
-    gsap.killTweensOf([c.card, c.img]);
-    gsap.to(c.img, { clipPath: CLOSED[c.variant], duration: 1 * instant, ease: 'power2.out' });
-    gsap.to(c.card, { autoAlpha: 0, duration: 0.5 * instant, delay: 0.2 * instant });
-    hide(c);
     open(-1);
   }
 
@@ -209,15 +216,29 @@ export function init() {
     cancelAnimationFrame(refitQueued);
     refitQueued = requestAnimationFrame(refit);
   });
-  entrance.eventCallback('onComplete', refit);
+  let unfolded = []; // waiting for the unfold to finish (back())
+  entrance.eventCallback('onComplete', () => {
+    refit();
+    entranceDone = true;
+    foldDividers();
+    if (hoverHeld) {
+      hoverHeld = false;
+      const under = items.findIndex((item) => item.matches(':hover') || item === document.activeElement);
+      if (under >= 0) open(under);
+    }
+    unfolded.splice(0).forEach((resolve) => resolve());
+  });
   let shown = false;
 
   return {
     show(on) {
       if (on === shown) return;
       shown = on;
+      hoverHeld = false; // leaving the slide mid-unfold must not leave the hover held
       if (reducedMotion) {
         entrance.progress(1);
+        entranceDone = true;
+        if (!on) close();
         return;
       }
       if (on) {
@@ -227,8 +248,45 @@ export function init() {
       }
       else {
         close();
+        entranceDone = false;
+        gsap.killTweensOf(metas.map((m) => m.divider));
         entrance.timeScale(2).reverse();
       }
     },
+    // For the page transitions (menu-to-page.js): fold every title away at double speed, as
+    // leaving the slide does, while the menu stays the slide showing, resolving once the last
+    // title has gone (the timeline's empty lead-in, UNFOLD.delay, isn't waited for); and unfold
+    // them again, resolving once they're all open.
+    leave() {
+      close();
+      entranceDone = false;
+      gsap.killTweensOf(metas.map((m) => m.divider));
+      if (reducedMotion) {
+        entrance.progress(0);
+        return Promise.resolve();
+      }
+      const left = Math.max(0, entrance.time() - UNFOLD.delay) / 2;
+      entrance.timeScale(2).reverse();
+      return new Promise((resolve) => gsap.delayedCall(left, resolve));
+    },
+    back() {
+      return new Promise((resolve) => {
+        if (!shown) {
+          resolve();
+          return;
+        }
+        if (reducedMotion) {
+          entrance.progress(1);
+          entranceDone = true;
+          resolve();
+          return;
+        }
+        hoverHeld = true;
+        unfolded.push(resolve);
+        if (entrance.progress() === 0) entrance.invalidate();
+        entrance.timeScale(1).play();
+      });
+    },
+    items,
   };
 }

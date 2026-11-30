@@ -64,4 +64,37 @@ new ResizeObserver(() => {
   if (changedByScrollbar) ScrollTrigger.refresh();
 }).observe(document.documentElement);
 
-export { gsap, ScrollTrigger, SplitText, lenis, reducedMotion, MOTION };
+/* Page scrollers
+   The window is the page's scroller. A case study opened over the index (core/router.js) scrolls
+   in a layer of its own instead, so the index's scroll never moves underneath it: that layer gets
+   its own Lenis, on the same ticker and feeding ScrollTrigger the same way. `activeScroller` is
+   whichever is in use (the custom scrollbar follows it); `useScroller` switches it and fires
+   `site:scroller` on document. Wheel and touch anywhere on the window go to the layer's Lenis
+   (eventsTarget), while the page's own Lenis is stopped. */
+const activeScroller = { lenis, element: window };
+
+function createScroller(wrapper, content) {
+  if (reducedMotion) return { lenis: null, element: wrapper, destroy() {} };
+  const own = new Lenis({ wrapper, content, eventsTarget: window });
+  const offScroll = own.on('scroll', ScrollTrigger.update);
+  const raf = (time) => own.raf(time * 1000);
+  gsap.ticker.add(raf);
+  return {
+    lenis: own,
+    element: wrapper,
+    destroy() {
+      gsap.ticker.remove(raf);
+      offScroll();
+      own.destroy();
+    },
+  };
+}
+
+// `scroller` from createScroller, or nothing for the window again.
+function useScroller(scroller) {
+  activeScroller.lenis = scroller ? scroller.lenis : lenis;
+  activeScroller.element = scroller ? scroller.element : window;
+  document.dispatchEvent(new CustomEvent('site:scroller'));
+}
+
+export { gsap, ScrollTrigger, SplitText, lenis, reducedMotion, MOTION, activeScroller, createScroller, useScroller };

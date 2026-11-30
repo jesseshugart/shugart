@@ -11,11 +11,13 @@
  * hidden while scrolling is stopped (the preloader, a locked page) or the page doesn't scroll.
  * Dragging the thumb scrolls with it; clicking the track glides there.
  * Wheel, keyboard and touch scrolling are the browser's own and untouched.
+ * It follows whichever scroller is in use (core/setup.js activeScroller): the page, or the layer a
+ * case study scrolls in while it is open over the index (core/router.js).
  *
  * No-ops if it has already been made.
  */
 
-import { gsap, lenis } from '../core/setup.js';
+import { gsap, activeScroller } from '../core/setup.js';
 
 const MIN_THUMB = 40; // px: the thumb never gets shorter than this on a long page
 const IDLE_HIDE = 1; // seconds after the last scroll before the bar fades out
@@ -33,12 +35,22 @@ export function init() {
   const thumb = bar.querySelector('.scrollbar__thumb');
 
   const root = document.documentElement;
-  const position = () => (lenis ? lenis.scroll : window.scrollY);
-  const limit = () => (lenis ? lenis.limit : Math.max(0, root.scrollHeight - window.innerHeight));
-  const stopped = () => Boolean(lenis?.isStopped);
+  const onWindow = () => activeScroller.element === window;
+  const position = () => {
+    const { lenis, element } = activeScroller;
+    if (lenis) return lenis.scroll;
+    return onWindow() ? window.scrollY : element.scrollTop;
+  };
+  const limit = () => {
+    const { lenis, element } = activeScroller;
+    if (lenis) return lenis.limit;
+    return onWindow() ? Math.max(0, root.scrollHeight - window.innerHeight) : Math.max(0, element.scrollHeight - element.clientHeight);
+  };
+  const stopped = () => Boolean(activeScroller.lenis?.isStopped);
   const scrollTo = (y, immediate) => {
+    const { lenis, element } = activeScroller;
     if (lenis) lenis.scrollTo(y, { immediate, force: true });
-    else window.scrollTo({ top: y, behavior: immediate ? 'auto' : 'smooth' });
+    else (onWindow() ? window : element).scrollTo({ top: y, behavior: immediate ? 'auto' : 'smooth' });
   };
 
   let thumbHeight = MIN_THUMB;
@@ -63,11 +75,25 @@ export function init() {
     layout();
     wake();
   };
-  if (lenis) lenis.on('scroll', onScroll);
-  else window.addEventListener('scroll', onScroll, { passive: true });
-
-  // The page's height changes as pins, images and fonts settle; the window's on resize.
-  new ResizeObserver(layout).observe(document.body);
+  // Listens to the scroller in use, and moves to the new one when it changes.
+  const sizes = new ResizeObserver(layout);
+  let unlisten = () => {};
+  const listen = () => {
+    unlisten();
+    const { lenis, element } = activeScroller;
+    const target = onWindow() ? window : element;
+    if (lenis) unlisten = lenis.on('scroll', onScroll);
+    else {
+      target.addEventListener('scroll', onScroll, { passive: true });
+      unlisten = () => target.removeEventListener('scroll', onScroll);
+    }
+    // The page's height changes as pins, images and fonts settle; the window's on resize.
+    sizes.disconnect();
+    sizes.observe(onWindow() ? document.body : element.firstElementChild || element);
+    layout();
+  };
+  listen();
+  document.addEventListener('site:scroller', listen);
   window.addEventListener('resize', layout);
 
   // Lenis says nothing when it stops or starts, so watch for it.

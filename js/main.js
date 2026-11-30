@@ -29,6 +29,7 @@ import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initHeroIntro } from './modules/hero-intro.js';
 import { init as initHeroLines } from './modules/hero-lines.js';
 import { init as initPreloader } from './modules/preloader.js';
+import { init as initRouter } from './core/router.js';
 
 // Every load starts at the top of the page (Jesse): the browser's own scroll restoration is off
 // (also set inline in index.html's head, which runs first), and the page and Lenis are put at 0
@@ -65,6 +66,7 @@ initSoundWave();
 initHeroIntro();
 initHeroLines(); // the side lines' layer follows the hero, above the cover
 initPreloader();
+initRouter(); // case study links open over the index (PAGE-TRANSITION-BRIEF.md)
 
 /* Local-only tuning panel (gitignored). Where the file doesn't exist, the failed
    import is ignored; errors thrown inside the panel itself still surface. */

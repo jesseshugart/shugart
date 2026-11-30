@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { gsap, reducedMotion } from '../core/setup.js';
 import { createNoise } from '../core/noise.js';
+import { site } from '../core/site.js';
 
 /* Every control, with defaults that reproduce the Magnetic reference. Units: one dash length. */
 export const DEFAULTS = {
@@ -1460,7 +1461,7 @@ export function createField(container, initial = {}) {
   const lines = { shown: 1, target: 1 };
 
   const tick = (_, deltaMs) => {
-    if (!onScreen) return;
+    if (!onScreen || site.paused) return; // off screen, or a case study is open over the index
     const dt = Math.min(deltaMs / 1000, 1 / 30);
     time += dt;
     lineColor.set(state.lineColor);
