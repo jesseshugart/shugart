@@ -1,0 +1,353 @@
+/* The resume (resume.html; 2026-11-30, Jesse: the general resume in the project menu's look,
+   replacing the earlier light, print-like page). The menu's black, its extralight Aspekta titles,
+   numbers and labels in small mono capitals, its slanted dividers; the reading text in a calm
+   column. Scoped to .rsm, so it can sit over the index. Behaviour in js/pages/resume.js. */
+
+.rsm {
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --ink: #d6d6d6;
+  --ink-soft: rgba(255, 255, 255, 0.72);
+  --ink-faint: rgba(255, 255, 255, 0.45);
+  --rule: rgba(255, 255, 255, 0.12);
+  display: block;
+  min-height: 100vh;
+  padding: 0 64px 20vh;
+  background: #0b0b0b;
+  color: var(--ink);
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+}
+
+/* Undo the site's bare section rules (base.css). The text elements' own spacing is set with a
+   `.rsm` prefix below, so it outranks this reset. */
+.rsm section {
+  display: block;
+  height: auto;
+}
+.rsm p,
+.rsm ul,
+.rsm ol,
+.rsm dl,
+.rsm dd,
+.rsm h1,
+.rsm h2,
+.rsm h3,
+.rsm h4 {
+  margin: 0;
+  padding: 0;
+}
+.rsm a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 0.3s, color 0.3s;
+}
+.rsm a:hover,
+.rsm a:focus-visible {
+  color: #fff;
+  text-decoration-color: currentColor;
+}
+.rsm strong {
+  font-weight: var(--weight-regular, 400);
+  color: #fff;
+}
+
+/* The intro: the name large, the title, the contact line and the download, at the foot of the
+   first screen. */
+.rsm section.rsm__intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-width: 1180px;
+  min-height: 78vh;
+  margin: 0 auto;
+  padding-bottom: 9vh;
+}
+.rsm__name {
+  outline: none; /* focused for screen readers as the page opens (core/router.js) */
+  font-family: var(--font-titles);
+  font-weight: var(--weight-extralight);
+  font-size: clamp(3rem, 8vw, 8.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.rsm .rsm__title {
+  margin-top: 18px;
+  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
+  color: var(--ink);
+}
+/* The contact line and, at the right edge, the download (Jesse, 2026-11-30). */
+.rsm__contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-top: 28px;
+}
+.rsm .rsm__contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+/* The download: the menu's Coming soon tag, made a button. */
+.rsm__download {
+  flex: none;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 20px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.rsm a.rsm__download {
+  text-decoration: none;
+  transition: border-color 0.3s, color 0.3s, background-color 0.3s;
+}
+.rsm a.rsm__download:hover,
+.rsm a.rsm__download:focus-visible {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Sections: a label in small mono capitals on the left, the content on the right, a hairline
+   between them. */
+.rsm__section {
+  display: grid !important;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 32px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 56px 0;
+  border-top: 1px solid var(--rule);
+}
+.rsm__label {
+  padding-top: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.rsm__content p,
+.rsm__points li,
+.rsm__skills dd {
+  max-width: 760px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+.rsm .rsm__summary {
+  font-size: clamp(1.15rem, 1.5vw, 1.4rem);
+  line-height: 1.55;
+  color: var(--ink);
+}
+.rsm .rsm__note {
+  margin-bottom: 14px;
+  color: var(--ink-faint) !important;
+}
+
+/* Experience: each job as a menu entry: its number top left, the company in the menu's
+   extralight, the slanted divider, then the role and dates in mono capitals. */
+.rsm__jobs {
+  list-style: none;
+}
+.rsm__job + .rsm__job {
+  margin-top: 56px;
+}
+.rsm__job-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+  margin-bottom: 18px;
+}
+.rsm__index {
+  align-self: flex-start;
+  flex: none;
+  width: 2.6em;
+  margin-top: 0.9em;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.4);
+}
+.rsm__company {
+  font-family: var(--font-titles);
+  font-weight: var(--weight-extralight);
+  font-size: clamp(1.6rem, 2.4vw, 2.4rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.rsm__divider {
+  flex: none;
+  width: 1px;
+  height: 1.6rem;
+  margin: 0 0.9rem;
+  background: rgba(255, 255, 255, 0.6);
+  transform: rotate(20deg);
+}
+/* The role and dates on their own line under the company, from its left edge, the dates at the
+   right edge of the text column below (Jesse, 2026-11-30). */
+.rsm .rsm__meta {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  flex-basis: 100%;
+  max-width: calc(760px + 2.6 * 11px);
+  gap: 4px 18px;
+  margin-top: 6px;
+  padding-left: calc(2.6 * 11px);
+  font-family: var(--mono);
+  font-size: 15px; /* as it showed when Jesse placed it (the body text's size was reaching it) */
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.rsm__role {
+  color: var(--ink);
+}
+.rsm__job-body {
+  padding-left: calc(2.6 * 11px);
+}
+.rsm .rsm__group {
+  margin: 22px 0 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.rsm__points {
+  list-style: none;
+}
+.rsm__points li {
+  position: relative;
+  padding-left: 22px;
+}
+.rsm__points li + li {
+  margin-top: 8px;
+}
+/* The bullet: a short slanted stroke, the menu's divider in small. */
+.rsm__points li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0.45em;
+  width: 1px;
+  height: 0.85em;
+  background: rgba(255, 255, 255, 0.45);
+  transform: rotate(20deg);
+}
+
+/* Skills: the group names in mono capitals beside their lists. */
+.rsm__skills {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 14px 24px;
+}
+.rsm__skills dt {
+  padding-top: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+/* Hidden until the intro's reveal. */
+.rsm [data-chars],
+.rsm [data-lines],
+.rsm [data-rise] {
+  visibility: hidden;
+}
+
+@media (max-width: 800px) {
+  .rsm { padding: 0 24px 20vh; }
+  .rsm__section { grid-template-columns: 1fr; gap: 16px; }
+  .rsm__skills { grid-template-columns: 1fr; gap: 4px; }
+  .rsm__skills dd { margin-bottom: 12px; }
+  .rsm__job-body { padding-left: 0; }
+}
+
+/* From the 2026 resume (resume/Jesse Shugart-resume_2026.pdf): a job's description, the links,
+   the additional experience and education as rows, and the closing line. */
+.rsm .rsm__desc {
+  margin-bottom: 14px;
+  color: var(--ink);
+}
+.rsm__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+  list-style: none;
+  font-size: 16px;
+  color: var(--ink);
+}
+/* A row: the name, then the role, the dates at the right end. */
+.rsm__entries {
+  list-style: none;
+}
+.rsm__entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 24px;
+  max-width: calc(760px + 2.6 * 11px);
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.rsm__entry:last-child {
+  border-bottom: 0;
+}
+.rsm__entry-name {
+  font-size: 17px;
+  color: #fff;
+}
+.rsm__entry-role {
+  grid-column: 1;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.rsm__entry-dates {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.rsm__closing {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 0 0;
+  border-top: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.rsm .rsm__closing p {
+  font-size: inherit;
+  color: inherit;
+}

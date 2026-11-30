@@ -24,10 +24,15 @@
 
 import { gsap, ScrollTrigger, MOTION } from '../core/setup.js';
 
-const PIN_PER_SLIDE = 3;      // viewport heights of scrolling per slide (Arc: pinLength 15 over 5 slides)
 export const TRIGGER_AT = 0.5;       // share of a slide's stretch where its animation plays (back: reverses)
-const WIPE_DURATION = 1;      // seconds (Arc: duration)
-const WIPE_EASE = 'power4.inOut';
+/* The pace (2026-11-30, Jesse: controls to speed up the slides; the Field panel's "The carousel
+   (pace)" group, saved with the field's settings as carouselSlide, carouselWipe, carouselWipeEase):
+     slide  viewport heights of scrolling per slide (Arc: pinLength 15 over 5 slides, so 3)
+     wipe   seconds a slide change takes (Arc: duration 1)
+     ease   its ease
+   Everything placed in the carousel (the field's keyframes, the statement text's fill) goes by
+   each slide's progress, so it keeps in step at any pace. */
+export const PACE_DEFAULTS = { slide: 3, wipe: 1, ease: 'power4.inOut' };
 
 const SHOWN = 'inset(0% 0% 0% 0%)';
 const BELOW = 'inset(100% 0% 0% 0%)';  // collapsed onto the bottom edge
@@ -38,7 +43,16 @@ const ABOVE = 'inset(0% 0% 100% 0%)';  // collapsed onto the top edge
 // onProgress(value) is called on every scroll update with the whole carousel's progress, 0 to 1,
 // and before the pin with -1 to 0 over the last screen of scroll as the carousel comes into view
 // (the field's keyframes, which can sit anywhere in a slide or in that intro, use it).
-export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
+export function init({ progress = {}, half = {}, onState, onProgress, pace: startPace = {} } = {}) {
+  const pace = { ...PACE_DEFAULTS };
+  const setPace = (values = {}) => {
+    const slide = Number(values.slide);
+    const wipe = Number(values.wipe);
+    if (Number.isFinite(slide) && slide > 0) pace.slide = slide;
+    if (Number.isFinite(wipe) && wipe >= 0) pace.wipe = wipe;
+    if (typeof values.ease === 'string' && values.ease) pace.ease = values.ease;
+  };
+  setPace(startPace);
   const section = document.querySelector('.statement-carousel');
   if (!section) return;
 
@@ -112,8 +126,8 @@ export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
     gsap.set(from, { zIndex: 1 });
     gsap.set(to, { zIndex: 2 });
 
-    gsap.fromTo(to, { clipPath: forward ? BELOW : ABOVE }, { clipPath: SHOWN, duration: WIPE_DURATION, ease: WIPE_EASE });
-    gsap.to(from, { clipPath: forward ? ABOVE : BELOW, duration: WIPE_DURATION, ease: WIPE_EASE });
+    gsap.fromTo(to, { clipPath: forward ? BELOW : ABOVE }, { clipPath: SHOWN, duration: pace.wipe, ease: pace.ease });
+    gsap.to(from, { clipPath: forward ? ABOVE : BELOW, duration: pace.wipe, ease: pace.ease });
     active = index;
   }
 
@@ -126,7 +140,7 @@ export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
     pin = ScrollTrigger.create({
       trigger: section,
       start: 'top top',
-      end: () => `+=${window.innerHeight * PIN_PER_SLIDE * total}`,
+      end: () => `+=${window.innerHeight * pace.slide * total}`,
       pin: true,
       invalidateOnRefresh: true,
       onUpdate: (self) => {
@@ -174,5 +188,13 @@ export function init({ progress = {}, half = {}, onState, onProgress } = {}) {
     // The page scroll where the pin starts and ends (null while there's no pin), for tools such as
     // the field panel's timeline.
     range: () => (pin ? { start: pin.start, end: pin.end } : null),
+    // The pace (see PACE_DEFAULTS): a new scroll length re-measures the page, so the pin and
+    // everything after it move.
+    get pace() { return { ...pace }; },
+    setPace(values) {
+      const before = pace.slide;
+      setPace(values);
+      if (pace.slide !== before && pin) ScrollTrigger.refresh();
+    },
   };
 }

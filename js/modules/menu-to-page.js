@@ -57,6 +57,10 @@ export const TIMING = {
   fade: 0.8, // the background, from the menu's black to the case study's colour
   fadeEase: 'power2.inOut',
   topFade: 1.2, // the logo's way back: the covered screen fading away from the hero
+  fadeIn: 0.9, // a page opened from anywhere but the menu (the resume), fading in over the index
+  fadeInEase: 'power2.inOut',
+  fadeOut: 0.9, // and back to where it was opened, fading away
+  fadeOutEase: 'power2.inOut',
   topFadeEase: 'power2.inOut',
   grace: 0.3, // past the fade, before the loading bar shows
   cap: 8, // from the click: the entrance plays even if pictures are still missing
@@ -65,8 +69,9 @@ const BLACK = '#0b0b0b'; // the menu's background (the statement section's)
 
 export function createMenuToPage({ menu }) {
   if (!menu) return null;
+  let openedFromMenu = true; // the page showing was opened by a menu entry (its titles folded away)
 
-  async function leave({ main, layer, enter }) {
+  async function leave({ link, main, layer, enter }) {
     // Loading starts now, under the fold.
     let loaded = 0;
     let onProgress = () => {};
@@ -76,6 +81,15 @@ export function createMenuToPage({ menu }) {
     });
     const ready = Promise.race([images, new Promise((resolve) => gsap.delayedCall(TIMING.cap, resolve))]);
 
+    // From anywhere but the menu (the header's "2026 resume"): no titles to fold; the page fades in
+    // over the index (its black from the menu's), then its entrance plays.
+    openedFromMenu = Boolean(link?.classList.contains('project-menu__item'));
+    if (!openedFromMenu) {
+      await ready;
+      await gsap.to(layer, { opacity: 1, duration: reducedMotion ? 0.3 : TIMING.fadeIn, ease: TIMING.fadeInEase });
+      enter();
+      return;
+    }
     await menu.leave();
     const colour = getComputedStyle(main).backgroundColor;
     gsap.set(main, { backgroundColor: BLACK });
@@ -111,6 +125,18 @@ export function createMenuToPage({ menu }) {
   }
 
   async function back({ main, layer, exit, link }) {
+    // Opened from anywhere but a menu entry (the resume, from the hero or the menu): back to where
+    // it was, the menu's titles never having folded. Back
+    // (the header link) plays the Portfolio transition, the browser's Back the page's own leave;
+    // then the page fades away to the index as it was.
+    if (!openedFromMenu && !link?.closest('.nav-logo')) {
+      let veil = null;
+      if (link?.classList.contains('nav-portfolio')) veil = await playExit(layer, getComputedStyle(main).backgroundColor);
+      else await exit();
+      await gsap.to(layer, { opacity: 0, duration: reducedMotion ? 0.3 : TIMING.fadeOut, ease: TIMING.fadeOutEase });
+      veil?.remove();
+      return;
+    }
     if (link?.classList.contains('nav-portfolio')) {
       const veil = await playExit(layer, getComputedStyle(main).backgroundColor);
       layer.style.opacity = '0';
@@ -146,9 +172,11 @@ export function createMenuToPage({ menu }) {
 
   const value = {
     accepts: (link) => Boolean(
-      link.classList.contains('project-menu__item')
-      && !link.hasAttribute('data-soon')
-      && link.closest('.statement-carousel')?.classList.contains('is-menu'),
+      (link.classList.contains('project-menu__item')
+        && !link.hasAttribute('data-soon')
+        && link.closest('.statement-carousel')?.classList.contains('is-menu'))
+      // The header's "2026 resume", from anywhere on the index.
+      || link.classList.contains('nav-resume'),
     ),
     leave,
     back,

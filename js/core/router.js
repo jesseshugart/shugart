@@ -45,6 +45,7 @@ const PAGES = {
   'ohio-ds': () => import('../pages/ohio-ds.js'),
   nationwide: () => import('../pages/nationwide.js'),
   spoek: () => import('../pages/spoek.js'),
+  resume: () => import('../pages/resume.js'),
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');
@@ -68,6 +69,13 @@ let announcer = null;
 let baseTitle = document.title;
 let navigation = 0; // the latest request; an older one that resolves later is dropped
 let transition = null; // { accepts(link), leave(), back() }, from setTransition
+
+/* The header's Portfolio reads "Back" while a case study shows (2026-11-30, Jesse); it still takes
+   you to the menu. Case study pages carry "Back" in their own markup. */
+function labelPortfolio(inPage) {
+  const link = document.querySelector('.nav-portfolio');
+  if (link) link.textContent = inPage ? 'Back' : 'Portfolio';
+}
 let busy = false; // a transition is playing
 let missedPop = false; // Back or Forward pressed while it played
 
@@ -173,6 +181,7 @@ function openLayer({ hidden = false } = {}) {
 
 function closeLayer() {
   if (!layer) return;
+  labelPortfolio(false);
   ScrollTrigger.defaults({ scroller: window });
   layer.scroller.destroy();
   useScroller(null);
@@ -230,6 +239,7 @@ async function open(url, { push = true, link = null } = {}) {
     pauseSite(true);
     busy = false;
   }
+  labelPortfolio(true);
   focusPage(main);
   announce(document.title);
   takeMissedPop();
@@ -296,6 +306,8 @@ function onClick(event) {
   }
   event.preventDefault();
   if (busy) return; // a transition is playing; the layer already blocks the page under it
+  // A link to the page already showing (the resume's own "2026 resume"): nothing to do.
+  if (current && samePath(hit.url, current.url) && new URL(hit.url).search === new URL(current.url, location.href).search) return;
   if (home && !layer) returnFocus = hit.link;
   open(hit.url, { link: hit.link });
 }

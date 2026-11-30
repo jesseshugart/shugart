@@ -46,6 +46,8 @@ const section = document.querySelector('.statement-carousel');
 // The statement's text over the first four slides (index.html; the test page keeps its own lines).
 const statement = createCarouselStatement();
 const carousel = initCarousel({
+  // The pace, from the saved field settings (the Field panel tunes it).
+  pace: field ? { slide: field.state.carouselSlide, wipe: field.state.carouselWipe, ease: field.state.carouselWipeEase } : {},
   progress: statement?.progress ?? {},
   onProgress: (value) => choreo?.update(value),
   onState: (state) => {

@@ -1,0 +1,109 @@
+/**
+ * The resume (resume.html; 2026-11-30, Jesse: the general resume in the project menu's look).
+ * Runs the same over the index (core/router.js) or loaded directly: mount(main, { scroller,
+ * entered }) returns { unmount, leave }.
+ *
+ * - The entrance waits for `entered`: the name rises by character (0.75 s, 0.02 s apart,
+ *   power3.out, the menu's rise), then the title by line and the contact line and download fade
+ *   up (0.6 s, from 0.35 s).
+ * - Each section's label and content fade up as they come into view (0.8 s power3.out).
+ * - Each job unfolds as a menu entry as it comes into view (UNFOLD, the menu's timings): its number
+ *   and the company's first letter rise from their masks, the rest of the company slides in from
+ *   the right letter by letter, the slanted divider draws in, the role and dates slide in from the
+ *   right, then its text fades up.
+ * - Leaving (Back with the browser): the page's content fades out (0.5 s power2.in).
+ * Reduced motion: everything shows at once.
+ */
+
+import { gsap, SplitText, reducedMotion } from '../core/setup.js';
+
+const UNFOLD = {
+  rise: 0.75, // number and first letter rising; the rest sliding in (project-menu.js)
+  charStagger: 0.03,
+  divider: 1, // the divider drawing in
+  meta: 0.6, // role and dates sliding in
+  body: 0.8, // the job's text fading up
+  angle: 20, // the divider's slant, degrees
+};
+
+export function mount(main, { scroller = window, entered = Promise.resolve() } = {}) {
+  const splits = [];
+
+  const ctx = gsap.context(() => {
+    if (reducedMotion) {
+      gsap.set(main.querySelectorAll('[data-chars], [data-lines], [data-rise]'), { visibility: 'visible' });
+      return;
+    }
+
+    // Sections: their label and content fade up as they arrive (the experience list's jobs have
+    // their own unfold, below).
+    main.querySelectorAll('[data-section]').forEach((section) => {
+      const parts = [section.querySelector('.rsm__label'), ...section.querySelectorAll('.rsm__content > :not(.rsm__job)')].filter(Boolean);
+      gsap.from(parts, {
+        autoAlpha: 0,
+        y: 24,
+        duration: 0.8,
+        ease: 'power3.out',
+        stagger: 0.06,
+        scrollTrigger: { trigger: section, scroller, start: 'top 85%' },
+      });
+    });
+
+    // Jobs: each unfolds as a menu entry.
+    document.fonts.ready.then(() => ctx.add(() => {
+      if (!main.isConnected) return;
+      main.querySelectorAll('[data-job]').forEach((job) => {
+        const index = job.querySelector('.rsm__index');
+        const company = job.querySelector('.rsm__company');
+        const divider = job.querySelector('.rsm__divider');
+        const meta = job.querySelector('.rsm__meta');
+        const body = job.querySelector('.rsm__job-body');
+        const split = SplitText.create(company, { type: 'chars', mask: 'chars' });
+        splits.push(split);
+        const [first, ...rest] = split.chars;
+        const tl = gsap.timeline({
+          defaults: { ease: 'power3.out' },
+          scrollTrigger: { trigger: job, scroller, start: 'top 85%' },
+        });
+        tl.from([index, first], { yPercent: 100, autoAlpha: 0, duration: UNFOLD.rise }, 0)
+          .from(rest, { xPercent: 125, autoAlpha: 0, duration: UNFOLD.rise, stagger: UNFOLD.charStagger }, 0.1)
+          .fromTo(divider, { rotation: UNFOLD.angle, scaleY: 0 }, { rotation: UNFOLD.angle, scaleY: 1, duration: UNFOLD.divider }, 0.2)
+          .from(meta, { x: 40, autoAlpha: 0, duration: UNFOLD.meta }, 0.35)
+          .from(body, { y: 18, autoAlpha: 0, duration: UNFOLD.body }, 0.45);
+      });
+    }));
+
+    // The intro, once the page is shown.
+    Promise.all([entered, document.fonts.ready]).then(() => ctx.add(() => {
+      if (!main.isConnected) return;
+      const name = main.querySelector('[data-chars]');
+      const lines = main.querySelectorAll('[data-lines]');
+      const rise = main.querySelectorAll('[data-rise]');
+      gsap.set([name, ...lines, ...rise], { visibility: 'visible' });
+      if (name) {
+        const split = SplitText.create(name, { type: 'chars', mask: 'chars' });
+        splits.push(split);
+        gsap.from(split.chars, { yPercent: 100, duration: 0.75, ease: 'power3.out', stagger: 0.02, onComplete: () => split.revert() });
+      }
+      if (lines.length) {
+        const split = SplitText.create(lines, { type: 'lines', mask: 'lines' });
+        splits.push(split);
+        gsap.from(split.lines, { yPercent: 100, duration: 0.6, ease: 'power3.out', stagger: 0.1, delay: 0.25, onComplete: () => split.revert() });
+      }
+      gsap.from(rise, { y: 16, autoAlpha: 0, duration: 0.6, ease: 'power3.out', stagger: 0.08, delay: 0.35 });
+    }));
+  }, main);
+
+  function leave() {
+    return gsap.to([...main.children], { autoAlpha: 0, duration: 0.5, ease: 'power2.in' }).then();
+  }
+
+  return {
+    leave,
+    unmount() {
+      splits.forEach((split) => split.revert());
+      ctx.revert();
+      gsap.killTweensOf([...main.children]);
+    },
+  };
+}

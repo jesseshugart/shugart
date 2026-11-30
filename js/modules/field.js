@@ -220,6 +220,11 @@ export const DEFAULTS = {
   lineColor: '#a19fa0',
   redColor: '#bb3838',
   opacity: 1,           // the whole field: 0 hidden (an intro can fade it in)
+  // The carousel's pace (statement-carousel.js PACE_DEFAULTS), kept with the field's settings so the
+  // Field panel can tune and save it; the field itself doesn't read these. Not keyframed.
+  carouselSlide: 3,     // screen heights of scrolling per slide
+  carouselWipe: 1,      // seconds a slide change takes
+  carouselWipeEase: 'power4.inOut',
   // The carousel's background (Jesse): the canvas, behind every slide, cleared to this colour at
   // this opacity (0: transparent, the statement section's black shows through). Keyframeable, so
   // it can change from slide to slide; not faded by `opacity`.
@@ -272,7 +277,7 @@ export const GRADIENT_SPACES = ['srgb', 'linear', 'oklab'];
 
 /* Controls that stay the same for the whole scene and aren't part of keyframes: how dashes
    move, and the cursor. */
-export const GLOBAL_KEYS = ['linesOn', 'response', 'bounce', 'ripple', 'cursorOn', 'cursorFollow', 'cursorMomentum', 'cursorBoost'];
+export const GLOBAL_KEYS = ['linesOn', 'response', 'bounce', 'ripple', 'cursorOn', 'cursorFollow', 'cursorMomentum', 'cursorBoost', 'carouselSlide', 'carouselWipe', 'carouselWipeEase'];
 
 export const BEHAVIORS = ['fan', 'mirror', 'swirl'];
 
