@@ -23,6 +23,13 @@ assets/video/**/*.mov
 # export (see VISOR-BRIEF.md). The layout and track JSON files stay committed.
 assets/video/gaze-final/*.mp4
 assets/video/gaze-final/depth/
+# Except the stacked file the hero plays (2026-11-30, Jesse: the site deploys from this repo to
+# Hostinger, so it must be here; the older versions, -v2 to -v6, stay out).
+!assets/video/gaze-final/gaze-stack-1600.mp4
+
+# Test pages, kept locally, not deployed (2026-11-30, Jesse)
+case-study-test.html
+slide-one-test.html
 
 # Search box shared by the local-only panels
 js/modules/panel-search.js
