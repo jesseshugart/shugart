@@ -19,3 +19,7 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
 # Working folders: tools, references, and local-only folders should they ever be uploaded.
 RedirectMatch 404 ^/(tools|references|book|images-in)(/|$)
+
+# Test pages, kept local and out of the repository, which the server kept serving (an earlier
+# deploy left them in place).
+RedirectMatch 404 ^/(case-study-test|slide-one-test)\.html$
