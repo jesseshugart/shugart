@@ -15,7 +15,7 @@ import { createMenuTransition } from './modules/menu-transition.js';
 import { createMenuToPage } from './modules/menu-to-page.js';
 import { createMenuWipe } from './modules/menu-wipe.js';
 import './modules/page-exit-timeline.js'; // the Portfolio transition on the effects timeline
-import { ScrollTrigger } from './core/setup.js';
+import { gsap, ScrollTrigger } from './core/setup.js';
 
 // The saved settings and keyframes (the panel's Save settings writes this file).
 const saved = await fetch(new URL('./modules/field-settings.json', import.meta.url))
@@ -59,6 +59,26 @@ const carousel = initCarousel({
     field?.hideLines(onMenu); // no lines behind the project menu (Jesse); the glyphs can still show
   },
 });
+// The menu's scrim follows its settings (saved with the field's; the Field panel tunes them), set
+// inline on the element whenever one changes.
+if (field) {
+  let scrimKey = '';
+  gsap.ticker.add(() => {
+    const scrim = document.querySelector('.project-menu__scrim');
+    const s = field.state;
+    const key = scrim && [s.scrimOn, s.scrimColor, s.scrimAngle, s.scrimAlpha1, s.scrimAlpha2, s.scrimMidAt, s.scrimEndAt, s.scrimFade].join('|');
+    if (!scrim || key === scrimKey) return;
+    scrimKey = key;
+    const hex = String(s.scrimColor || '#0b0b0b').replace('#', '');
+    const rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) || 0).join(', ');
+    const end = Number(s.scrimEndAt);
+    const mid = Math.min(Number(s.scrimMidAt), end);
+    scrim.style.background = `linear-gradient(${Number(s.scrimAngle)}deg, rgba(${rgb}, ${s.scrimAlpha1}) 0%, rgba(${rgb}, ${s.scrimAlpha2}) ${mid}%, rgba(${rgb}, 0) ${end}%)`;
+    scrim.style.transitionDuration = `${Math.max(0, Number(s.scrimFade) || 0)}s`;
+    scrim.style.display = s.scrimOn === false ? 'none' : '';
+  });
+}
+
 // Measured again with everything in place: the carousel is created after its settings load, and on
 // index it sits in the statement section, which hero-video.js lifts with a transform during the
 // hold; a refresh measures with the lift off, so the pin starts at its layout place.

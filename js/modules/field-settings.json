@@ -75,7 +75,7 @@
     "imageX": 0,
     "imageY": 0,
     "glyphAmount": 0.12,
-    "glyphEffect": 1,
+    "glyphEffect": 0,
     "glyphChars": ".=1/0",
     "glyphSize": 14,
     "glyphAspect": 0.62,
@@ -146,6 +146,14 @@
     "carouselSlide": 0.9,
     "carouselWipe": 0.55,
     "carouselWipeEase": "power4.inOut",
+    "scrimOn": false,
+    "scrimColor": "#0b0b0b",
+    "scrimAngle": 90,
+    "scrimAlpha1": 0.85,
+    "scrimAlpha2": 0.6,
+    "scrimMidAt": 45,
+    "scrimEndAt": 75,
+    "scrimFade": 0.6,
     "bgColor": "#0a0a0b",
     "bgOpacity": 0,
     "gradOpacity": 0,
@@ -156,7 +164,7 @@
     "gradAlpha2": 1,
     "gradAngle": 90,
     "gradStart": 0,
-    "gradEnd": 172,
+    "gradEnd": 188,
     "gradX": 0.5,
     "gradY": 0.5,
     "gradRadius": 0.6,
@@ -443,8 +451,10 @@
         "lengthMin": 0.25,
         "bgColor": "#0a0a0b",
         "gradAngle": 90,
-        "gradEnd": 172,
-        "gradOpacity": 0
+        "gradEnd": 188,
+        "gradOpacity": 0,
+        "gradType": "linear",
+        "gradColor1": "#0b0b0b"
       }
     },
     "intro-after": {
@@ -624,7 +634,7 @@
         "imageX": 0,
         "imageY": 0,
         "glyphAmount": 0.12,
-        "glyphEffect": 1,
+        "glyphEffect": 0,
         "glyphChars": ".=1/0",
         "glyphSize": 14,
         "glyphAspect": 0.62,
@@ -685,6 +695,13 @@
         "lineColor": "#a19fa0",
         "redColor": "#bb3838",
         "opacity": 1
+      }
+    },
+    "5-after": {
+      "duration": 1.2,
+      "ease": "power2.inOut",
+      "values": {
+        "gradDitherAnimate": true
       }
     }
   },
