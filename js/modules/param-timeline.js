@@ -41,6 +41,12 @@ export function parseProp(id) {
 
 const base = new Map(); // id -> the setting's value without animation
 
+/* Muted tracks (2026-11-30, Jesse: an eye on each keyed setting on the timeline): '<sequence>|<id>'.
+   A muted track keeps its keys but is skipped, so the setting sits at its base value. Kept by the
+   tuning panel (localStorage), not saved to the timeline file. */
+export const muted = new Set();
+export const muteId = (name, id) => `${name}|${id}`;
+
 /* Whether a setting is being animated right now. */
 export function isAnimated(source, key) {
   return base.has(propId(source, key));
@@ -112,7 +118,7 @@ function tick() {
   const active = new Set();
   if (tracks) {
     Object.entries(tracks).forEach(([id, keys]) => {
-      if (!keys?.length) return;
+      if (!keys?.length || muted.has(muteId(sequence.name, id))) return;
       const prop = parseProp(id);
       if (!prop) return;
       const params = PARAM_SOURCES[prop.source];

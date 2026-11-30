@@ -22,6 +22,8 @@ import { gsap, SplitText, reducedMotion } from '../core/setup.js';
 // this long after the name begins rising (2026-11-30, Jesse: the summary was there before the
 // title came in).
 const AFTER_INTRO = 0.9;
+// How far below the name's line its letter masks reach, in em (room for descenders: g, j, y).
+const DESCENT = 0.22;
 
 const UNFOLD = {
   rise: 0.75, // number and first letter rising; the rest sliding in (project-menu.js)
@@ -106,7 +108,16 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       if (name) {
         const split = SplitText.create(name, { type: 'chars', mask: 'chars' });
         splits.push(split);
-        gsap.from(split.chars, { yPercent: 100, duration: 0.75, ease: 'power3.out', stagger: 0.02, onComplete: () => split.revert() });
+        // Each letter's mask reaches DESCENT below the line (2026-11-30, Jesse: the tight line
+        // height cut the tail of the g off as it rose), the layout unchanged by a matching negative
+        // margin; the letters start that much lower too, so nothing shows before they rise.
+        split.chars.forEach((char) => {
+          const mask = char.parentElement; // the mask SplitText wraps round each letter
+          if (!mask || mask === name) return;
+          mask.style.paddingBottom = `${DESCENT}em`;
+          mask.style.marginBottom = `-${DESCENT}em`;
+        });
+        gsap.from(split.chars, { yPercent: 100 + DESCENT * 100 / 0.95 + 5, duration: 0.75, ease: 'power3.out', stagger: 0.02, onComplete: () => split.revert() });
       }
       if (lines.length) {
         const split = SplitText.create(lines, { type: 'lines', mask: 'lines' });

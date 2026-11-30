@@ -63,16 +63,21 @@
     "prop:glitch.lightBackground": [
       {
         "t": 0,
-        "v": 0,
+        "v": 1.17,
         "ease": "power2.out"
       },
       {
-        "t": 0.8,
+        "t": 0.74,
         "v": 0.85,
         "ease": "power2.inOut"
       },
       {
-        "t": 2.4,
+        "t": 1.63,
+        "v": 0.62,
+        "ease": "power1.inOut"
+      },
+      {
+        "t": 2.48,
         "v": 1,
         "ease": "power2.inOut"
       }
@@ -123,9 +128,14 @@
         "ease": "power2.inOut"
       },
       {
-        "t": 1.2,
+        "t": 0.24,
         "v": 0,
         "ease": "power2.inOut"
+      },
+      {
+        "t": 1.59,
+        "v": 0.54,
+        "ease": "power1.inOut"
       },
       {
         "t": 2.6,
@@ -140,12 +150,12 @@
         "ease": "power2.inOut"
       },
       {
-        "t": 2.6,
+        "t": 0.69,
         "v": 1,
         "ease": "power2.inOut"
       },
       {
-        "t": 3.6,
+        "t": 3.51,
         "v": 0,
         "ease": "power2.inOut"
       }
@@ -186,14 +196,33 @@
         "ease": "power2.inOut"
       },
       {
+        "t": 1.58,
+        "v": 0.58,
+        "ease": "power1.inOut"
+      },
+      {
         "t": 1.6,
         "v": 0.6,
         "ease": "power2.inOut"
       },
       {
-        "t": 2.8,
+        "t": 3.07,
         "v": 0,
         "ease": "power2.inOut"
+      }
+    ],
+    "prop:glitch.bgGradAlpha1": [
+      {
+        "t": 0,
+        "v": 1,
+        "ease": "power1.inOut"
+      }
+    ],
+    "prop:glitch.bgGradAngle": [
+      {
+        "t": 1.99,
+        "v": 360,
+        "ease": "power1.inOut"
       }
     ]
   },

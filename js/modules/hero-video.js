@@ -850,7 +850,9 @@ export function init() {
       }
     };
     const enterScroll = () => {
-      if (scroll.active || !scrollWanted()) return;
+      // (Not while the effects timeline previews a sequence: a scroll would take the playhead
+      // and the sequence's name from it, hiding the timeline's playhead.)
+      if (scroll.active || previewMotion.active || !scrollWanted()) return;
       if (tween) tween.kill();
       tween = null;
       turningAway = false; // scrolling takes her over, the turn away included
@@ -1656,6 +1658,9 @@ export function init() {
     previewApi = {
       start(name) {
         if (external) { external.end(); external = null; }
+        // A tab switched mid-preview starts the new one without ending the old: the Scroll tab's
+        // preview must not carry over, or the next tab's scrub would scroll the page.
+        scrollPreview = false;
         if (externalSequences[name]) {
           const result = externalSequences[name].start();
           if (!result) return null;
