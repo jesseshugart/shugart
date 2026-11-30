@@ -27,10 +27,28 @@
  * By the header's Portfolio (Jesse, 2026-11-29): page-exit.js covers the case study from the
  * bottom in its own background colour (an ASCII wipe or an ASCII dissolve), then fades the covered
  * screen to the menu's black; its settings and keys are on the effects timeline's Portfolio tab.
- * Then the layer is hidden and the titles unfold.
+ * Then the layer is hidden and the titles unfold. The nav's logo plays the same transition but
+ * lands at the top of the index: under the covered screen the index moves to its top, then the
+ * cover fades away from the hero (TIMING.topFade).
  */
 
-import { gsap, reducedMotion } from '../core/setup.js';
+// Resolves once the browser draws smoothly again (6 frames in a row under 22 ms), at most 2 s.
+function whenSmooth() {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    let last = start;
+    let run = 0;
+    const tick = (now) => {
+      run = now - last < 22 ? run + 1 : 0;
+      last = now;
+      if (run >= 6 || now - start > 2000) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+import { gsap, ScrollTrigger, lenis, reducedMotion } from '../core/setup.js';
 import { setTransition } from '../core/router.js';
 import { whenImagesReady } from '../core/utils.js';
 import { play as playExit } from './page-exit.js';
@@ -38,6 +56,8 @@ import { play as playExit } from './page-exit.js';
 export const TIMING = {
   fade: 0.8, // the background, from the menu's black to the case study's colour
   fadeEase: 'power2.inOut',
+  topFade: 1.2, // the logo's way back: the covered screen fading away from the hero
+  topFadeEase: 'power2.inOut',
   grace: 0.3, // past the fade, before the loading bar shows
   cap: 8, // from the click: the entrance plays even if pictures are still missing
 };
@@ -97,6 +117,22 @@ export function createMenuToPage({ menu }) {
       veil.remove();
       menu.back();
       return;
+    }
+    // The logo (2026-11-30, Jesse): the same transition, landing at the top of the index: under the
+    // covered screen the index moves to its top, and once it draws smoothly the cover fades away.
+    if (link?.closest('.nav-logo')) {
+      const veil = await playExit(layer, getComputedStyle(main).backgroundColor);
+      if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
+      else window.scrollTo(0, 0);
+      ScrollTrigger.update();
+      // Measured again once the jump has settled (the hero's picture was placed from its pinned box
+      // before the pin had let go, 900 px off, and stayed so until the next scroll).
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      ScrollTrigger.refresh();
+      await whenSmooth();
+      await gsap.to(layer, { opacity: 0, duration: reducedMotion ? 0.3 : TIMING.topFade, ease: TIMING.topFadeEase });
+      veil.remove();
+      return { returnFocus: false }; // the menu is far below: no focus on its entry
     }
     await exit();
     await gsap.to(main, {

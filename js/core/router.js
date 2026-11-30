@@ -43,6 +43,8 @@ const PAGES = {
   'case-study': () => import('../pages/case-study.js'),
   xstreamsoft: () => import('../pages/xstreamsoft.js'),
   'ohio-ds': () => import('../pages/ohio-ds.js'),
+  nationwide: () => import('../pages/nationwide.js'),
+  spoek: () => import('../pages/spoek.js'),
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');
@@ -253,7 +255,9 @@ async function close({ push = true, link = null } = {}) {
     layer.scroller.lenis?.stop();
     pauseSite(false); // the index draws again under the layer
     const exit = () => Promise.resolve(current.leave?.()).catch(() => {});
-    await Promise.resolve(transition.back({ main: current.main, layer: layer.element, exit, link })).catch(() => {});
+    const result = await Promise.resolve(transition.back({ main: current.main, layer: layer.element, exit, link })).catch(() => null);
+    // A way back that lands elsewhere than the menu (the logo: the top) keeps the focus off it.
+    if (result?.returnFocus === false) returnFocus = null;
     busy = false;
   }
   unmountCurrent();

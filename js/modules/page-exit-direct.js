@@ -57,13 +57,17 @@ export function init() {
     },
   });
 
+  // Portfolio, and the logo (2026-11-30, Jesse: the same transition, landing at the top).
   let playing = false;
-  button.addEventListener('click', async (event) => {
+  const onClick = (link) => async (event) => {
     event.preventDefault(); // the router leaves a prevented click alone
     if (playing) return;
     playing = true;
     const colour = getComputedStyle(main).backgroundColor;
     await play(document.body, colour);
-    location.href = button.href; // index.html#menu: the index goes straight to the menu
-  });
+    location.href = link.href; // index.html#menu: straight to the menu; index.html: the top
+  };
+  button.addEventListener('click', onClick(button));
+  const logo = document.querySelector('.nav-logo a');
+  logo?.addEventListener('click', onClick(logo));
 }

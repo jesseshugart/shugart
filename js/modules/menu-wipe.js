@@ -8,6 +8,9 @@
  * (A first version wiped the cover dissolve's band up the screen; Jesse found it forced and too
  * fast, and chose a fade out and in.)
  *
+ * The nav's logo plays the same fade but lands at the top of the index (the hero); at the top it
+ * does nothing.
+ *
  * With a case study open over the index, the click is left to the router, which closes it with
  * the menu transition's way back (menu-to-page.js). On a case study loaded directly, the link
  * (index.html#menu) loads the index, which goes straight to the menu behind its preloader
@@ -71,31 +74,39 @@ export function createMenuWipe({ carousel, section, menu }) {
   function toMenu() {
     const range = carousel.range?.();
     if (!range) return;
-    const y = Math.max(0, range.end - 10);
+    jumpTo(Math.max(0, range.end - 10));
+  }
+  function jumpTo(y) {
     if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
     else window.scrollTo(0, y);
     ScrollTrigger.update();
   }
 
-  async function play() {
+  // `to`: 'menu' (Portfolio) or 'top' (the logo, 2026-11-30, Jesse: the same transition, landing
+  // at the top of the index).
+  async function play(to = 'menu') {
     busy = true;
     const speed = reducedMotion ? 0.4 : 1;
     veil.style.pointerEvents = 'auto'; // nothing beneath takes a click meanwhile
     await gsap.to(veil, { autoAlpha: 1, duration: TIMING.out * speed, ease: TIMING.outEase });
-    await reveal();
+    await reveal(to);
   }
 
-  // From all black: to the menu, then the black fades as the titles unfold.
-  async function reveal() {
+  // From all black: to the menu (the black fades as the titles unfold) or to the top.
+  async function reveal(to = 'menu') {
     busy = true;
     const speed = reducedMotion ? 0.4 : 1;
-    toMenu();
+    if (to === 'top') jumpTo(0);
+    else toMenu();
     await frame();
     await frame();
+    // Back at the top, the scroll effects measure again: in the jump the hero's picture was placed
+    // from the hero's pinned box before the pin had let go, 900 px off (2026-11-30), and stayed so.
+    if (to === 'top') ScrollTrigger.refresh();
     if (TIMING.hold) await new Promise((resolve) => gsap.delayedCall(TIMING.hold, resolve));
     await whenSmooth(); // and longer if the page is still catching up with the jump
     veil.style.pointerEvents = 'none';
-    menu?.replay(); // the titles unfold as the black fades
+    if (to === 'menu') menu?.replay(); // the titles unfold as the black fades
     await gsap.to(veil, { autoAlpha: 0, duration: TIMING.in * speed, ease: TIMING.inEase });
     busy = false;
   }
@@ -127,6 +138,16 @@ export function createMenuWipe({ carousel, section, menu }) {
     event.preventDefault();
     if (busy || section.classList.contains('is-menu')) return;
     play();
+  });
+
+  // The logo: the same fade, landing at the top of the index; at the top already, nothing. With a
+  // case study open over the index, the router takes it (menu-to-page.js lands at the top too).
+  const logo = document.querySelector('.nav-logo a');
+  logo?.addEventListener('click', (event) => {
+    if (document.querySelector('.page-layer')) return;
+    event.preventDefault();
+    if (busy || window.scrollY < 10) return;
+    play('top');
   });
 
   return { play };

@@ -1,0 +1,236 @@
+/* The Spoek case study, carried over from the old build (spoek.html with its rules from
+   css/styles.css, values kept). Scoped to .spk, so it can sit over the index. Behaviour: the
+   Nationwide case study's (js/pages/spoek.js uses js/pages/nationwide.js). */
+
+.spk {
+  display: block;
+  background: #fafafa;
+  color: #222222;
+  font-family: "Source Sans 3", sans-serif;
+}
+
+/* Undo the site's bare section rules (base.css), as the old page's own. */
+.spk section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: auto;
+}
+
+.spk p {
+  margin: 0;
+  font-family: "Source Sans 3", sans-serif;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #222222;
+}
+
+/* The intro: the screen's height, its text at the bottom. */
+.spk section.spk__intro {
+  height: 100vh;
+  justify-content: flex-end;
+  padding-bottom: 80px;
+}
+.spk__intro-inner {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0 40px;
+  user-select: none;
+}
+.spk__titles {
+  max-width: 878px;
+  width: 100%;
+  margin: 0 auto 30px;
+}
+.spk__title {
+  margin: 0;
+  font-family: var(--font-titles);
+  font-size: 90px;
+  line-height: 88px;
+  font-weight: 400;
+  color: #222222;
+}
+.spk__title-line {
+  display: block;
+}
+.spk__intro-content {
+  display: flex;
+  flex-direction: column;
+  max-width: 878px;
+  width: 100%;
+  margin: 0 auto;
+  gap: 2vw;
+}
+.spk__subtitle {
+  font-family: var(--font-titles);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 34px;
+  color: #222222;
+}
+.spk__details {
+  display: flex;
+  gap: 4.8vw;
+  padding: 20px 0 0;
+}
+.spk .spk__detail > p {
+  display: block;
+  font-size: 16px;
+  line-height: 24px;
+}
+.spk .spk__detail > p:first-of-type {
+  font-weight: 600;
+}
+
+/* Hidden until the intro's text reveal (the old .text-anim). */
+.spk [data-chars],
+.spk [data-lines] {
+  visibility: hidden;
+}
+
+.spk__container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  padding: 0 40px;
+}
+
+/* The picture under the intro, shown at its own size, taller than its frame for the parallax. */
+.spk__picture {
+  position: relative;
+  width: 100%;
+  height: 780px;
+  overflow: hidden;
+}
+.spk__picture-inner {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.spk__picture-img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 130%;
+  object-fit: none;
+  object-position: center;
+  transform: scale(1.1);
+}
+
+.spk__text {
+  display: flex;
+  flex-direction: column;
+  max-width: 1400px;
+  width: 84vw;
+  margin: 0 auto;
+  padding: 80px 0;
+}
+.spk .spk__lead {
+  align-self: center;
+  max-width: 878px;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #222222;
+}
+
+/* The grid of pictures (10 columns; the old spans reach past it, as before). */
+.spk__grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  column-gap: 12px;
+  row-gap: 60px;
+  width: 84vw;
+  max-width: 1400px;
+  margin-inline: auto;
+}
+.spk__panel {
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+.spk__panel--side { grid-column: 1 / 4; }
+.spk__panel--main { grid-column: 4 / 12; }
+.spk__panel img,
+.spk__frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.spk__panel--full { grid-column: 1 / 12; }
+
+/* Spoek's colours. */
+.spk--brown { background-color: #615849; }
+.spk--gray { background-color: #eaeaea; }
+.spk--lte-gray { background-color: #e7e8e3; }
+.spk--yellow { background-color: #febd07; }
+
+/* A band of colour holding a framed screenshot in its middle six columns. */
+.spk__band {
+  display: grid;
+  grid-column: 1 / 12;
+  grid-template-columns: repeat(10, 1fr);
+}
+/* The phone frame reaches 130 px past its band's foot (into the band below it, the old .img-frame). */
+.spk__frame {
+  position: relative;
+  display: flex;
+  grid-column: 3 / 9;
+  width: 100%;
+  margin: 130px 0 -130px;
+  overflow: hidden;
+}
+/* The mobile spread across the middle eight columns (the old .img-mobile). */
+.spk__mobile {
+  display: flex;
+  justify-content: center;
+  grid-column: 2 / 10;
+  max-width: 1400px;
+  margin: 20% 0 10%;
+  overflow: hidden;
+}
+.spk__mobile img {
+  display: block;
+  width: 100%;
+  max-width: 1108px;
+  height: auto;
+}
+/* The icon sheet, centred on its band. */
+.spk__icons {
+  grid-column: 1 / 12;
+  padding: 80px 40px;
+}
+.spk__icons-inner {
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+.spk__icons img {
+  display: block;
+  width: 100%;
+  max-width: 548px;
+  height: auto;
+}
+
+/* Arriving panels (data-arrive) start 15% low with their pictures hidden and enlarged; nationwide.js
+   sets that starting state (the old move-up, img-alpha and img-scale), so it isn't set here too. */
+
+.spk__end {
+  height: 500px;
+}
+
+@media (max-width: 600px) {
+  .spk__panel--side,
+  .spk__panel--main {
+    grid-column: 1 / 12;
+    height: 500px;
+  }
+}
