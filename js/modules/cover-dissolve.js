@@ -20,6 +20,7 @@ import { gsap } from '../core/setup.js';
 import { ASCII_SETS } from './ascii-layer.js';
 import { createChase } from '../core/chase.js';
 import { heroHold } from './hero-video.js';
+import { drawBand as drawBandWith } from '../core/dissolve-band.js';
 
 /* The characters' blends against their cells: the CSS blend names (canvas takes the same), plus
    'cut out'. */
@@ -229,72 +230,8 @@ export function init() {
   });
 }
 
-/* Draws the band of cells around a horizontal line at `centre` (px from the window's top), with
-   the cell settings in `params`: `above` / `below` / `core` are shares of `H` (px), as in the
-   panel. Exported so other effects draw the same band (page-exit.js): `p` is the settings
-   object to read (this module's params by default); `color` and `textColor` override the cells'
-   colours. `cropY` and
-   `slack` are the crop (see params; none by default). */
-export function drawBand(ctx, { vw, vh, H, centre, above, below, core, shuffleTick = 0, cropY = -Infinity, slack = 0, p = params, color = p.color, textColor = p.textColor }) {
-  const scatter = num(p.scatterIntensity, 0.15);
-  const minScatter = clamp(num(p.minScatterAtCenter, 0.3), 0, 1);
-  const threshold = num(p.visibilityThreshold, 0.65);
-  const size = Math.max(4, Math.round(num(p.cellSize, 16)));
-  const wholeCells = p.cropCells === 'whole cells';
-  const outer = cropY - slack; // nothing at all above this
-  const chars = Array.from(String(p.characters || '#'));
-  // Rows the band can reach (with its scatter), on screen only. The grid is fixed to the window,
-  // or rides with the edge ('cover': rows counted from the edge, so each cell keeps its character).
-  const reach = (Math.max(above, below) + Math.abs(scatter)) * H;
-  const shift = p.grid === 'cover' ? ((centre % size) + size) % size : 0;
-  const rowBase = p.grid === 'cover' ? Math.floor(centre / size) : 0;
-  const firstRow = Math.max(Math.floor((centre - reach - shift) / size), Math.floor(-shift / size) - 1,
-    Number.isFinite(cropY) ? Math.floor((outer - shift) / size) - 1 : -Infinity);
-  const lastRow = Math.min(Math.ceil((centre + reach - shift) / size), Math.ceil((vh - shift) / size));
-  const columns = Math.ceil(vw / size);
-  const cells = [];
-  for (let row = firstRow; row <= lastRow; row++) {
-    const y = row * size + shift;
-    if (y + size <= outer || (wholeCells && y < outer)) continue; // above the crop at its loosest
-    const id = row - rowBase; // the cell's row for its hash (fixed to the window, or to the edge)
-    const d = (y + size / 2 - centre) / H; // below the centre positive
-    const raw = Math.abs(d);
-    const strength = clamp(raw / core, minScatter, 1);
-    for (let col = 0; col < columns; col++) {
-      const scattered = d + (hash(id, col, 269.3) - 0.5) * scatter * strength;
-      const n = scattered >= 0 ? scattered / below : -scattered / above;
-      if (n >= 1) continue;
-      const density = (1 - n) * (1 - n);
-      if (density <= hash(id, col, 127.1) * threshold) continue;
-      // Above the crop line: each cell may reach its own random share of the slack.
-      if (y < cropY) {
-        const over = cropY - (wholeCells ? y : y + size); // how far it reaches above the line
-        if (over > slack * hash(id, col, 51.7)) continue;
-      }
-      cells.push(col * size, y, id, col);
-    }
-  }
-  if (!cells.length) return;
-
-  // The crop's hard edge, cutting through the cells it crosses.
-  ctx.save();
-  if (Number.isFinite(cropY) && !wholeCells) {
-    ctx.beginPath();
-    ctx.rect(0, outer, vw, Math.max(0, vh - outer));
-    ctx.clip();
-  }
-  ctx.fillStyle = color || '#ff6426';
-  for (let i = 0; i < cells.length; i += 4) ctx.fillRect(cells[i], cells[i + 1], size, size);
-  const fontSize = Math.max(4, Math.round(size * clamp(num(p.fontScale, 0.7), 0.2, 1.2)));
-  ctx.font = `${p.bold === true ? 700 : 500} ${fontSize}px "DM Mono", ui-monospace, Consolas, monospace`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = textColor || '#000';
-  ctx.globalCompositeOperation = p.charBlend === 'cut out' ? 'destination-out'
-    : !p.charBlend || p.charBlend === 'normal' ? 'source-over' : p.charBlend;
-  for (let i = 0; i < cells.length; i += 4) {
-    const pick = Math.floor(hash(cells[i + 2] + shuffleTick * 31.7, cells[i + 3], 311.7) * chars.length);
-    ctx.fillText(chars[Math.min(chars.length - 1, pick)], cells[i] + size / 2, cells[i + 1] + size / 2 + size * 0.04);
-  }
-  ctx.restore();
+/* The band's drawing is shared (core/dissolve-band.js); here it reads this module's settings by
+   default. */
+export function drawBand(ctx, options) {
+  return drawBandWith(ctx, { p: params, ...options });
 }

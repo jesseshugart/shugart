@@ -14,6 +14,7 @@ import { createCarouselStatement } from './modules/carousel-statement.js';
 import { createMenuTransition } from './modules/menu-transition.js';
 import { createMenuToPage } from './modules/menu-to-page.js';
 import { createMenuWipe } from './modules/menu-wipe.js';
+import './modules/page-exit-timeline.js'; // the Portfolio transition on the effects timeline
 import { ScrollTrigger } from './core/setup.js';
 
 // The saved settings and keyframes (the panel's Save settings writes this file).

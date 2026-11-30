@@ -12,6 +12,7 @@ import { init as initNavExpand } from './modules/nav-expand.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initRouter } from './core/router.js';
+import { init as initPageExit } from './modules/page-exit-direct.js';
 
 initCursor();
 initScrollbar();
@@ -20,3 +21,4 @@ initNavExpand();
 initNavBackdrop();
 initSoundWave();
 initRouter();
+initPageExit(); // Portfolio plays the transition here too, then loads the index onto the menu

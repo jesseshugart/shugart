@@ -15,23 +15,39 @@
  *             flicker, cells at the front blinking on and off before they settle. Both are worked
  *             out from the transition's own clock, so scrubbing the timeline shows them exactly.
  *
- * On the effects timeline it is the Portfolio tab (sequence 'portfolio', hero-video.js): its
- * clock runs while the transition plays, every setting here can be keyed there (the stopwatches;
- * source 'pageExit' in param-timeline.js), and scrubbing the tab draws the transition at that
- * moment over whatever is on screen (a case study opened from the menu, ideally). `progress`
+ * On the effects timeline it is the Portfolio tab (sequence 'portfolio', hero-video.js; the glue
+ * is page-exit-timeline.js): its clock runs while the transition plays, every setting here can be
+ * keyed there (the stopwatches; source 'pageExit' in param-timeline.js), and scrubbing the tab
+ * draws the transition at that moment over whatever is on screen (a case study opened from the
+ * menu, ideally). On a case study loaded on its own, page-exit-direct.js plays it with the same
+ * keys (read from hero-timeline.json), then loads the index onto the menu. `progress`
  * (0 nothing covered, 1 all covered) and `black` (0 the page's colour, 1 the end colour) are the
  * two drivers: unless keyed they follow the timing below; keyed, the keys shape them.
  */
 
 import { gsap, reducedMotion } from '../core/setup.js';
-import { drawBand, DISSOLVE_SETS } from './cover-dissolve.js';
-import { sequence, registerSequence } from './hero-video.js';
-import { timeline } from './hero-glitch.js';
-import { isAnimated, baseValue } from './param-timeline.js';
+import { drawBand } from '../core/dissolve-band.js';
 import { createNoise } from '../core/noise.js';
 
 export const EXIT_MODES = ['wipe', 'dissolve'];
-export { DISSOLVE_SETS };
+
+/* How the effects timeline reaches the transition (2026-11-30: no hero modules here, so a case
+   study loaded on its own can play it). On the index, page-exit-timeline.js fills these from the
+   timeline (param-timeline.js sets keyed settings each frame); on a case study page,
+   page-exit-direct.js fills them from hero-timeline.json and applies the keys itself.
+     tracks()      the Portfolio tab's tracks ({ 'prop:pageExit.<key>': keys })
+     has(key)      a setting is being animated by its keys now
+     base(key)     a setting's value without animation
+     apply(t)      sets the keyed settings for time t (s), before each frame is drawn
+     begin(length) / end()  the transition starts or ends (the timeline's clock) */
+export const keyed = {
+  tracks: () => ({}),
+  has: () => false,
+  base: (key) => params[key],
+  apply: () => {},
+  begin: () => {},
+  end: () => {},
+};
 
 export const params = {
   mode: 'dissolve',
@@ -101,36 +117,36 @@ const easeOf = (name) => {
    so its timing settings don't count (2026-11-30, Jesse: with To black keyed at 1, the black time
    kept the screen waiting 1.45 s after it was covered). A timing setting that is itself keyed
    counts at its last key's value. */
-export function length(timeline = null) {
-  const tracks = timeline?.portfolio || {};
-  const keyed = (key) => tracks[`prop:pageExit.${key}`]?.length > 0;
+export function length(tracks = keyed.tracks()) {
+  tracks = tracks || {};
+  const hasKeys = (key) => tracks[`prop:pageExit.${key}`]?.length > 0;
   const setting = (key, fallback) => {
     const keys = tracks[`prop:pageExit.${key}`];
-    return num(keys?.length ? keys[keys.length - 1].v : baseValue('pageExit', key), fallback);
+    return num(keys?.length ? keys[keys.length - 1].v : keyed.base(key), fallback);
   };
   let last = 0;
   Object.values(tracks).forEach((keys) => keys?.forEach((k) => { last = Math.max(last, k.t); }));
   const rise = setting('riseTime', 2);
-  const riseEnd = keyed('progress') ? 0 : rise;
-  const blackEnd = keyed('black') ? 0 : rise + Math.max(0, setting('blackDelay', 0)) + setting('blackTime', 1);
+  const riseEnd = hasKeys('progress') ? 0 : rise;
+  const blackEnd = hasKeys('black') ? 0 : rise + Math.max(0, setting('blackDelay', 0)) + setting('blackTime', 1);
   return Math.max(last, riseEnd, blackEnd);
 }
 
 // The drivers at time t (s): keyed (param-timeline sets params) or from the timing.
 function drivers(t) {
   const rise = Math.max(0.01, num(params.riseTime, 2));
-  const progress = isAnimated('pageExit', 'progress')
+  const progress = keyed.has('progress')
     ? num(params.progress)
     : easeOf(params.riseEase)(clamp(t / rise, 0, 1));
   const from = rise + Math.max(0, num(params.blackDelay));
-  const black = isAnimated('pageExit', 'black')
+  const black = keyed.has('black')
     ? num(params.black)
     : easeOf(params.blackEase)(clamp((t - from) / Math.max(0.01, num(params.blackTime, 1)), 0, 1));
   return { progress: clamp(progress, 0, 1), black: clamp(black, 0, 1) };
 }
 
 /* A canvas over `parent` that draws the transition at any moment: draw(t) for time t (s). */
-function createVeil(parent, colour) {
+export function createVeil(parent, colour) {
   const canvas = document.createElement('canvas');
   canvas.className = 'page-exit';
   canvas.setAttribute('aria-hidden', 'true');
@@ -246,72 +262,28 @@ function createVeil(parent, colour) {
   return { canvas, draw, remove: () => canvas.remove() };
 }
 
-// The sequence the effects timeline was on before (restored after the transition).
-let saved = null;
-const enterSequence = (duration, preview) => {
-  saved ??= { name: sequence.name, start: sequence.start, duration: sequence.duration };
-  sequence.name = 'portfolio';
-  sequence.start = gsap.ticker.time;
-  sequence.duration = duration;
-  sequence.preview = preview;
-};
-const leaveSequence = () => {
-  if (!saved) return;
-  sequence.name = saved.name;
-  sequence.start = saved.start;
-  sequence.duration = saved.duration;
-  sequence.preview = null;
-  saved = null;
-};
-
-/* Plays the transition over `parent` (the case study's layer), starting from `colour` (the case
-   study's background). Resolves once it has finished: the screen is all the end colour. */
+/* Plays the transition over `parent` (the case study's layer, or the page), starting from `colour`
+   (the case study's background). Resolves once it has finished, the screen all the end colour,
+   with the veil still up (the caller removes it). */
 export function play(parent, colour) {
   const veil = createVeil(parent, colour);
-  const total = reducedMotion ? 0.6 : length(timeline);
-  enterSequence(total, null);
+  const total = reducedMotion ? 0.6 : length();
+  keyed.begin(total);
   return new Promise((resolve) => {
     const start = gsap.ticker.time;
     const tick = () => {
-      const t = reducedMotion
-        ? (gsap.ticker.time - start) * (length(timeline) / 0.6)
-        : gsap.ticker.time - start;
+      const elapsed = gsap.ticker.time - start;
+      const t = reducedMotion ? elapsed * (length() / 0.6) : elapsed;
+      keyed.apply(t);
       veil.draw(t);
-      if (gsap.ticker.time - start >= total) {
+      if (elapsed >= total) {
         gsap.ticker.remove(tick);
-        veil.draw(length(timeline));
-        leaveSequence();
+        keyed.apply(length());
+        veil.draw(length());
+        keyed.end();
         resolve(veil);
       }
     };
     gsap.ticker.add(tick);
   });
 }
-
-/* Preview for the effects timeline's Portfolio tab: drawn over the case study open over the index,
-   else over the page, redrawn every frame (after param-timeline has set the keyed settings), and
-   removed when the preview ends. */
-let preview = null;
-const previewTick = () => preview?.draw(sequence.preview ?? 0);
-registerSequence('portfolio', {
-  start() {
-    const layer = document.querySelector('.page-layer');
-    const main = layer?.querySelector('main');
-    const colour = main ? getComputedStyle(main).backgroundColor : '#fafafa';
-    preview?.remove();
-    preview = createVeil(layer || document.body, colour);
-    preview.canvas.style.pointerEvents = 'none'; // the panels and the page stay usable
-    enterSequence(length(timeline), 0);
-    gsap.ticker.add(previewTick);
-    return { duration: length(timeline) };
-  },
-  seek(time) {
-    sequence.preview = Math.max(0, time);
-  },
-  end() {
-    gsap.ticker.remove(previewTick);
-    preview?.remove();
-    preview = null;
-    leaveSequence();
-  },
-});

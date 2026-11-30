@@ -15,6 +15,7 @@ import { createChase } from '../core/chase.js';
 import { createAsciiLayer, sweep, update as updateAscii } from './ascii-layer.js';
 import { heroHold as hold, heroReturn, heroTurn } from './hero-video.js';
 import { params as glitch, heroFit, stackPane, STACK_FILE } from './hero-glitch.js';
+import { observeHero } from '../core/hero-visibility.js';
 
 /* Which channel of the stacked file's mattes pane each 'inside' mask reads (red her figure, green
    her face, blue the glass); the 'outside' masks and 'everywhere' have no extent of their own. */
@@ -137,7 +138,14 @@ export function init() {
   let extent = null; // { lo, hi } in the pane (from the bottom), from the last frame read
   let range = null; // the eased range on the canvas
   if (video) video.addEventListener('seeked', () => { copiedTime = -1; });
+  // Not read while the hero is off screen or covered (2026-11-30: reading a video frame back is
+  // slow, and after Portfolio's jump to the menu her video plays on to its last frame, so it was
+  // read on nearly every frame while nothing of hers could be seen, a stutter on busy machines).
+  let heroShown = true;
+  const heroBox = video?.closest('.intro-video-container');
+  if (heroBox) observeHero(heroBox, (shown) => { heroShown = shown; });
   const readExtent = () => {
+    if (!heroShown) return;
     const channel = MASK_CHANNELS[currentMask()];
     if (channel === undefined || !video || !copyContext || !video.currentSrc.includes(STACK_FILE)) { extent = null; return; }
     if (video.readyState < 2 || video.seeking) return;

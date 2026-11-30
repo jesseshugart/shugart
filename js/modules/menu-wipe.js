@@ -23,7 +23,8 @@ import { whenPreloaded } from '../core/utils.js';
 export const TIMING = {
   out: 0.9, // to black
   outEase: 'power2.inOut',
-  hold: 0.8, // all black after the jump, while the carousel finishes moving to the menu slide
+  hold: 0.8, // at least this long all black after the jump (then until the page draws smoothly
+             // again, whenSmooth), while the carousel finishes moving to the menu slide
              // (its slide wipe and the statement's text wiping away take 1 s, power4.inOut, so
              // by 0.8 s they are all but done; was 1.05)
   in: 1.2, // the black fading away from over the menu
@@ -32,6 +33,25 @@ export const TIMING = {
 const BLACK = '#0b0b0b';
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+/* Resolves once the browser draws smoothly again: `count` frames in a row each under `under` ms,
+   or after `maxWait` seconds whatever happens (2026-11-30, Jesse: the unfold stuttered at its start
+   from the hero; the jump to the menu keeps the page busy for a while, the hero and the carousel
+   catching up, longer on a busy machine than the fixed hold). */
+function whenSmooth({ count = 6, under = 22, maxWait = 2 } = {}) {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    let last = start;
+    let run = 0;
+    const tick = (now) => {
+      run = now - last < under ? run + 1 : 0;
+      last = now;
+      if (run >= count || now - start > maxWait * 1000) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
 
 export function createMenuWipe({ carousel, section, menu }) {
   const button = document.querySelector('.nav-portfolio');
@@ -73,6 +93,7 @@ export function createMenuWipe({ carousel, section, menu }) {
     await frame();
     await frame();
     if (TIMING.hold) await new Promise((resolve) => gsap.delayedCall(TIMING.hold, resolve));
+    await whenSmooth(); // and longer if the page is still catching up with the jump
     veil.style.pointerEvents = 'none';
     menu?.replay(); // the titles unfold as the black fades
     await gsap.to(veil, { autoAlpha: 0, duration: TIMING.in * speed, ease: TIMING.inEase });

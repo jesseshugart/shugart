@@ -12,6 +12,11 @@
   scrollbar-width: none; /* the custom scrollbar (scrollbar.js) follows it instead */
 }
 .page-layer::-webkit-scrollbar { display: none; }
+/* Paused (its Lenis stopped while a transition plays), it keeps scrolling ability and its place:
+   lenis.css clips a stopped wrapper's overflow, which sent the case study back to its top the
+   moment Portfolio was clicked (2026-11-30, Jesse). Nothing scrolls it meanwhile (Lenis ignores
+   the wheel while stopped, and the transition's veil takes the pointer). */
+.page-layer.lenis-stopped { overflow-y: auto !important; }
 
 /* Announces the page's title to screen readers after each change. */
 .router-announcer {
