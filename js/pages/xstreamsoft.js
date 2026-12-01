@@ -20,6 +20,7 @@
  */
 
 import { gsap, ScrollTrigger, SplitText } from '../core/setup.js';
+import { mountNextProject, STEP as NEXT_STEP } from '../modules/next-project.js';
 
 const MARKERS = 50;
 const ENTRANCE = {
@@ -39,8 +40,9 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
   const splits = [];
 
   const ctx = gsap.context(() => {
-    // The track's height is the strip's travel plus a screen, so the stage stays for exactly that.
-    const size = () => { track.style.height = `${window.innerHeight + travel()}px`; };
+    // The track's height is the strip's travel plus a screen, so the stage stays for exactly that,
+    // plus the next project ending's growth (NEXT_STEP screens), the strip held at its end.
+    const size = () => { track.style.height = `${window.innerHeight * (1 + NEXT_STEP) + travel()}px`; };
     size();
 
     // The timeline's markers.
@@ -67,7 +69,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       trigger: track,
       scroller,
       start: 'top top',
-      end: 'bottom bottom',
+      end: () => `+=${travel()}`,
       animation: slide,
       scrub: 1,
       invalidateOnRefresh: true,
@@ -109,6 +111,19 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     }));
   }, main);
 
+  // The ending: the next project, the strip's last panel (2026-11-30, Jesse: inside the sideways
+  // scroll); the timeline fades as the card grows over it.
+  const removeNext = mountNextProject(main, {
+    scroller,
+    inline: {
+      into: main.querySelector('.xss__panel--next'),
+      trigger: track,
+      start: () => `top top-=${travel()}`,
+      end: 'bottom bottom',
+      onExpand: (expand) => { timeline.style.opacity = String(1 - Math.min(1, expand * 3)); },
+    },
+  });
+
   // Images change the strip's length as they load.
   const refresh = () => ScrollTrigger.refresh();
   const images = [...main.querySelectorAll('img')].filter((img) => !img.complete);
@@ -136,6 +151,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     leave,
     unmount() {
       images.forEach((img) => img.removeEventListener('load', refresh));
+      removeNext();
       splits.forEach((split) => split.revert());
       ctx.revert();
       gsap.killTweensOf([strip, tag, ...main.querySelectorAll('.xss__marker')]);

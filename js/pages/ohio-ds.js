@@ -21,11 +21,13 @@
  *   carries on; a sticky stage in a track as tall as the travel, as on xStreamSoft. (A
  *   horizontal parallax inside the frames was tried and taken out, Jesse: an effect from Arc to
  *   come instead.)
+ * - The ending: the next project's picture grows to fill the screen (modules/next-project.js).
  * - Leaving (the menu transition's way back, menu-to-page.js): the page's content fades out
  *   (0.5 s power2.in).
  */
 
 import { gsap, ScrollTrigger, SplitText } from '../core/setup.js';
+import { mountNextProject } from '../modules/next-project.js';
 
 const ENTRANCE = {
   chars: 0, // the title
@@ -198,6 +200,9 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     }));
   }, main);
 
+  // The ending: the next project (2026-11-30, Jesse).
+  const removeNext = mountNextProject(main, { scroller });
+
   // Pictures change the page's length as they load.
   const refresh = () => ScrollTrigger.refresh();
   const images = [...main.querySelectorAll('img')].filter((img) => !img.complete);
@@ -211,6 +216,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     leave,
     unmount() {
       images.forEach((img) => img.removeEventListener('load', refresh));
+      removeNext();
       cleanups.forEach((cleanup) => cleanup());
       splits.forEach((split) => split.revert());
       ctx.revert();

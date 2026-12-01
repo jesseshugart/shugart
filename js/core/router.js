@@ -34,6 +34,11 @@
  * shows the layer, and only then is the index paused. Closing a layer opened that way resumes the
  * index first, plays back() and then removes the layer. Back and Forward pressed while one plays
  * are taken once it has finished. Links not accepted (and Forward) open with no transition.
+ *
+ * openPage(url, { handoff }) opens a page from code (the next project ending, next-project.js).
+ * With a handoff({ main, enter }), the page's scroll is stopped from the call, the new page is
+ * mounted with its entrance waiting, then handoff() plays (a cover the caller put over the screen
+ * moving away) and calls enter() when the entrance should start; clicks wait until it ends.
  */
 
 import { ScrollTrigger, lenis, createScroller, useScroller } from './setup.js';
@@ -194,8 +199,14 @@ function closeLayer() {
 }
 
 // Opens a page: over the index, or in place of this page's main.
-async function open(url, { push = true, link = null } = {}) {
+async function open(url, { push = true, link = null, handoff = null } = {}) {
   const id = ++navigation;
+  // A hand-off: the page under the caller's cover stops scrolling until it has played.
+  const still = handoff ? (layer ? layer.scroller.lenis : lenis) : null;
+  if (handoff) {
+    busy = true;
+    still?.stop();
+  }
   const page = await fetchPage(url);
   if (id !== navigation) return;
   if (!page) {
@@ -228,8 +239,15 @@ async function open(url, { push = true, link = null } = {}) {
   document.title = page.title || baseTitle;
   let enter;
   const entered = new Promise((resolve) => { enter = resolve; });
-  if (!animate) enter();
+  if (!animate && !handoff) enter();
   current = { url: href, main, ...(await mount(main, scroller, entered)) };
+  if (handoff) {
+    await Promise.resolve(handoff({ main, enter })).catch(() => {});
+    enter();
+    (home ? layer?.scroller.lenis : lenis)?.start();
+    still?.start();
+    busy = false;
+  }
   if (animate) {
     busy = true;
     await Promise.resolve(transition.leave({ link, main, layer: layer.element, enter })).catch(() => {});
@@ -252,6 +270,12 @@ function takeMissedPop() {
   const route = history.state?.route;
   if (route === 'home' && layer) close({ push: false });
   else if (route === 'page' && clean(location.href) !== clean(current?.url ?? '')) open(location.href, { push: false });
+}
+
+// Opens a page from code, with an optional hand-off (see the header).
+export function openPage(url, { handoff = null } = {}) {
+  if (busy) return;
+  open(new URL(url, location.href).href, { handoff });
 }
 
 // Back to the index under the layer.

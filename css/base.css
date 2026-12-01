@@ -46,6 +46,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  background: #0b0b0b;
 }
 
 img,
@@ -129,6 +130,12 @@ textarea {
 :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
+}
+
+/* A heading the router focuses for screen readers (tabindex -1) isn't something to tab to: no
+   ring, even when a scroll rather than a click opened the page. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 
 #root,

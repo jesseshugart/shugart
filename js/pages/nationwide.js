@@ -17,6 +17,7 @@
  */
 
 import { gsap, ScrollTrigger, SplitText } from '../core/setup.js';
+import { mountNextProject } from '../modules/next-project.js';
 
 const ENTRANCE = {
   chars: 0, // the title and subtitle
@@ -100,6 +101,9 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     }));
   }, main);
 
+  // The ending: the next project (2026-11-30, Jesse).
+  const removeNext = mountNextProject(main, { scroller });
+
   // Pictures change the page's length as they load.
   const refresh = () => ScrollTrigger.refresh();
   const images = [...main.querySelectorAll('img')].filter((img) => !img.complete);
@@ -113,6 +117,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     leave,
     unmount() {
       images.forEach((img) => img.removeEventListener('load', refresh));
+      removeNext();
       splits.forEach((split) => split.revert());
       ctx.revert();
       gsap.killTweensOf([...main.children]);
