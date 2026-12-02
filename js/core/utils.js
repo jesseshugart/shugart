@@ -18,7 +18,9 @@ export function whenPreloaded() {
    done), calling `onProgress(share)` (0 to 1) as each finishes. Used by page transitions to
    hold a case study's entrance until its pictures are ready. */
 export function whenImagesReady(root, onProgress = () => {}) {
-  const images = [...root.querySelectorAll('img')];
+  // Pictures marked loading="lazy" load only when scrolled near, so waiting for them would wait
+  // forever (the next project ending's picture held every case study's entrance to the 8 s cap).
+  const images = [...root.querySelectorAll('img')].filter((img) => img.loading !== 'lazy');
   if (!images.length) {
     onProgress(1);
     return Promise.resolve();

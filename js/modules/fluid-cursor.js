@@ -15,6 +15,7 @@
  */
 
 import { gsap, reducedMotion } from '../core/setup.js';
+import { site } from '../core/site.js';
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 
 export const FLUID_STYLES = ['pixels', 'smoke'];
@@ -606,7 +607,7 @@ function build(canvas, gl, programs) {
   let lastInput = -Infinity;
   window.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse') return;
-    const ignored = event.target instanceof Element && event.target.closest('[data-hero-ignore]');
+    const ignored = site.paused || (event.target instanceof Element && event.target.closest('[data-hero-ignore]'));
     pointer = ignored ? null : { x: event.clientX / window.innerWidth, y: 1 - event.clientY / window.innerHeight };
     if (!pointer) last = null;
   }, { passive: true });

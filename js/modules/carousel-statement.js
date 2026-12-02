@@ -87,12 +87,16 @@ export function createCarouselStatement() {
     const remeasure = () => {
       if (!lift) return;
       const at = lift.progress();
-      lift.invalidate().progress(at);
+      // A paused timeline set to the progress it already has doesn't redraw, so the new half line
+      // was never applied: step away and back.
+      lift.invalidate().progress(at < 0.5 ? 1 : 0, true).progress(at, true);
     };
-    ScrollTrigger.addEventListener('refresh', remeasure);
+    // Before the triggers measure (refreshInit), so the line's own trigger reads the new offset
+    // (2026-12-01: on 'refresh' it came after them, 9 px off at 1600 x 900 to 1200 x 800).
+    ScrollTrigger.addEventListener('refreshInit', remeasure);
     return () => {
       first.kill();
-      ScrollTrigger.removeEventListener('refresh', remeasure);
+      ScrollTrigger.removeEventListener('refreshInit', remeasure);
       [...rises, lift, leave].forEach((tween) => tween?.kill());
       all.forEach((line) => gsap.killTweensOf(line.chars));
       gsap.set([text, ...lineEls, final?.el].filter(Boolean), { clearProps: 'all' });

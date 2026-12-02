@@ -111,13 +111,15 @@ export function createMenuWipe({ carousel, section, menu }) {
     busy = false;
   }
 
-  // Disabled while the menu shows.
+  // Disabled while the menu shows, not while a case study is open over it (the link reads Back
+  // there, and the router takes it; the layer opening or closing switches the scroller).
   const markDisabled = () => {
-    const onMenu = section.classList.contains('is-menu');
+    const onMenu = section.classList.contains('is-menu') && !document.querySelector('.page-layer');
     if (onMenu) button.setAttribute('aria-disabled', 'true');
     else button.removeAttribute('aria-disabled');
   };
   new MutationObserver(markDisabled).observe(section, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('site:scroller', () => requestAnimationFrame(markDisabled)); // after the layer is added or removed
   markDisabled();
 
   // Arriving from a case study loaded on its own (index.html#menu): the page starts black under the

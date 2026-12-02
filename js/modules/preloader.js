@@ -15,6 +15,14 @@ const VIDEO_TIMEOUT = 8000;
 const BAR_LERP = 0.08;
 const BAR_DELAY = 1.2; // seconds into the intro; the bar only appears if the video still isn't ready
 const STEADY_FRAMES = 3; // frames in a row under two frames' time before the logo starts
+// The bar's fill (2026-11-30, Jesse: the thin line didn't animate). Loading is measured in pieces
+// (each shader program counts the same), so it read about 97% within a second while the hero's
+// main shader, the one slow program, still compiled for seconds; the fill tracked that while
+// hidden, so the bar faded in already full and sat still. Now the fill starts at 0 when the bar
+// appears and grows from the centre toward CREEP_MAX (easing out over CREEP_TIME seconds, never
+// past the measured value), then to full once loading is done.
+const CREEP_MAX = 0.85;
+const CREEP_TIME = 1.6;
 
 function announce(preloader) {
   preloader.dataset.done = '';
@@ -106,17 +114,30 @@ export function init() {
     .add(useMark ? markIntro(logo) : halvesIntro(logo), 0)
     .call(() => {
       // Only show the bar when loading is actually taking a while.
-      if (load.value < 1) gsap.to(bar, { autoAlpha: 1, duration: 0.8, ease: 'power2.out' });
+      if (load.value >= 1) return;
+      barShownAt = gsap.ticker.time;
+      gsap.to(bar, { autoAlpha: 1, duration: 0.8, ease: 'power2.out' });
     }, null, BAR_DELAY);
 
+  let barShownAt = null;
   const barFilled = new Promise((resolve) => {
     let shown = 0;
 
     const tick = () => {
-      shown += (load.value - shown) * (1 - Math.pow(1 - BAR_LERP, gsap.ticker.deltaRatio()));
+      const loaded = load.value >= 1;
+      // No bar (loading finished before its moment): done once loading is.
+      if (barShownAt === null) {
+        if (!loaded) return;
+        gsap.ticker.remove(tick);
+        resolve();
+        return;
+      }
+      const elapsed = gsap.ticker.time - barShownAt;
+      const target = loaded ? 1 : Math.min(load.value, CREEP_MAX * (1 - Math.exp(-elapsed / CREEP_TIME)));
+      shown += (target - shown) * (1 - Math.pow(1 - BAR_LERP, gsap.ticker.deltaRatio()));
       setProgress(shown);
 
-      if (shown >= 0.995) {
+      if (loaded && shown >= 0.995) {
         setProgress(1);
         gsap.ticker.remove(tick);
         resolve();

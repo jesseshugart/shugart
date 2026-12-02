@@ -40,6 +40,7 @@
 
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { observeHero } from '../core/hero-visibility.js';
+import { site, onSitePause } from '../core/site.js';
 import { trail } from './fluid-cursor.js';
 import { gsap, reducedMotion } from '../core/setup.js';
 import { move, FPS, parseTimecode, sequence, SEQUENCES, previewMotion, steerTouch, heroReturn, heroTitleMotion, sequenceTime, scrollClock, heroTurn } from './hero-video.js';
@@ -3085,9 +3086,21 @@ export function init() {
   // The scene's state, followed from now: the build below may only run after these events.
   document.addEventListener('preloader:complete', () => { scene.awakening = true; });
   document.addEventListener('hero:follow', (event) => { if (event.detail.active) scene.awakening = false; });
-  document.addEventListener('menu:toggle', (event) => {
-    scene.menuOpen = event.detail.open;
+  // A toggle while a page is open over the index waits for the index to show (as hero-video.js).
+  let menuWhilePaused = null;
+  const onMenu = (open) => {
+    if (open === scene.menuOpen) return;
+    scene.menuOpen = open;
     if (!scene.menuOpen) scene.awakening = true; // closing the menu replays the awaken
+  };
+  document.addEventListener('menu:toggle', (event) => {
+    if (site.paused) menuWhilePaused = event.detail.open;
+    else onMenu(event.detail.open);
+  });
+  onSitePause((paused) => {
+    if (paused || menuWhilePaused === null) return;
+    onMenu(menuWhilePaused);
+    menuWhilePaused = null;
   });
 
   // The video file is chosen now, as hero-video.js waits on it (see chooseSource in build). The
@@ -3453,7 +3466,8 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     // top of the visor.
     overNav = event.target instanceof Element
       && event.target.closest('.navbar-container, header .nav-element, header .resume-button, header a, header button, [data-cursor]') !== null;
-    if (event.target instanceof Element && event.target.closest('[data-hero-ignore]')) {
+    // With a page open over the index (core/site.js) the pointer counts as gone too.
+    if (site.paused || (event.target instanceof Element && event.target.closest('[data-hero-ignore]'))) {
       cursorInside = false;
       lastPointer = null;
       return;
@@ -3465,6 +3479,11 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     if (box.height) cursorY = 1 - (event.clientY - box.top) / box.height;
     cursorInside = true;
   }, { passive: true });
+  onSitePause((paused) => {
+    if (!paused) return;
+    cursorInside = false;
+    lastPointer = null;
+  });
   let pointerOutside = false; // the cursor has left the window (not just gone over a panel)
   let overScrollbar = false; // the pointer is over the page's scrollbar (see steerLight)
   let overNav = false; // the pointer is over the nav bar or a header control: the face's touch, steering and the cursor's touch look ignore it
@@ -3484,6 +3503,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     // Coming in over a data-hero-ignore element (the scrollbar at the right edge, a panel) still
     // counts as outside: otherwise the light glides to its rest point there, then back to the
     // cursor once it reaches the page.
+    if (site.paused) return;
     if (pointerOutside && event.target instanceof Element && event.target.closest('[data-hero-ignore]')) return;
     if (pointerOutside && params.relightLeave !== 'rest') {
       const box = canvas.getBoundingClientRect();

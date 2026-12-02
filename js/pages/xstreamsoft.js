@@ -64,7 +64,13 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     };
     placeTag(0);
 
-    const slide = gsap.to(strip, { x: () => -travel(), ease: 'none' });
+    // The tag follows the strip as drawn (the scrub glides on after the scroll stops; placed from
+    // the trigger's updates it froze where the strip was at the last scroll event).
+    const slide = gsap.to(strip, {
+      x: () => -travel(),
+      ease: 'none',
+      onUpdate: () => placeTag(travel() ? -gsap.getProperty(strip, 'x') / travel() : 0),
+    });
     ScrollTrigger.create({
       trigger: track,
       scroller,
@@ -74,7 +80,6 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       scrub: 1,
       invalidateOnRefresh: true,
       onRefreshInit: size,
-      onUpdate: () => placeTag(travel() ? -gsap.getProperty(strip, 'x') / travel() : 0),
     });
 
     // The intro text, rising from below inside masks.

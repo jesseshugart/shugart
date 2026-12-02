@@ -155,6 +155,9 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
       start: () => pin.start - window.innerHeight,
       end: () => pin.start,
       invalidateOnRefresh: true,
+      // Measured after the pin (2026-12-01): ScrollTrigger refreshes in order of start, and this
+      // one starts first, so after a resize it read the pin's old start.
+      refreshPriority: -1,
       onUpdate: emit,
     });
     report(0);

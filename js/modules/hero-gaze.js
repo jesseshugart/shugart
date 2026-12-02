@@ -30,6 +30,7 @@
 
 import { gsap, MOTION } from '../core/setup.js';
 import { chooseLook } from '../core/look-picker.js';
+import { site, onSitePause } from '../core/site.js';
 import { FPS, parseTimecode, setGazeTarget } from './hero-video.js';
 
 /* Pose order, as shown in the tuning panel. Each pose `id` has params `id` (frame number),
@@ -221,8 +222,9 @@ export function init() {
 
     const onMove = (event) => {
       if (event.pointerType === 'touch') return;
-      // Over an element marked data-hero-ignore (the tuning panel), the pointer counts as gone.
-      if (event.target instanceof Element && event.target.closest('[data-hero-ignore]')) {
+      // Over an element marked data-hero-ignore (the tuning panel), or with a page open over the
+      // index (core/site.js), the pointer counts as gone.
+      if (site.paused || (event.target instanceof Element && event.target.closest('[data-hero-ignore]'))) {
         if (state.x !== null) onLeave();
         return;
       }
@@ -293,6 +295,7 @@ export function init() {
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
+    onSitePause((paused) => { if (paused && state.x !== null) onLeave(); });
     window.addEventListener('scroll', refresh, { passive: true });
     document.addEventListener('mouseleave', onLeave);
     document.addEventListener('hero:follow', onFollow);

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>National Vision, Jesse Shugart</title>
+    <!-- The National Vision case study, the first on the gallery template (css/gallery-case.css,
+         js/pages/gallery-case.js; after camillemormal.com/activia): the project's picture with its
+         text, then a column of images in groups. PLACEHOLDERS: the headline, role, credits and every
+         gallery image are stand-ins until Jesse supplies them (marked "to come"); the descriptor is
+         the project menu's. Opened over the index, or loaded directly. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
+    <link rel="stylesheet" href="./css/fonts.css">
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/cursor.css">
+    <link rel="stylesheet" href="./css/scrollbar.css">
+    <link rel="stylesheet" href="./css/page.css">
+    <link rel="stylesheet" href="./css/gallery-case.css">
+    <link rel="stylesheet" href="./css/next-project.css">
+</head>
+<body>
+
+<div class="page-wrapper">
+    <div class="navbar-backdrop" aria-hidden="true"></div>
+    <header>
+        <div class="nav-element">
+            <a class="nav-text nav-portfolio" href="./index.html#menu">Back</a>
+        </div>
+        <div class="navbar-container" data-cursor="hidden">
+            <nav>
+                <div class="nav-logo">
+                    <a href="./index.html" aria-label="Jesse Shugart, home">
+                        <img src="./assets/images/logo.svg" alt="">
+                    </a>
+                </div>
+
+                <div class="menu-toggle-container">
+                    <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                </div>
+            </nav>
+        </div>
+        <div class="right-button-group">
+            <a class="resume-button nav-text nav-resume" href="./resume.html">2026 resume</a>
+            <div class="sound-toggle">
+                <svg class="sound-wave" viewBox="0 0 32 20" aria-hidden="true" focusable="false">
+                    <path d="M0 10H32"/>
+                </svg>
+            </div>
+        </div>
+    </header>
+
+    <main class="glc" data-page="national-vision">
+        <!-- The opening screen: the picture, and the text to its right. -->
+        <section class="glc__hero">
+            <div class="glc__picture" data-picture>
+                <img src="./assets/images/projects/ac-lens/bg.webp" alt="">
+            </div>
+            <div class="glc__text">
+                <h1 class="glc__title" aria-label="National Vision">
+                    <span class="glc__line" aria-hidden="true">National Vision,</span>
+                    <span class="glc__line" aria-hidden="true">headline to come</span>
+                    <span class="glc__line" aria-hidden="true">in three lines</span>
+                </h1>
+                <div class="glc__role">
+                    <p class="glc__role-title" data-rise>Role to come</p>
+                    <p class="glc__desc" data-lines>UX/UI design and front-end build for five eCommerce storefronts, including Walmart Contacts.</p>
+                </div>
+                <div class="glc__credits" data-lines>
+                    <p>Done with</p>
+                    <p>Team to come</p>
+                </div>
+                <a class="glc__scroll" href="#glc-gallery" data-scroll-down data-rise>Scroll down</a>
+                <a class="glc__scroll-button" href="#glc-gallery" data-scroll-down aria-label="Scroll to the images">
+                    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                        <circle class="glc__ring" cx="24" cy="24" r="23"/>
+                        <path class="glc__arrow" d="M24 17v14M18.5 25.5 24 31l5.5-5.5"/>
+                    </svg>
+                </a>
+            </div>
+        </section>
+
+        <!-- The images, in groups (data-group). Placeholders until the real images arrive: each
+             becomes an <img> in its .glc__shot. -->
+        <section class="glc__gallery" id="glc-gallery" aria-label="Images">
+            <div class="glc__group" data-group>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 1 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 2 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 3 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 4 to come</div></figure>
+            </div>
+            <div class="glc__group" data-group>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 5 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 6 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 7 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 8 to come</div></figure>
+            </div>
+            <div class="glc__group" data-group>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 9 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 10 to come</div></figure>
+                <figure class="glc__shot"><div class="glc__placeholder">Image 11 to come</div></figure>
+            </div>
+        </section>
+
+        <!-- Scroll progress along the left edge. -->
+        <div class="glc__progress" aria-hidden="true"><div class="glc__progress-fill"></div></div>
+    </main>
+</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+    <script type="module" src="./js/case-entry.js"></script>
+</body>
+</html>

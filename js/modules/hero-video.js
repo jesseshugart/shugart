@@ -24,6 +24,7 @@
  */
 
 import { setHeroCovered } from '../core/hero-visibility.js';
+import { site, onSitePause } from '../core/site.js';
 import { gsap, ScrollTrigger, MOTION, lenis } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
 
@@ -439,8 +440,21 @@ export function init() {
   // bursts, several hundred ms apart. Now a time asked for mid-seek waits, only the newest is
   // kept, and it is sought the moment the running seek finishes.
   let pendingTime = null;
+  // While a page is open over the index (core/site.js) nothing is sought: the motion logic runs
+  // on (cheap), and the newest time asked for is sought once the index shows again.
+  let heldTime = null;
+  onSitePause((paused) => {
+    if (paused || heldTime === null) return;
+    const time = heldTime;
+    heldTime = null;
+    seekTo(time);
+  });
   const seekTo = (time) => {
     if (!Number.isFinite(time)) return;
+    if (site.paused) {
+      heldTime = time;
+      return;
+    }
     if (video.seeking) {
       pendingTime = time;
       return;
@@ -995,7 +1009,20 @@ export function init() {
 
     // Menu open: play back to the first frame and wait there. Closed: finish getting
     // there if still on the way, then replay the awaken segment.
+    // The nav's toggle on a page open over the index doesn't reach the video; the last state
+    // asked for there is applied when the index shows again.
+    let menuWhilePaused = null;
+    onSitePause((paused) => {
+      if (paused || !menuWhilePaused) return;
+      const event = menuWhilePaused;
+      menuWhilePaused = null;
+      if (event.detail.open !== menuOpen) onMenuToggle(event);
+    });
     const onMenuToggle = (event) => {
+      if (site.paused) {
+        menuWhilePaused = event;
+        return;
+      }
       menuOpen = event.detail.open;
       if (!started) return;
       if (previewMotion.active) endPreview(); // the menu takes the playhead back
@@ -1213,7 +1240,10 @@ export function init() {
     // Its lift (how far above its layout place) is P - s + rise.
     let liftLength = 0;
     const releaseSpan = () => {
-      const P = liftLength;
+      // The hold's length from the window's height now, not liftLength (set on the pin's updates):
+      // after a resize the triggers measured with the old height (2026-12-01, Jesse: resizing
+      // broke things; the section's lift ran 106 px long at 1600 x 900 to 1200 x 800).
+      const P = pinTrigger ? Math.max(0, Number(params.scrollPin) || 0) * window.innerHeight : 0;
       const k = Math.min(0.5, Math.max(0, Number(params.holdCrawl) || 0));
       let L = Math.max(0, Number(params.holdRelease) || 0) * window.innerHeight;
       let b = P / (1 - k) + L / 2;

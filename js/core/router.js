@@ -51,6 +51,7 @@ const PAGES = {
   nationwide: () => import('../pages/nationwide.js'),
   spoek: () => import('../pages/spoek.js'),
   resume: () => import('../pages/resume.js'),
+  'national-vision': () => import('../pages/gallery-case.js'),
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');

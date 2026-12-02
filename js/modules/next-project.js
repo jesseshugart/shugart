@@ -4,7 +4,8 @@
  * grows it to fill the screen, a counter running 0 to 100.
  *
  * - Next: the order of the project menu's live entries, looping (PROJECTS; Coming soon entries
- *   left out). The picture is the project's menu background (bg.webp).
+ *   left out). The picture is the project's menu background (bg.webp). A `draft` entry (a page
+ *   still on placeholders, National Vision) gets an ending of its own but is never the next.
  * - Layout: a track as tall as a screen plus STEP screens, its stage sticky, so the card comes up
  *   with the page, holds, and the extra scroll grows it.
  * - The card: CARD design px (1600 x 1000 design, by the tighter of width and height), its picture
@@ -41,6 +42,7 @@ export const PROJECTS = [
   { page: 'spoek', title: 'Spoek', href: './spoek.html', bg: './assets/images/projects/spoek/bg.webp' },
   { page: 'xstreamsoft', title: 'xStreamSoft', href: './xstreamsoft.html', bg: './assets/images/projects/xstreamsoft/bg.webp' },
   { page: 'nationwide', title: 'Nationwide Financial', href: './nationwide.html', bg: './assets/images/projects/nationwide/bg.webp' },
+  { page: 'national-vision', title: 'National Vision', href: './national-vision.html', bg: './assets/images/projects/ac-lens/bg.webp', draft: true },
 ];
 
 export const STEP = 1.5; // screens of scroll that grow the card
@@ -68,7 +70,13 @@ function firstScreenReady(main) {
 export function mountNextProject(main, { scroller = window, inline = null } = {}) {
   const index = PROJECTS.findIndex((p) => p.page === main.dataset.page);
   if (index < 0) return () => {};
-  const next = PROJECTS[(index + 1) % PROJECTS.length];
+  // The following entry that isn't a draft, looping.
+  let next = null;
+  for (let step = 1; step <= PROJECTS.length && !next; step++) {
+    const entry = PROJECTS[(index + step) % PROJECTS.length];
+    if (!entry.draft) next = entry;
+  }
+  if (!next) return () => {};
 
   const markup = `
     <div class="next-project__stage${inline ? ' next-project__stage--inline' : ''}">
