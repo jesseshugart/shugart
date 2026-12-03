@@ -1,0 +1,174 @@
+/*
+ * Project gallery (js/modules/project-gallery.js). Layout from Arc's Pixel Image Reveal Gallery
+ * (after Codrops' "Pixel Image Effect with GSAP and Three.js" by Chakib Mazouni, MIT): a
+ * 9-column editorial grid, 30vh between rows. In the project menu's look: its black, Aspekta
+ * extralight titles, mono capitals for numbers and tags.
+ */
+
+.project-gallery {
+  --pg-pad: 64px; /* the header's edge */
+  --pg-gap: 16px;
+
+  position: relative;
+  /* Its own stacking context, so the fixed canvas sits between the background and the content. */
+  isolation: isolate;
+  background: #0b0b0b;
+  color: #d6d6d6;
+}
+
+/* The WebGL layer: fixed to the window, behind the content, never in the way of the pointer. */
+.project-gallery__canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.project-gallery__grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  column-gap: var(--pg-gap);
+  row-gap: 30vh;
+  padding: 20vh var(--pg-pad) 30vh;
+}
+
+/* Each piece's place: row, start column, span (Arc's positions for the first seven pictures,
+   its paragraphs left out). By child position (the heading is the first), since the items are
+   links and divs (Coming soon) and nth-of-type would count them apart. */
+.project-gallery__grid > * {
+  grid-column: var(--c) / span var(--s);
+  grid-row: var(--r);
+}
+
+.project-gallery__title { --r: 1; --c: 5; --s: 5; }
+.project-gallery__item:nth-child(2) { --r: 1; --c: 1; --s: 4; }
+.project-gallery__item:nth-child(3) { --r: 2; --c: 4; --s: 3; }
+.project-gallery__item:nth-child(4) { --r: 2; --c: 7; --s: 2; }
+.project-gallery__item:nth-child(5) { --r: 3; --c: 3; --s: 4; }
+.project-gallery__item:nth-child(6) { --r: 4; --c: 1; --s: 4; }
+.project-gallery__item:nth-child(7) { --r: 5; --c: 3; --s: 5; }
+.project-gallery__item:nth-child(8) { --r: 6; --c: 4; --s: 4; }
+.project-gallery__item:nth-child(n + 9) { --r: auto; --c: auto; --s: 4; }
+
+.project-gallery__title {
+  align-self: end;
+  padding: 0 0 24px 16px;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-extralight);
+  font-size: clamp(2.6rem, 5vw, 5.6rem);
+  line-height: 1;
+  color: #fff;
+}
+
+.project-gallery__item {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The shader draws the picture; the <img> keeps the layout and the alt text underneath. Wide
+   tiles are landscape, the narrow ones (three columns or fewer) portrait. */
+.project-gallery__item img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  opacity: 0;
+}
+
+.project-gallery__item:nth-child(3) img,
+.project-gallery__item:nth-child(4) img {
+  aspect-ratio: 4 / 5;
+}
+
+.project-gallery__caption {
+  display: flex;
+  align-items: center;
+  padding-top: 12px;
+  white-space: nowrap;
+}
+
+/* The caption and tags show once their unfold is set up (project-gallery.js). */
+.project-gallery__caption,
+.project-gallery__tags {
+  visibility: hidden;
+}
+
+/* The number, top left of its title (as the project menu sets it). */
+.project-gallery__index {
+  align-self: flex-start;
+  flex: none;
+  width: 2.6em;
+  margin-top: 0.3em;
+}
+
+/* The rest of the title, unfolding from zero width (made by the module). */
+.project-gallery__body {
+  display: inline-block;
+  vertical-align: bottom;
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* The slanted divider after the title, drawn in as it unfolds (the project menu's). */
+.project-gallery__divider {
+  flex: none;
+  width: 1px;
+  height: 1.1em;
+  margin: 0 0.6em;
+  background: currentColor;
+  transform-origin: center center;
+}
+
+.project-gallery__index,
+.project-gallery__tags,
+.project-gallery__soon {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.project-gallery__index {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.project-gallery__name {
+  display: inline-flex;
+  font-family: var(--font-titles);
+  font-weight: var(--weight-light);
+  font-size: 20px;
+  color: #fff;
+}
+
+.project-gallery__soon {
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.project-gallery__tags {
+  padding-top: 6px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.project-gallery [data-text-animation] {
+  visibility: hidden;
+}
+
+@media (max-width: 760px) {
+  .project-gallery {
+    --pg-pad: 20px;
+  }
+
+  .project-gallery__grid {
+    grid-template-columns: 1fr;
+    row-gap: 12vh;
+  }
+
+  .project-gallery__grid > * {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}

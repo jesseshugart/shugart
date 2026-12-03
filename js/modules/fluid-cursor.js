@@ -16,6 +16,7 @@
 
 import { gsap, reducedMotion } from '../core/setup.js';
 import { site } from '../core/site.js';
+import { heroPixelRatio, onRenderScale } from '../core/render-scale.js';
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 
 export const FLUID_STYLES = ['pixels', 'smoke'];
@@ -439,7 +440,7 @@ function build(canvas, gl, programs) {
     };
   };
 
-  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
+  const pixelRatio = () => heroPixelRatio(2);
   const resize = () => {
     const width = Math.round(window.innerWidth * pixelRatio());
     const height = Math.round(window.innerHeight * pixelRatio());
@@ -450,6 +451,7 @@ function build(canvas, gl, programs) {
     allocate();
   };
   window.addEventListener('resize', resize);
+  onRenderScale(resize);
   resize();
 
   // One pass: bind inputs, draw into the target (or the screen).

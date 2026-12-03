@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project gallery (test), Jesse Shugart</title>
+    <!-- Test page for the project gallery (js/modules/project-gallery.js, css/project-gallery.css;
+         Arc import 4, step 1): the gallery that is to replace the project menu, on its own. The
+         pictures build in through the pixel shader as they scroll into view. No click yet: a
+         project's link loads its case study as a plain link. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
+    <link rel="stylesheet" href="./css/fonts.css">
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/cursor.css">
+    <link rel="stylesheet" href="./css/scrollbar.css">
+    <link rel="stylesheet" href="./css/project-gallery.css">
+</head>
+<body>
+
+<div class="page-wrapper">
+    <div class="navbar-backdrop" aria-hidden="true"></div>
+    <header>
+        <div class="nav-element">
+            <a class="nav-text nav-portfolio" href="./index.html#menu">Portfolio</a>
+        </div>
+        <div class="navbar-container" data-cursor="hidden">
+            <nav>
+                <div class="nav-logo">
+                    <a href="./index.html" aria-label="Jesse Shugart, home">
+                        <img src="./assets/images/logo.svg" alt="">
+                    </a>
+                </div>
+
+                <div class="menu-toggle-container">
+                    <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                </div>
+            </nav>
+        </div>
+        <div class="right-button-group">
+            <a class="resume-button nav-text nav-resume" href="./resume.html">2026 resume</a>
+            <div class="sound-toggle">
+                <svg class="sound-wave" viewBox="0 0 32 20" aria-hidden="true" focusable="false">
+                    <path d="M0 10H32"/>
+                </svg>
+            </div>
+        </div>
+    </header>
+
+    <main>
+    <section class="project-gallery" data-project-gallery aria-label="Projects">
+        <div class="project-gallery__grid">
+            <h2 class="project-gallery__title" data-text-animation data-text-animation-split data-text-animation-in-duration="0.5" data-text-animation-in-delay="0.4">Portfolio</h2>
+            <a class="project-gallery__item" href="./ohio-ds.html">
+                <img src="./assets/images/projects/ohio-design-system/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">01</span>
+                    <span class="project-gallery__name">State of Ohio Design System</span>
+                </p>
+                <p class="project-gallery__tags">Design system, Storybook, WCAG 2.2</p>
+            </a>
+            <div class="project-gallery__item" data-soon>
+                <img alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">02</span>
+                    <span class="project-gallery__name">OHID</span>
+                    <span class="project-gallery__soon">Coming soon</span>
+                </p>
+                <p class="project-gallery__tags">Product redesign, Accessibility, Section 508</p>
+            </div>
+            <a class="project-gallery__item" href="./spoek.html">
+                <img src="./assets/images/projects/spoek/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">03</span>
+                    <span class="project-gallery__name">Spoek</span>
+                </p>
+                <p class="project-gallery__tags">Component library, Front-end, AI-assisted workflow</p>
+            </a>
+            <div class="project-gallery__item" data-soon>
+                <img alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">04</span>
+                    <span class="project-gallery__name">Arc</span>
+                    <span class="project-gallery__soon">Coming soon</span>
+                </p>
+                <p class="project-gallery__tags">To come</p>
+            </div>
+            <a class="project-gallery__item" href="./xstreamsoft.html">
+                <img src="./assets/images/projects/xstreamsoft/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">05</span>
+                    <span class="project-gallery__name">xStreamSoft</span>
+                </p>
+                <p class="project-gallery__tags">Branding, Logo design, Style guide</p>
+            </a>
+            <a class="project-gallery__item" href="./nationwide.html">
+                <img src="./assets/images/projects/nationwide/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">06</span>
+                    <span class="project-gallery__name">Nationwide Financial</span>
+                </p>
+                <p class="project-gallery__tags">Visual design, Illustration, Web design</p>
+            </a>
+            <a class="project-gallery__item" href="./national-vision.html">
+                <img src="./assets/images/projects/ac-lens/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">07</span>
+                    <span class="project-gallery__name">National Vision</span>
+                </p>
+                <p class="project-gallery__tags">eCommerce, UX research, Front-end</p>
+            </a>
+        </div>
+    </section>
+    </main>
+</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+    <script type="importmap">
+        { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+    </script>
+    <script type="module" src="./js/gallery-test.js"></script>
+</body>
+</html>

@@ -1,9 +1,11 @@
 /**
  * The field carousel (FIELD-BRIEF.md), on index.html after the statement and on slide-one-test.html.
  * Runs alongside main.js, which loads the setup and the hero. This sets up the carousel and the
- * field, one layer behind all five slides (the fifth is the project menu), and the choreography
+ * field, one layer behind all four slides, and the choreography
  * that moves the field between its keyframes as the carousel is scrolled (field-choreo.js).
- * Does nothing where the page has no .statement-carousel.
+ * Does nothing where the page has no .statement-carousel. On index, the project gallery follows the
+ * carousel (2026-12-02, in place of the project menu, which was its fifth slide; slide-one-test.html
+ * still has the menu).
  */
 
 import { init as initCarousel, TRIGGER_AT } from './modules/statement-carousel.js';
@@ -14,6 +16,7 @@ import { createCarouselStatement } from './modules/carousel-statement.js';
 import { createMenuTransition } from './modules/menu-transition.js';
 import { createMenuToPage } from './modules/menu-to-page.js';
 import { createMenuWipe } from './modules/menu-wipe.js';
+import { init as initGallery } from './modules/project-gallery.js';
 import './modules/page-exit-timeline.js'; // the Portfolio transition on the effects timeline
 import { gsap, ScrollTrigger } from './core/setup.js';
 
@@ -53,7 +56,8 @@ const carousel = initCarousel({
   onState: (state) => {
     statement?.state(state);
     const { started, index } = state;
-    const onMenu = started && index === slides - 1;
+    // The menu slide, where a page still has one (slide-one-test.html).
+    const onMenu = Boolean(menu) && started && index === slides - 1;
     section?.classList.toggle('is-menu', onMenu);
     menu?.show(onMenu);
     field?.hideLines(onMenu); // no lines behind the project menu (Jesse); the glyphs can still show
@@ -84,9 +88,13 @@ if (field) {
 // hold; a refresh measures with the lift off, so the pin starts at its layout place.
 if (section) ScrollTrigger.refresh();
 
-// The header's Portfolio: the dissolve wipes the screen to black and the page moves to the menu
-// (menu-wipe.js; not on the menu itself, and a case study over the index closes as usual).
-if (section && document.querySelector('.statement')) createMenuWipe({ carousel, section, menu });
+// The project gallery, after the carousel (index).
+const gallery = document.querySelector('[data-project-gallery]');
+initGallery(gallery);
+
+// The header's Portfolio: the screen fades to black and the page moves to the gallery (or the menu
+// where a page still has one; menu-wipe.js; a case study over the index closes as usual).
+if (section && document.querySelector('.statement')) createMenuWipe({ carousel, section, menu, gallery });
 
 /* Local-only control panel and timeline (gitignored). Where the file doesn't exist, the failed
    import is ignored and the page has the field and its keyframes alone. */

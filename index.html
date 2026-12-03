@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="./css/statement.css">
     <link rel="stylesheet" href="./css/statement-carousel.css">
     <link rel="stylesheet" href="./css/project-menu.css">
+    <link rel="stylesheet" href="./css/project-gallery.css">
     <link rel="stylesheet" href="./css/nav.css">
     <link rel="stylesheet" href="./css/preloader.css">
     <link rel="stylesheet" href="./css/cursor.css">
@@ -119,10 +120,11 @@
 
     <!-- The statement section: the cover that rises over the hero (hero-video.js's hold crawl,
          release and covered check, cover-dissolve.js's band on its top edge, the glide back to the
-         top). It holds the field carousel: the statement as a pinned carousel, then the project menu. -->
+         top). It holds the field carousel (the statement as a pinned carousel), then the project
+         gallery (2026-12-02, in place of the project menu, which was the carousel's fifth slide). -->
     <section class="statement">
     <div class="statement-carousel" aria-label="Statement">
-        <!-- The field (FIELD-BRIEF.md, js/field-scene.js): one layer behind all five slides -->
+        <!-- The field (FIELD-BRIEF.md, js/field-scene.js): one layer behind all four slides -->
         <div class="statement-carousel__field" aria-hidden="true"></div>
         <!-- Slides 1 to 4 carry the statement's text between them (the layer after the slides). -->
         <div class="statement-carousel__slide">
@@ -137,47 +139,8 @@
         <div class="statement-carousel__slide">
             <!-- <span class="statement-carousel__label">Slide 4</span> -->
         </div>
-        <!-- The project menu: the carousel's last slide, so the field carries on behind it (project-menu.js).
-             Hovering an entry redraws its data-bg picture in the field and unfolds its tags and descriptor. -->
-        <div class="statement-carousel__slide statement-carousel__slide--menu">
-            <nav class="project-menu" aria-label="Projects">
-                <ol class="project-menu__list">
-                    <li><a class="project-menu__item" href="./ohio-ds.html" data-variant="1"
-                        data-img="./assets/images/projects/ohio-design-system/card.webp"
-                        data-bg="./assets/images/projects/ohio-design-system/bg.webp"
-                        data-tags="Design system, Storybook, WCAG 2.2"
-                        data-desc="The standard that hundreds of state department websites and internal applications follow">State of Ohio Design System</a></li>
-                    <li><a class="project-menu__item" data-soon data-variant="2"
-                        data-tags="Product redesign, Accessibility, Section 508"
-                        data-desc="A year-long redesign of the state's identity platform, for citizens and state staff">OHID</a></li>
-                    <li><a class="project-menu__item" href="./spoek.html" data-variant="3"
-                        data-img="./assets/images/projects/spoek/card.webp"
-                        data-bg="./assets/images/projects/spoek/bg.webp"
-                        data-tags="Component library, Front-end, AI-assisted workflow"
-                        data-desc="The component library for xStreamSoft's identity and access product, designed and built by hand">Spoek</a></li>
-                    <li><a class="project-menu__item" data-soon data-variant="1"
-                        data-tags="To come"
-                        data-desc="Descriptor to come">Arc</a></li>
-                    <li><a class="project-menu__item" href="./xstreamsoft.html" data-variant="2"
-                        data-img="./assets/images/projects/xstreamsoft/card.webp"
-                        data-bg="./assets/images/projects/xstreamsoft/bg.webp"
-                        data-tags="Branding, Logo design, Style guide"
-                        data-desc="Logo, brand strategy and style guide for a software company">xStreamSoft</a></li>
-                    <li><a class="project-menu__item" href="./nationwide.html" data-variant="3" data-fit="contain"
-                        data-img="./assets/images/projects/nationwide/card.webp"
-                        data-bg="./assets/images/projects/nationwide/bg.webp"
-                        data-tags="Visual design, Illustration, Web design"
-                        data-desc="The UX visual designer for Nationwide Financial">Nationwide Financial</a></li>
-                    <li><a class="project-menu__item" href="./national-vision.html" data-variant="1"
-                        data-img="./assets/images/projects/ac-lens/card.webp"
-                        data-bg="./assets/images/projects/ac-lens/bg.webp"
-                        data-tags="eCommerce, UX research, Front-end"
-                        data-desc="UX/UI design and front-end build for five eCommerce storefronts, including Walmart Contacts">National Vision</a></li>
-                </ol>
-            </nav>
-        </div>
         <!-- The statement's text (carousel-statement.js): one layer over slides 1 to 4, so the lines
-             build up; each line fills with its slide's bar, and the text wipes away for the menu. -->
+             build up; each line fills with its slide's bar. -->
         <div class="statement-carousel__text-layer">
             <h2 class="statement-carousel__text" aria-label="Make the complex feel simple, the functional feel intuitive, and the ordinary feel exceptional. AI-Ready Design.">
                 <span aria-hidden="true">
@@ -193,6 +156,71 @@
         </div>
         <div class="statement-carousel__progress" aria-hidden="true"></div>
     </div>
+    <!-- The project gallery (js/modules/project-gallery.js; Arc import 4): the projects' pictures
+         building in through a pixel shader as they scroll into view. Where Portfolio lands. -->
+    <section class="project-gallery" data-project-gallery aria-label="Projects">
+        <div class="project-gallery__grid">
+            <h2 class="project-gallery__title" data-text-animation data-text-animation-split data-text-animation-in-duration="0.5" data-text-animation-in-delay="0.4">Portfolio</h2>
+            <a class="project-gallery__item" href="./ohio-ds.html">
+                <img src="./assets/images/projects/ohio-design-system/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">01</span>
+                    <span class="project-gallery__name">State of Ohio Design System</span>
+                </p>
+                <p class="project-gallery__tags">Design system, Storybook, WCAG 2.2</p>
+            </a>
+            <div class="project-gallery__item" data-soon>
+                <img alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">02</span>
+                    <span class="project-gallery__name">OHID</span>
+                    <span class="project-gallery__soon">Coming soon</span>
+                </p>
+                <p class="project-gallery__tags">Product redesign, Accessibility, Section 508</p>
+            </div>
+            <a class="project-gallery__item" href="./spoek.html">
+                <img src="./assets/images/projects/spoek/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">03</span>
+                    <span class="project-gallery__name">Spoek</span>
+                </p>
+                <p class="project-gallery__tags">Component library, Front-end, AI-assisted workflow</p>
+            </a>
+            <div class="project-gallery__item" data-soon>
+                <img alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">04</span>
+                    <span class="project-gallery__name">Arc</span>
+                    <span class="project-gallery__soon">Coming soon</span>
+                </p>
+                <p class="project-gallery__tags">To come</p>
+            </div>
+            <a class="project-gallery__item" href="./xstreamsoft.html">
+                <img src="./assets/images/projects/xstreamsoft/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">05</span>
+                    <span class="project-gallery__name">xStreamSoft</span>
+                </p>
+                <p class="project-gallery__tags">Branding, Logo design, Style guide</p>
+            </a>
+            <a class="project-gallery__item" href="./nationwide.html">
+                <img src="./assets/images/projects/nationwide/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">06</span>
+                    <span class="project-gallery__name">Nationwide Financial</span>
+                </p>
+                <p class="project-gallery__tags">Visual design, Illustration, Web design</p>
+            </a>
+            <a class="project-gallery__item" href="./national-vision.html">
+                <img src="./assets/images/projects/ac-lens/bg.webp" alt="">
+                <p class="project-gallery__caption">
+                    <span class="project-gallery__index">07</span>
+                    <span class="project-gallery__name">National Vision</span>
+                </p>
+                <p class="project-gallery__tags">eCommerce, UX research, Front-end</p>
+            </a>
+        </div>
+    </section>
     </section>
 </div>
 

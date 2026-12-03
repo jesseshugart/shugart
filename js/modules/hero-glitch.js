@@ -40,6 +40,7 @@
 
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { observeHero } from '../core/hero-visibility.js';
+import { heroPixelRatio, onRenderScale, setRenderScale } from '../core/render-scale.js';
 import { site, onSitePause } from '../core/site.js';
 import { trail } from './fluid-cursor.js';
 import { gsap, reducedMotion } from '../core/setup.js';
@@ -192,7 +193,8 @@ export const STACK_SLOPE_SCALE = 5.323; // from build_stack_grid.py's run
    the backdrop's color extends. canvas: the layer's canvas (its pixel size and css height);
    paneWidth, paneHeight: the picture in the video's pixels. Returns { scale, cover }: device px
    per video px, and the share of the pane the canvas spans across and down (over 1 past it). */
-export const HERO_MAX_HEIGHT = 1080;
+// From --hero-cap in hero.css (the one place to change it); 1080 if it isn't set.
+export const HERO_MAX_HEIGHT = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hero-cap')) || 1080;
 /* What shows past the picture once it stops growing: the page (every hero layer is cut to the
    picture) or the backdrop's edge extended. */
 export const HERO_SIDES = ['page', 'extend'];
@@ -224,8 +226,9 @@ vec2 stackUv(vec2 v, float pane, float edge) {
 }
 `;
 // STACK_VERSION goes on the address so browsers fetch a rebuilt file of the same name instead of
-// a cached one; raise it whenever the file is rebuilt (7: slopes baked from unclipped depth).
-const STACK_VERSION = 7;
+// a cached one; raise it whenever the file is rebuilt (7: slopes baked from unclipped depth;
+// 8: re-encoded for size, a keyframe every 6 frames at CRF 23, 9 MB from 41; v7 kept beside it).
+const STACK_VERSION = 8;
 const STACK_SRC = `./assets/video/gaze-final/${STACK_FILE}?v=${STACK_VERSION}`;
 
 /* Visor stage tuning views: the finished picture, or one of the stacked file's layers. */
@@ -310,7 +313,8 @@ export const params = {
   gradeOut: 0.38, // Levels output white: the brightest the picture gets
   // Background: everything outside her and the visor (not the subject matte, not the glass).
   // Applied after the black and white grade; Backdrop above is its brightness.
-  heroSides: 'page', // one of HERO_SIDES
+  renderScale: 1, // the most device px per css px the hero's canvases draw at (core/render-scale.js): 1 skips a 2x screen's extra pixels, which the footage can't fill; 2 the earlier
+  heroSides: 'extend', // one of HERO_SIDES (2026-12-02, Jesse: the backdrop extended to the window's edges)
   bgOn: true,
   bgContrast: 1, // contrast around Pivot (1 unchanged)
   bgPivot: 0.18, // the grey level contrast turns around
@@ -5668,13 +5672,17 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const resize = () => {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
-    pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    pixelRatio = heroPixelRatio(MAX_PIXEL_RATIO);
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
     gl.viewport(0, 0, canvas.width, canvas.height);
     if (hasFrame) draw();
   };
   new ResizeObserver(resize).observe(container);
+  onRenderScale(resize);
+  // The render scale is a setting here (panel, Save); every hero layer reads it from core.
+  setRenderScale(params.renderScale);
+  gsap.ticker.add(() => setRenderScale(params.renderScale));
   resize();
 
   let visible = true;

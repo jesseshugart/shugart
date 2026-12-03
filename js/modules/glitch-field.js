@@ -21,6 +21,7 @@
 
 import { startProgram, deferRenderer } from '../core/gl-programs.js';
 import { observeHero } from '../core/hero-visibility.js';
+import { heroPixelRatio } from '../core/render-scale.js';
 import { gsap } from '../core/setup.js';
 import { driveLevel, STACK_FILE, stackPane, heroFit, params as glitch } from './hero-glitch.js';
 import { MASK_SHAPE_GLSL, createMaskShaper, maskTarget } from './mask-shape.js';
@@ -347,7 +348,7 @@ function buildFieldRenderer(canvas, gl, matte, cellProgram, screenProgram) {
   function fit(settings) {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return false;
-    pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    pixelRatio = heroPixelRatio(MAX_PIXEL_RATIO);
     const w = Math.round(width * pixelRatio);
     const h = Math.round(height * pixelRatio);
     if (canvas.width !== w || canvas.height !== h) {

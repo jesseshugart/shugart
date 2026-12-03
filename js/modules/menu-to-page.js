@@ -68,7 +68,9 @@ export const TIMING = {
 const BLACK = '#0b0b0b'; // the menu's background (the statement section's)
 
 export function createMenuToPage({ menu }) {
-  if (!menu) return null;
+  // Without the menu (index since 2026-12-02: the project gallery replaced it) the transition is
+  // still registered, for the resume and for the gallery's projects, which open as the resume does
+  // (fade in, and back to where they were) until the gallery's own click is built (step 3).
   let openedFromMenu = true; // the page showing was opened by a menu entry (its titles folded away)
 
   async function leave({ link, main, layer, enter }) {
@@ -83,7 +85,7 @@ export function createMenuToPage({ menu }) {
 
     // From anywhere but the menu (the header's "2026 resume"): no titles to fold; the page fades in
     // over the index (its black from the menu's), then its entrance plays.
-    openedFromMenu = Boolean(link?.classList.contains('project-menu__item'));
+    openedFromMenu = Boolean(menu && link?.classList.contains('project-menu__item'));
     if (!openedFromMenu) {
       await ready;
       await gsap.to(layer, { opacity: 1, duration: reducedMotion ? 0.3 : TIMING.fadeIn, ease: TIMING.fadeInEase });
@@ -141,7 +143,7 @@ export function createMenuToPage({ menu }) {
       const veil = await playExit(layer, getComputedStyle(main).backgroundColor);
       layer.style.opacity = '0';
       veil.remove();
-      menu.back();
+      menu?.back();
       return;
     }
     // The logo (2026-11-30, Jesse): the same transition, landing at the top of the index: under the
@@ -167,7 +169,7 @@ export function createMenuToPage({ menu }) {
       ease: TIMING.fadeEase,
     });
     layer.style.opacity = '0';
-    menu.back();
+    menu?.back();
   }
 
   const value = {
@@ -176,7 +178,9 @@ export function createMenuToPage({ menu }) {
         && !link.hasAttribute('data-soon')
         && link.closest('.statement-carousel')?.classList.contains('is-menu'))
       // The header's "2026 resume", from anywhere on the index.
-      || link.classList.contains('nav-resume'),
+      || link.classList.contains('nav-resume')
+      // A project in the gallery (opens as the resume does, for now).
+      || Boolean(link.closest('[data-project-gallery]') && !link.hasAttribute('data-soon')),
     ),
     leave,
     back,

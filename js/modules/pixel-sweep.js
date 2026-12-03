@@ -25,6 +25,7 @@ import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { gsap } from '../core/setup.js';
 import { createChase } from '../core/chase.js';
 import { observeHero } from '../core/hero-visibility.js';
+import { heroPixelRatio } from '../core/render-scale.js';
 import { STACK_FILE, STACK_GLSL, stackPane, heroFit } from './hero-glitch.js';
 import { heroHold, heroReturn } from './hero-video.js';
 
@@ -352,7 +353,7 @@ function build({ container, video, canvas, gl, program, state }) {
   const draw = (time) => {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height || !video.videoWidth) return;
-    const ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    const ratio = heroPixelRatio(MAX_PIXEL_RATIO);
     const w = Math.round(width * ratio);
     const h = Math.round(height * ratio);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }

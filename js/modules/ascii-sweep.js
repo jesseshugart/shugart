@@ -146,6 +146,9 @@ export function init() {
   if (heroBox) observeHero(heroBox, (shown) => { heroShown = shown; });
   const readExtent = () => {
     if (!heroShown) return;
+    // Only while the sweep runs or is about to (the hold, her turn, its front still on screen): at
+    // rest on the hero this read ran on every new frame for nothing (2026-12-02, about 9 ms each).
+    if (params.on !== true || !(hold.progress > 0 || heroTurn.active || sweep.on)) return;
     const channel = MASK_CHANNELS[currentMask()];
     if (channel === undefined || !video || !copyContext || !video.currentSrc.includes(STACK_FILE)) { extent = null; return; }
     if (video.readyState < 2 || video.seeking) return;

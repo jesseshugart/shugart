@@ -2,6 +2,14 @@
    Hero
    ========================================================================== */
 
+/* The picture's height cap: the one place to change it (2026-12-02, Jesse: trying 720 for
+   performance; it was 1080). hero-glitch.js reads it (HERO_MAX_HEIGHT). The picture is 1600 x 720
+   in shape, so its width stops at the cap times 20 / 9 (1600 at 720, 2400 at 1080). */
+:root {
+  --hero-cap: 720px;
+  --hero-cap-w: calc(var(--hero-cap) * 20 / 9);
+}
+
 .landing-container,
 .hero-front {
   /* The hero is the picture (the video and every canvas fill it): its height comes from the
@@ -10,7 +18,7 @@
      (HERO_MAX_HEIGHT in hero-glitch.js; wider windows show the page beside it). The side lines'
      layer (.hero-front: scroll indicator, side lines) has the same box and measures, so they stay
      where they were. */
-  --hero-picture: clamp(720px, 45vw, 1080px);
+  --hero-picture: clamp(min(720px, var(--hero-cap)), 45vw, var(--hero-cap));
   height: var(--hero-picture);
   /* The composition scales with the picture: --u is one design pixel, against a 1920 x 1080
      picture, by whichever side is tighter, never above 1 (the picture stops growing at 1080 tall
@@ -23,10 +31,10 @@
   --u-ui: max(var(--u), 0.6px);
   /* How far the video container's box stops above the hero's bottom (0 until the window is
      taller than the picture's cap), so the lines and the indicator stay with the picture. */
-  --hero-below: calc(100cqh - min(100cqh, 1080px));
+  --hero-below: calc(100cqh - min(100cqh, var(--hero-cap)));
   /* The foreground's frame: the picture's width, which stops at 2400 (1080 tall at 45vw) and
      is centred past it, so the lines and text never go past the picture's edges. */
-  --hero-frame: min(100cqw, 2400px);
+  --hero-frame: min(100cqw, var(--hero-cap-w));
   --hero-side: calc((100cqw - var(--hero-frame)) / 2);
 }
 
@@ -55,7 +63,7 @@
   /* Pinned to the top and never taller than the picture's cap (HERO_MAX_HEIGHT in
      hero-glitch.js, 1080), so on a tall window the picture starts at the top edge, not centred. */
   bottom: auto;
-  height: min(100%, 1080px);
+  height: min(100%, var(--hero-cap));
 }
 
 
@@ -86,8 +94,8 @@ h1.intro-title {
     justify-content: flex-end;
     /* The picture's box (the video container's height), so on a window taller than the
        picture's cap the title stays on the picture. */
-    height: min(100%, 1080px);
-    max-width: 2400px; /* the picture's width (--hero-frame) */
+    height: min(100%, var(--hero-cap));
+    max-width: var(--hero-cap-w); /* the picture's width (--hero-frame) */
     margin-inline: auto;
     padding-bottom: calc(150 * var(--u));
     /* Above the picture and every layer on it (the ASCII sweep included), with the scroll

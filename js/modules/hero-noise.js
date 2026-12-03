@@ -30,9 +30,10 @@
 
 import { startProgram, whenProgramsDone } from '../core/gl-programs.js';
 import { observeHero } from '../core/hero-visibility.js';
+import { heroPixelRatio, onRenderScale } from '../core/render-scale.js';
 import { gsap, MOTION } from '../core/setup.js';
 import { parseTimecode } from './hero-video.js';
-import { STACK_FILE, stackPane, heroFit } from './hero-glitch.js';
+import { STACK_FILE, STACK_GLSL, stackPane, heroFit } from './hero-glitch.js';
 
 /* The effect groups that have a time-range set, and the values each one swaps. */
 export const RANGES = {
@@ -112,11 +113,11 @@ const fragmentSource = `
   uniform float uBandHeight;
   uniform float uShift;
   uniform float uBurst;
-  uniform sampler2D uDepth; // left half the depth pane, right half the mattes pane (small copies)
+  uniform sampler2D uDepth; // the stacked file's whole frame (flipped on upload, as the hero's); panes through stackUv()
   uniform vec2 uCover; // the share of the pane the canvas shows (as the hero canvas)
   uniform vec4 uDepthMap; // on, near, far, floor
   uniform vec2 uDepthRange; // from, to
-
+${STACK_GLSL}
   // Hash without sine, stable across GPUs.
   float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -144,11 +145,12 @@ const fragmentSource = `
     float edge = clamp(length(uv - 0.5) * 1.414, 0.0, 1.0);
     float amount = uStrength * mix(1.0, edge * edge * 2.0, uVignette);
 
-    // Depth: grain strength by how near this point is (uv runs top down, as the copy does).
+    // Depth: grain strength by how near this point is (uv runs top down; stackUv wants y up).
     if (uDepthMap.x > 0.5) {
       vec2 p = clamp((uv - 0.5) * uCover + 0.5, 0.002, 0.998);
-      float depth = texture2D(uDepth, vec2(p.x * 0.5, p.y)).g;
-      float subject = texture2D(uDepth, vec2(0.5 + p.x * 0.5, p.y)).r;
+      vec2 q = vec2(p.x, 1.0 - p.y);
+      float depth = texture2D(uDepth, stackUv(q, 2.0, 0.001)).g;
+      float subject = texture2D(uDepth, stackUv(q, 1.0, 0.001)).r;
       depth = mix(0.0, max(depth, uDepthMap.w), subject);
       amount *= mix(uDepthMap.z, uDepthMap.y, smoothstep(uDepthRange.x, max(uDepthRange.y, uDepthRange.x + 0.001), depth));
     }
@@ -224,14 +226,10 @@ function build({ container, canvas, gl, program }) {
   const video = document.querySelector('#myVideo');
   let pixelRatio = 1;
 
-  // Depth: small copies of the stacked file's depth and mattes panes, side by side, made in a 2D
-  // canvas each time the video shows a new frame and uploaded to texture unit 0.
-  const COPY_W = 400;
-  const COPY_H = 180;
-  const copy = document.createElement('canvas');
-  copy.width = COPY_W * 2;
-  copy.height = COPY_H;
-  const copyContext = copy.getContext('2d');
+  // Depth: the stacked file's frame uploaded to texture unit 0 each time the video shows a new
+  // frame, its depth and mattes panes read in the shader (2026-12-02: this was two drawImage copies
+  // through a 2D canvas, about 9 ms of the main thread per frame, the hero's worst stutter; a
+  // WebGL upload from the video takes about 0.1 ms).
   const depthTexture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, depthTexture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -245,12 +243,11 @@ function build({ container, canvas, gl, program }) {
   const stacked = () => video && video.currentSrc.includes(STACK_FILE);
   const copyDepth = () => {
     if (!stacked() || video.readyState < 2 || video.seeking || video.currentTime === copiedTime) return;
-    const depth = stackPane(video, 2);
-    const mattes = stackPane(video, 1);
-    copyContext.drawImage(video, depth.x, depth.y, depth.width, depth.height, 0, 0, COPY_W, COPY_H);
-    copyContext.drawImage(video, mattes.x, mattes.y, mattes.width, mattes.height, COPY_W, 0, COPY_W, COPY_H);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, depthTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, copy);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     copiedTime = video.currentTime;
     hasDepth = true;
   };
@@ -321,7 +318,7 @@ function build({ container, canvas, gl, program }) {
   const resize = () => {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
-    pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    pixelRatio = heroPixelRatio(MAX_PIXEL_RATIO);
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -329,6 +326,7 @@ function build({ container, canvas, gl, program }) {
   };
 
   new ResizeObserver(resize).observe(container);
+  onRenderScale(resize);
   resize();
 
   let visible = true;

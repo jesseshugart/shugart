@@ -18,6 +18,10 @@
  *
  * While the menu is showing the link is disabled (aria-disabled, no hover underline, default
  * cursor; nav.css), since there's nowhere to go.
+ *
+ * On index the project gallery replaced the menu (2026-12-02): given `gallery`, Portfolio lands on
+ * the gallery's top (its heading under the header) and is disabled while the gallery fills the
+ * screen.
  */
 
 import { gsap, ScrollTrigger, lenis, reducedMotion } from '../core/setup.js';
@@ -56,7 +60,7 @@ function whenSmooth({ count = 6, under = 22, maxWait = 2 } = {}) {
   });
 }
 
-export function createMenuWipe({ carousel, section, menu }) {
+export function createMenuWipe({ carousel, section, menu, gallery = null }) {
   const button = document.querySelector('.nav-portfolio');
   if (!button || !carousel || !section) return null;
 
@@ -70,8 +74,18 @@ export function createMenuWipe({ carousel, section, menu }) {
   document.body.append(veil);
   let busy = false;
 
-  // The page's place on the menu: the carousel's pin, just before its end.
+  // An element's place on the page from its layout (offsets), not its box on screen: near the top
+  // the black section is still lifted by the hero's hold (a transform, hero-video.js), which put
+  // the box a screen height higher than where the gallery is once the page is there.
+  function layoutTop(el) {
+    let y = 0;
+    for (let node = el; node; node = node.offsetParent) y += node.offsetTop;
+    return y;
+  }
+
+  // Where Portfolio lands: the gallery's top, or the menu (the carousel's pin, just before its end).
   function toMenu() {
+    if (gallery) return jumpTo(Math.max(0, layoutTop(gallery)));
     const range = carousel.range?.();
     if (!range) return;
     jumpTo(Math.max(0, range.end - 10));
@@ -113,13 +127,27 @@ export function createMenuWipe({ carousel, section, menu }) {
 
   // Disabled while the menu shows, not while a case study is open over it (the link reads Back
   // there, and the router takes it; the layer opening or closing switches the scroller).
+  // In the gallery: its top at or above the top of the screen, its end still below the middle.
+  const inGallery = () => {
+    if (!gallery) return false;
+    const box = gallery.getBoundingClientRect();
+    return box.top <= 10 && box.bottom > window.innerHeight / 2;
+  };
+  const onMenuNow = () => section.classList.contains('is-menu') || inGallery();
   const markDisabled = () => {
-    const onMenu = section.classList.contains('is-menu') && !document.querySelector('.page-layer');
+    const onMenu = onMenuNow() && !document.querySelector('.page-layer');
     if (onMenu) button.setAttribute('aria-disabled', 'true');
     else button.removeAttribute('aria-disabled');
   };
   new MutationObserver(markDisabled).observe(section, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('site:scroller', () => requestAnimationFrame(markDisabled)); // after the layer is added or removed
+  if (gallery) {
+    let was = null;
+    gsap.ticker.add(() => {
+      const now = inGallery();
+      if (now !== was) { was = now; markDisabled(); }
+    });
+  }
   markDisabled();
 
   // Arriving from a case study loaded on its own (index.html#menu): the page starts black under the
@@ -138,7 +166,7 @@ export function createMenuWipe({ carousel, section, menu }) {
     // A case study open over the index: the router takes it back to the menu.
     if (document.querySelector('.page-layer')) return;
     event.preventDefault();
-    if (busy || section.classList.contains('is-menu')) return;
+    if (busy || onMenuNow()) return;
     play();
   });
 

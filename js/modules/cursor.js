@@ -27,7 +27,7 @@ const TOUCH_EASE = 'power3.out';
    #rrggbbaa (the last two digits the opacity). */
 export const params = {
   touchOn: true, // the touch look at all (off: the circle stays as it is on her face)
-  touchSize: 81, // the circle's size on her face, px (50 normally)
+  touchSize: 57, // the circle's size on her face, px (50 normally; 81 until 2026-12-02, Jesse: 30% smaller across her whole face)
   touchDot: 0.04, // the white dot's opacity (it still shrinks while trailing, a circle inside the circle)
   touchDuration: 0.8, // seconds to ease in and out
   touchPreview: false, // show the touch look everywhere, for tuning (leave off)
@@ -179,7 +179,7 @@ export function init() {
     // Back to normal, the inline size is cleared so the stylesheet's sizes (the hover modes) apply again.
     gsap.to(circle, { width: size, height: size, ...ease, onComplete: on ? undefined : () => gsap.set(circle, { clearProps: 'width,height' }) });
     gsap.to(dot, { opacity: on ? params.touchDot : 1, ...ease });
-    gsap.to(lens, { opacity: on ? 1 : 0, scale: on ? 1 : 50 / params.touchSize, ...ease });
+    gsap.to(lens, { opacity: on ? 1 : 0, scale: (on ? size : 50) / params.touchSize, ...ease });
   };
   // Preview shows the look everywhere, except in a hover mode or with the pointer out of the window.
   const applyTouch = (force = false) => setTouch(params.touchOn !== false && (wanted || params.touchPreview) && !circle.dataset.mode && !left, force);
