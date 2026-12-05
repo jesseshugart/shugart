@@ -225,19 +225,6 @@ export const DEFAULTS = {
   carouselSlide: 3,     // screen heights of scrolling per slide
   carouselWipe: 1,      // seconds a slide change takes
   carouselWipeEase: 'power4.inOut',
-  // The project menu's scrim (2026-11-30, Jesse): the gradient that darkens behind the titles while a
-  // project is hovered (.project-menu__scrim), applied by field-scene.js. Kept with the field's
-  // settings so the Field panel can tune and save it; the field doesn't read these. Not keyframed.
-  // Three stops along scrimAngle (CSS degrees, 90 left to right): scrimAlpha1 at 0, scrimAlpha2 at
-  // scrimMidAt %, clear (0) from scrimEndAt %; scrimFade seconds to fade in and out on hover.
-  scrimOn: true,
-  scrimColor: '#0b0b0b',
-  scrimAngle: 90,
-  scrimAlpha1: 0.85,
-  scrimAlpha2: 0.6,
-  scrimMidAt: 45,
-  scrimEndAt: 75,
-  scrimFade: 0.6,
   // The carousel's background (Jesse): the canvas, behind every slide, cleared to this colour at
   // this opacity (0: transparent, the statement section's black shows through). Keyframeable, so
   // it can change from slide to slide; not faded by `opacity`.
@@ -290,8 +277,7 @@ export const GRADIENT_SPACES = ['srgb', 'linear', 'oklab'];
 
 /* Controls that stay the same for the whole scene and aren't part of keyframes: how dashes
    move, and the cursor. */
-export const GLOBAL_KEYS = ['linesOn', 'response', 'bounce', 'ripple', 'cursorOn', 'cursorFollow', 'cursorMomentum', 'cursorBoost', 'carouselSlide', 'carouselWipe', 'carouselWipeEase',
-  'scrimOn', 'scrimColor', 'scrimAngle', 'scrimAlpha1', 'scrimAlpha2', 'scrimMidAt', 'scrimEndAt', 'scrimFade'];
+export const GLOBAL_KEYS = ['linesOn', 'response', 'bounce', 'ripple', 'cursorOn', 'cursorFollow', 'cursorMomentum', 'cursorBoost', 'carouselSlide', 'carouselWipe', 'carouselWipeEase'];
 
 export const BEHAVIORS = ['fan', 'mirror', 'swirl'];
 

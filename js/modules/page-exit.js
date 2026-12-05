@@ -3,8 +3,9 @@
  *
  * Clicking the header's Portfolio in a case study opened over the index covers the screen in the
  * case study's own background colour, rising from the bottom, until every element is hidden;
- * then the covered screen fades to the menu's black (menu-to-page.js then hides the layer and the
- * titles unfold). Two looks (`mode`):
+ * then the covered screen fades to black (page-fade.js then hides the layer; the project menu whose
+ * titles unfolded here was retired 2026-12-02, and pages opened from the project gallery go back
+ * by the gallery's own way back instead). Two looks (`mode`):
  *   wipe      the cover dissolve's band (cover-dissolve.js drawBand) travelling straight up the
  *             screen, solid colour below it
  *   dissolve  no edge: the screen breaks into character cells switching on at random, more and

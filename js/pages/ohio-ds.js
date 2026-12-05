@@ -22,7 +22,7 @@
  *   horizontal parallax inside the frames was tried and taken out, Jesse: an effect from Arc to
  *   come instead.)
  * - The ending: the next project's picture grows to fill the screen (modules/next-project.js).
- * - Leaving (the menu transition's way back, menu-to-page.js): the page's content fades out
+ * - Leaving (the way back: the gallery's, or page-fade.js's): the page's content fades out
  *   (0.5 s power2.in).
  */
 

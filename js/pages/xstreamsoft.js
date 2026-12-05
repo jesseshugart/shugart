@@ -14,7 +14,7 @@
  *   up from lying flat (0.8 s power4.out, spread over 1 s with power2.inOut) and the [ Scroll ]
  *   tag fades in. (The old page ran the markers from 0.5 s, before the text.)
  * - The [ Scroll ] tag rides along the timeline with the strip.
- * - Leaving (the menu transition's way back, menu-to-page.js) mirrors the entrance: everything
+ * - Leaving (the way back: the gallery's, or page-fade.js's) mirrors the entrance: everything
  *   else goes first (the markers lie back down from the right end, 0.5 s power3.in spread over
  *   0.4 s, the tag fades), then the panels showing fade out (0.5 s power2.in from 0.3 s).
  */

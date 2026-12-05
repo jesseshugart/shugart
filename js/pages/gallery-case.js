@@ -9,9 +9,16 @@
  *   TEXT_AT the title's lines, the role, the description and credits by line, and Scroll down rise
  *   from masks (1.5 s expo.out, 0.07 s apart, the reference's), the button's ring draws round
  *   (1.6 s power4.inOut) and its arrow drops in.
+ * - A picture marked data-scroll-shade gets a shade over it, behind the text (.glc__shade): a
+ *   gradient rising from below the picture as the page scrolls (yPercent SHADE_FROM to SHADE_TO of
+ *   its own height, scrubbed over SHADE of the screen's height of scroll; 2026-12-02, Jesse: the
+ *   text growing more legible as the page scrolls down, rising from below).
  * - Scrolling, the picture drifts down against the page (DRIFT of the screen's height by the time
  *   it has gone), and the line along the left edge fills with the page's progress.
- * - Scroll down (the label or the round button) glides to the first image, its top at TOP.
+ * - Scroll down (the label or the round button) glides to the first image, its top at TOP (or to
+ *   an element marked data-scroll-target, as the project's details heading the images).
+ * - Text marked data-reveal-lines (below the opening screen: the details heading the images)
+ *   rises from its masks line by line as its section comes into view, as the opening text does.
  * - The ending is the next project (next-project.js).
  * - Leaving (Back with the browser): the page's content fades out (0.5 s power2.in).
  * Reduced motion: everything shows at once, no drift.
@@ -39,6 +46,9 @@ const PICTURE = { duration: 1.29, ease: 'handoff', from: 100, image: -50 }; // y
 const TEXT_AT = 0.45; // seconds into the picture's rise that the text starts
 const RISE = { duration: 1.5, ease: 'expo.out', stagger: 0.07 };
 const RING = { duration: 1.6, ease: 'power4.inOut' };
+const SHADE = 0.7; // share of the screen's height of scroll over which the shade rises
+const SHADE_FROM = 50; // yPercent: the shade (twice the picture's height) just below the picture
+const SHADE_TO = -45; // and where it ends: its top 90% of the picture's height above the picture, so the picture shows the shade from 45% to 95% (its darkest stops at the bottom)
 const DRIFT = 0.3; // share of the screen's height the picture drifts by as the opening screen leaves
 const SCROLL_TO = { duration: 1.2 }; // seconds, Scroll down's glide
 const TOP = 104; // px from the screen's top: the minimap's hold, and where a chosen image lands (below the header)
@@ -68,7 +78,12 @@ function mountMinimap(main, gallery, scroller) {
     const img = shot.querySelector('img');
     if (img) {
       const copy = document.createElement('img');
-      copy.src = img.currentSrc || img.src;
+      // The small copy in thumbs/ beside the picture (tools/convert-images.mjs makes it), else the
+      // picture itself: drawn at 60 px, nine full-size pictures were most of the page's graphics
+      // work while scrolling.
+      const full = img.currentSrc || img.src;
+      copy.src = full.replace(/\/([^/?#]+)$/, '/thumbs/$1');
+      copy.addEventListener('error', () => { copy.src = full; }, { once: true });
       copy.alt = '';
       copy.decoding = 'async';
       thumb.append(copy);
@@ -169,6 +184,7 @@ function mountMinimap(main, gallery, scroller) {
 
 export function mount(main, { scroller = window, entered = Promise.resolve() } = {}) {
   const splits = [];
+  const revealSplits = [];
   const hero = main.querySelector('.glc__hero');
   const picture = main.querySelector('[data-picture]');
   const image = picture?.querySelector('img');
@@ -191,7 +207,54 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       });
     }
 
+    // The shade over the picture, rising from below with the scroll (in place under reduced motion).
+    if (hero && picture?.hasAttribute('data-scroll-shade')) {
+      const shade = document.createElement('div');
+      shade.className = 'glc__shade';
+      shade.setAttribute('aria-hidden', 'true');
+      picture.append(shade);
+      if (reducedMotion) gsap.set(shade, { yPercent: SHADE_TO });
+      else {
+        gsap.fromTo(shade, { yPercent: SHADE_FROM }, {
+          yPercent: SHADE_TO,
+          ease: 'none',
+          scrollTrigger: { trigger: hero, scroller, start: 'top top', end: () => `+=${window.innerHeight * SHADE}`, scrub: true, invalidateOnRefresh: true },
+        });
+      }
+    }
+
     if (reducedMotion) return;
+
+    // Text further down: its lines rise from their masks as its section comes into view.
+    const reveal = [...main.querySelectorAll('[data-reveal-lines]')];
+    if (reveal.length) {
+      gsap.set(reveal, { visibility: 'hidden' });
+      const sections = [...new Set(reveal.map((el) => el.closest('section') || el))];
+      sections.forEach((section) => {
+        let shown = false;
+        // A frame later: when the page is already past the section, this is called while the
+        // context is still being made, before `ctx` exists.
+        const show = () => requestAnimationFrame(() => ctx.add(() => {
+          if (shown) return;
+          shown = true;
+          const own = reveal.filter((el) => section.contains(el));
+          gsap.set(own, { visibility: 'visible' });
+          const masked = own.flatMap((el) => {
+            const split = SplitText.create(el, { type: 'lines', mask: 'lines' });
+            revealSplits.push(split); // apart from the entrance's, which it reverts when it ends
+            return split.lines;
+          });
+          // Reading order: row by row, left to right.
+          const at = new Map(masked.map((line) => [line, line.getBoundingClientRect()]));
+          masked.sort((x, y) => (Math.round(at.get(x).top) - Math.round(at.get(y).top)) || (at.get(x).left - at.get(y).left));
+          gsap.from(masked, { yPercent: 110, duration: RISE.duration, ease: RISE.ease, stagger: RISE.stagger });
+        }));
+        // Coming into view either way; and at once if the page is already past it (a reload lands
+        // the page where it was, below the section, so it never enters).
+        const trigger = ScrollTrigger.create({ trigger: section, scroller, start: 'top 85%', onEnter: show, onEnterBack: show, onLeave: show });
+        if (trigger.progress > 0) show();
+      });
+    }
 
     // The picture drifting down against the page as the opening screen leaves.
     if (hero && image) {
@@ -238,7 +301,9 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       // Reading order: by place on the page, top to bottom.
       masked.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
       tl.from(masked, { yPercent: 110, duration: RISE.duration, ease: RISE.ease, stagger: RISE.stagger }, TEXT_AT);
-      if (ring) tl.to(ring, { strokeDashoffset: 0, duration: RING.duration, ease: RING.ease }, TEXT_AT);
+      // Once drawn, the dash is cleared: a dashed stroke is drawn as a different (less even) shape,
+      // with a seam where the dash starts.
+      if (ring) tl.to(ring, { strokeDashoffset: 0, duration: RING.duration, ease: RING.ease, onComplete: () => gsap.set(ring, { clearProps: 'strokeDasharray,strokeDashoffset' }) }, TEXT_AT);
       if (arrow) tl.to(arrow, { autoAlpha: 1, y: 0, duration: RISE.duration, ease: RISE.ease }, TEXT_AT + 0.3);
       tl.call(() => splits.forEach((split) => split.revert()));
     }));
@@ -248,12 +313,13 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
   const onScrollDown = (event) => {
     event.preventDefault();
     if (!gallery) return;
+    const target = main.querySelector('[data-scroll-target]') || gallery;
     const lenis = activeScroller.lenis;
     if (lenis) {
-      lenis.scrollTo(gallery, { offset: -TOP, duration: SCROLL_TO.duration, easing: (t) => 1 - Math.pow(1 - t, 4) });
+      lenis.scrollTo(target, { offset: -TOP, duration: SCROLL_TO.duration, easing: (t) => 1 - Math.pow(1 - t, 4) });
     } else {
       const box = scroller === window ? document.scrollingElement : scroller;
-      const top = gallery.getBoundingClientRect().top - (scroller === window ? 0 : scroller.getBoundingClientRect().top) + box.scrollTop;
+      const top = target.getBoundingClientRect().top - (scroller === window ? 0 : scroller.getBoundingClientRect().top) + box.scrollTop;
       box.scrollTo({ top: top - TOP, behavior: reducedMotion ? 'auto' : 'smooth' });
     }
   };
@@ -285,6 +351,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
       removeNext();
       removeMinimap();
       splits.forEach((split) => split.revert());
+      revealSplits.forEach((split) => split.revert());
       ctx.revert();
       gsap.killTweensOf([...main.children]);
     },

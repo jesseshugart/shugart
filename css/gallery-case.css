@@ -21,6 +21,7 @@
   color: var(--glc-text);
   font-family: var(--font-titles);
   font-weight: var(--weight-regular);
+  background: #2d2d2a;
 }
 
 /* The site's bare section rules (base.css) don't apply here. */
@@ -102,7 +103,7 @@
 .glc__scroll {
   position: absolute;
   left: 0;
-  bottom: 0;
+  bottom: 14px; /* centred on the round button beside it: (48 - 20) / 2 */
   font-size: 16px;
   line-height: 20px;
   color: inherit;
@@ -124,6 +125,12 @@
   stroke: currentColor;
   stroke-width: 1;
   overflow: visible;
+  shape-rendering: geometricPrecision;
+}
+/* A little over a pixel (2026-12-04, Jesse: the 1 px ring looked jagged): a 1 px circle on a
+   1x screen steps unevenly between full and half-lit pixels; 1.25 evens out the antialiasing. */
+.glc__scroll-button .glc__ring {
+  stroke-width: 1.25;
 }
 .glc__scroll-button .glc__arrow {
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
@@ -256,3 +263,124 @@
     --glc-margin: 64px;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------
+   The intro variant (.glc--intro; 2026-12-02, Jesse's experiment, ohio-ds-test.html): the text is
+   the case study intro of the earlier pages (ohio-ds.css's .ods__intro: the title at 90 / 88 px, the
+   case study line at 28 px, 400 weight, 1.2 line height, Jesse), one centred block (1200 px at
+   most, Jesse; was the earlier pages' 878) over the
+   lower part of the picture, white on a shade rising from the bottom, instead of the column on
+   the right. Scroll down and the round button stay at the screen's bottom corners. */
+.glc--intro .glc__picture::after {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.4) 0, rgba(0, 0, 0, 0) 180px),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0) 72%);
+}
+.glc--intro .glc__intro {
+  top: auto;
+  left: calc(40 * var(--u));
+  right: calc(40 * var(--u));
+  bottom: calc(40 * var(--u));
+  padding-bottom: calc(110 * var(--u));
+  align-items: center;
+}
+.glc--intro .glc__intro > :not(.glc__scroll):not(.glc__scroll-button) {
+  width: 100%;
+  max-width: 1200px;
+}
+.glc--intro .glc__title {
+  font-size: max(44px, calc(90 * var(--u)));
+  line-height: 0.978; /* 88 / 90 */
+  letter-spacing: 0;
+}
+.glc .glc__subtitle {
+  margin: calc(32 * var(--u)) 0 0;
+  font-size: max(20px, calc(28 * var(--u)));
+  line-height: 1.2;
+  font-weight: var(--weight-regular);
+}
+.glc__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 4.8vw;
+  padding-top: calc(28 * var(--u));
+}
+.glc .glc__detail p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--glc-dim);
+}
+.glc .glc__detail p:first-child {
+  color: var(--glc-text);
+  margin-bottom: 16px;
+  font-weight: var(--weight-semibold);
+}
+
+/* The project's details as the header of the images (.glc__facts, 2026-12-02, Jesse: moved down
+   from the opening screen): the gallery's column, a faint rule beneath, the first image half the
+   usual margin below. */
+.glc section.glc__facts {
+  display: block;
+  width: var(--glc-column);
+  margin: var(--glc-margin) auto 0;
+  padding-bottom: 28px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.glc .glc__facts .glc__details {
+  padding-top: 0;
+}
+.glc section.glc__facts + section.glc__gallery {
+  margin-top: calc(var(--glc-margin) / 2);
+}
+
+/* A wider column (.glc--wide; 2026-12-02, Jesse, ohio-ds-test.html: room for the four details on
+   one row): the details and the images at 75% of the window, 1200 px at most (the reference's
+   52.9vw otherwise). The details spread across it and don't wrap. */
+.glc--wide {
+  --glc-column: min(75vw, 1200px);
+}
+.glc .glc__facts .glc__details {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+/* The opening text centred on the screen (.glc--centre-text; 2026-12-02, Jesse, ohio-ds-test.html)
+   instead of from below the header. Scroll down and the round button stay at the bottom. */
+.glc--centre-text .glc__text {
+  top: calc(40 * var(--u));
+  justify-content: center;
+}
+
+/* A shade over the picture, behind the text, rising from below as the page scrolls
+   (data-scroll-shade on .glc__picture; 2026-12-02, Jesse: first fading in from the right, then
+   from below). Twice the picture's height, clear at its top and dark from its middle down; it
+   starts just below the picture and gallery-case.js slides it up with the scroll, so the text
+   grows more legible as the opening screen leaves. */
+.glc__shade {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 200%;
+  z-index: 1;
+  /* 13 stops, every 8.33%: an S-curve (smoothstep) from clear to 0.85 over the first 83%, so the
+     tone changes gradually with no hard knee, then deepening to 0.95 at the bottom. */
+  background: linear-gradient(180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.024) 8.33%,
+    rgba(0, 0, 0, 0.088) 16.67%,
+    rgba(0, 0, 0, 0.184) 25%,
+    rgba(0, 0, 0, 0.299) 33.33%,
+    rgba(0, 0, 0, 0.425) 41.67%,
+    rgba(0, 0, 0, 0.551) 50%,
+    rgba(0, 0, 0, 0.666) 58.33%,
+    rgba(0, 0, 0, 0.762) 66.67%,
+    rgba(0, 0, 0, 0.826) 75%,
+    rgba(0, 0, 0, 0.85) 83.33%,
+    rgba(0, 0, 0, 0.9) 91.67%,
+    rgba(0, 0, 0, 0.95) 100%);
+  pointer-events: none;
+}
+

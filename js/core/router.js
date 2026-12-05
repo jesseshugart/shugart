@@ -52,6 +52,7 @@ const PAGES = {
   spoek: () => import('../pages/spoek.js'),
   resume: () => import('../pages/resume.js'),
   'national-vision': () => import('../pages/gallery-case.js'),
+  'ohio-ds-test': () => import('../pages/gallery-case.js'), // an experiment: Ohio on the gallery template
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');
@@ -200,7 +201,7 @@ function closeLayer() {
 }
 
 // Opens a page: over the index, or in place of this page's main.
-async function open(url, { push = true, link = null, handoff = null } = {}) {
+async function open(url, { push = true, link = null, handoff = null, back = null } = {}) {
   const id = ++navigation;
   // A hand-off: the page under the caller's cover stops scrolling until it has played.
   const still = handoff ? (layer ? layer.scroller.lenis : lenis) : null;
@@ -222,7 +223,10 @@ async function open(url, { push = true, link = null, handoff = null } = {}) {
   let scroller = window;
   const animate = Boolean(home && !layer && link && transition?.accepts?.(link));
   if (home) {
-    if (!layer) openLayer({ hidden: animate });
+    if (!layer) {
+      openLayer({ hidden: animate });
+      layer.back = back;
+    }
     layer.content.replaceChildren(main);
     if (layer.scroller.lenis) layer.scroller.lenis.scrollTo(0, { immediate: true, force: true });
     else layer.element.scrollTop = 0;
@@ -246,7 +250,9 @@ async function open(url, { push = true, link = null, handoff = null } = {}) {
     await Promise.resolve(handoff({ main, enter })).catch(() => {});
     enter();
     (home ? layer?.scroller.lenis : lenis)?.start();
-    still?.start();
+    // The scroll that was stilled, unless it is the index's and a layer now covers it (a hand-off
+    // from the index itself, the project gallery's click): that one stays stopped under the layer.
+    if (!(still === lenis && layer)) still?.start();
     busy = false;
   }
   if (animate) {
@@ -274,9 +280,13 @@ function takeMissedPop() {
 }
 
 // Opens a page from code, with an optional hand-off (see the header).
-export function openPage(url, { handoff = null } = {}) {
+// `back`: the way back for the layer this opens over the index (the project gallery's: the
+// picture covering the page and shrinking into its tile), used however the layer is closed, in
+// place of a registered transition's; it gets { main, layer, exit, link, url } (url: the page
+// showing then, which may be a later one, opened by Next project inside the layer).
+export function openPage(url, { handoff = null, back = null } = {}) {
   if (busy) return;
-  open(new URL(url, location.href).href, { handoff });
+  open(new URL(url, location.href).href, { handoff, back });
 }
 
 // Back to the index under the layer.
@@ -285,12 +295,13 @@ async function close({ push = true, link = null } = {}) {
   if (!layer) return;
   if (push) history.pushState({ route: 'home' }, '', home);
   document.title = baseTitle;
-  if (layer.animated && transition?.back && current) {
+  const back = layer.back ?? (layer.animated ? transition?.back : null);
+  if (back && current) {
     busy = true;
     layer.scroller.lenis?.stop();
     pauseSite(false); // the index draws again under the layer
     const exit = () => Promise.resolve(current.leave?.()).catch(() => {});
-    const result = await Promise.resolve(transition.back({ main: current.main, layer: layer.element, exit, link })).catch(() => null);
+    const result = await Promise.resolve(back({ main: current.main, layer: layer.element, exit, link, url: current.url })).catch(() => null);
     // A way back that lands elsewhere than the menu (the logo: the top) keeps the focus off it.
     if (result?.returnFocus === false) returnFocus = null;
     busy = false;
@@ -361,8 +372,7 @@ export function init() {
   history.replaceState({ ...(history.state || {}), route: hosted ? 'page' : 'home' }, '');
   document.addEventListener('click', onClick);
   window.addEventListener('popstate', onPopState);
-  // The project menu's hover starts the fetch, so a click rarely waits for it.
-  document.addEventListener('project-menu:hover', ({ detail }) => prefetch(detail?.item?.getAttribute('href')));
+  // (The project gallery prefetches a project's page as the pointer comes onto it, project-gallery.js.)
 
   // A directly loaded case study runs its own module.
   if (hosted) mount(hosted, window).then((page) => { current = { url: location.href, main: hosted, ...page }; });

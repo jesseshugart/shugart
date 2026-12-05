@@ -13,7 +13,8 @@
  * Images become assets/images/projects/<project>/<name>.webp, never enlarged, transparency kept.
  * A video becomes <name>.mp4 (small, silent, H.264, starts playing before it has fully loaded)
  * plus <name>.webp, its first frame, as the poster; a still of the same name, if you give one,
- * is used as the poster instead. Old files are replaced. The originals stay in images-in/.
+ * is used as the poster instead. Images other than card and bg also get a 240px copy in
+ * <project>/thumbs/ (the case study minimap's). Old files are replaced. The originals stay in images-in/.
  * A project with a video needs data-video on its menu entry (see the end of the output).
  * Needs ffmpeg on the PATH (winget install ffmpeg).
  */
@@ -33,6 +34,9 @@ const SIZES = {
   bg: { width: 1920, quality: 78 },    // full screen; the glyphs only read brightness
   other: { width: 1600, quality: 80 },
 };
+// A small copy of every case study image (any name but card and bg), in thumbs/: the gallery
+// case study's minimap shows these, not the full pictures (pages/gallery-case.js).
+const THUMB = { width: 240, quality: 80 };
 // Videos: width and quality (CRF: lower is better and bigger). The glyphs need little detail,
 // but with the Effect dial down the footage shows plain, so backgrounds keep enough for that.
 const VIDEO = {
@@ -101,6 +105,10 @@ for (const project of projects) {
     } else {
       const to = join(dir, `${name}.webp`);
       still(from, to, SIZES[name] || SIZES.other);
+      if (!SIZES[name]) {
+        mkdirSync(join(dir, 'thumbs'), { recursive: true });
+        still(from, join(dir, 'thumbs', `${name}.webp`), THUMB);
+      }
       count += 1;
       console.log(`${project}/${file} (${kb(from)})  ->  assets/images/projects/${project}/${name}.webp (${kb(to)})`);
     }

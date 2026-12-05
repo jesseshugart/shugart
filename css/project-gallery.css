@@ -172,3 +172,41 @@
     grid-row: auto;
   }
 }
+
+/* The strip (data-layout="strip"; 2026-12-02, Jesse's experiment): the gallery as one row inside
+   the carousel's fifth slide, moved sideways by project-gallery.js. The pictures share a height,
+   their widths from their shapes; the heading leads the row. */
+.statement-carousel__slide--projects {
+  padding: 0;
+}
+.project-gallery--strip {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.project-gallery--strip .project-gallery__grid {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  height: 100%;
+  gap: 6vw;
+  padding: 0 var(--pg-pad);
+  will-change: transform;
+}
+.project-gallery--strip .project-gallery__grid > * {
+  flex: none;
+  grid-column: auto;
+  grid-row: auto;
+}
+.project-gallery--strip .project-gallery__item img {
+  width: auto;
+  height: 52vh;
+}
+.project-gallery--strip .project-gallery__title {
+  align-self: center;
+  padding: 0 2vw 0 0;
+}
+/* Reduced motion: the row scrolls sideways by itself. */
+.project-gallery--strip.is-scrollable {
+  overflow-x: auto;
+}

@@ -10,11 +10,11 @@
  * builds in again when it comes back. The heading's lines rise out of masks.
  *
  * Captions (2026-12-02, Jesse: the old menu's text animations): each caption plays the project
- * menu's unfold as it comes into view (project-menu.js UNFOLD timings): the number and first letter
+ * menu's unfold as it comes into view (the retired project-menu.js's UNFOLD timings): the number and first letter
  * rise from masks (0.75 s), a 20 degree divider draws in (1 s, from 0.05 s), the rest of the title
  * unfolds from zero width (1 s power4.inOut, from 0.25 s), its letters sliding in from the right
- * (0.75 s, 0.05 s apart, from 0.5 s); then the tags slide in from the right as the menu's meta line
- * did (0.6 s power3.out) and a Coming soon tag fades in. It resets once the caption has left the
+ * (0.75 s, 0.05 s apart, from 0.5 s); then the tags' words slide in from the left out of their
+ * masks, one after another (0.6 s power3.out, 0.06 s apart), and a Coming soon tag fades in. It resets once the caption has left the
  * screen and plays again when it comes back, as the pictures do.
  *
  * Parallax (same day, Jesse: on the pictures and the text): each picture is read `parallaxZoom`
@@ -27,9 +27,26 @@
  * (`speed1` to `speed7`, `data-speed`), some ahead of the page and some behind, so the grid separates
  * into depths; the planes follow their pictures' boxes, so the shader goes with them.
  *
- * Step 1 is the look only: no click handling yet (a project's link loads its case study as a
- * plain link). Arc's detail view (Flip into a fixed layer) is left out: the click will hand off to
- * the router instead (step 3).
+ * The click (step 3, 2026-12-02), Arc's open and then the next project's hand-off: the captions
+ * fold away (the unfold reversed at double speed) and the heading sinks; the other pictures
+ * dissolve back into blocks and the clicked one finishes building in (`openDuration`, scaled by
+ * how far each has to go, linear, Arc's); then the picture grows from its tile to the full screen
+ * (`flipDuration`, `flipEase`, Arc's Flip), starting with the crop and parallax it had in the tile;
+ * the router opens the case study under it (openPage) and the picture slides up and away as the
+ * case study's entrance plays (coverHandoff, next-project.js). The way back (step 4) reverses it:
+ * the picture slides down over the case study as it exits, shrinks into its tile and the gallery
+ * builds in around it (goBack, given to the router as openPage's `back`). Only with `click: true` (index;
+ * the test page has no router); under reduced motion the router opens the page as it does the
+ * resume's.
+ *
+ * Strip layout (`data-layout="strip"`; 2026-12-02, Jesse: an experiment, the projects as a
+ * horizontal strip in a fifth carousel slide after the statement): the items in one row, moved
+ * sideways by the slide's progress (`setStrip(p)`, from the carousel's `progress` option, mapped
+ * from STRIP.from to STRIP.to of the slide's stretch), shown only while `setActive(true)` (the
+ * carousel on that slide; on leaving, after the slide's wipe, everything resets so it builds in
+ * again on the next arrival). Pictures, captions and the heading start as each comes into view
+ * sideways (checked every frame, instead of ScrollTriggers); no parallax. Under reduced motion the
+ * row scrolls sideways by itself.
  *
  * Markup: `[data-project-gallery]` holding `.project-gallery__item` elements, each with an <img>
  * (the layout and alt text; the shader draws the picture over it). An item marked `data-soon`
@@ -39,7 +56,10 @@
 import * as THREE from 'three';
 import { gsap, ScrollTrigger, SplitText, reducedMotion } from '../core/setup.js';
 import { heroPixelRatio } from '../core/render-scale.js';
-import { site } from '../core/site.js';
+import { site, onSitePause } from '../core/site.js';
+import { lenis } from '../core/setup.js';
+import { openPage, prefetch } from '../core/router.js';
+import { coverHandoff } from './next-project.js';
 import { vertexShader, fragmentShader } from './project-gallery-shaders.js';
 
 export const params = {
@@ -50,14 +70,28 @@ export const params = {
   // Text (Arc's fallbacks): lines rise from masks, other text fades.
   textInDuration: 0.6,
   lineInStagger: 0.06,
-  // Captions: the project menu's unfold (project-menu.js UNFOLD), from `captionDelay` s after the
+  // Captions: the project menu's unfold (its UNFOLD timings), from `captionDelay` s after the
   // caption enters the screen.
   captionDelay: 0.3,
   rise: 0.75, // number and first letter rising; trailing letters sliding in
   unfold: 1, // the title unfolding, and the divider drawing in
   charStagger: 0.05,
   dividerAngle: 20,
-  tagsRise: 0.6, // the tags sliding in (the menu's meta line, HOVER.rise)
+  tagsRise: 0.6, // each word of the tags sliding in from the left out of its mask (2026-12-02, Jesse:
+                 // from the left, word by word; was the whole line from the right, the menu's meta line)
+  tagsStagger: 0.06, // between the tags' words
+  // The click (Arc's open): the others dissolve and the clicked one finishes building in, then it
+  // grows to the full screen.
+  openDuration: 1.2,
+  flipDuration: 1,
+  flipEase: 'power3.inOut',
+  // The way back: the picture slides down over the case study (the hand-off reversed: next-
+  // project.js HANDOFF, 1.29 s 'handoff', the picture lagging 30 % inside), from `backDelay` s
+  // after the page's own exit starts, then shrinks into its tile (flipDuration, flipEase).
+  backDelay: 0.2,
+  backCover: 1.29,
+  backCoverEase: 'handoff',
+  backLag: 30,
   // Parallax.
   parallaxOn: true,
   parallaxZoom: 1.3, // the picture against its frame (the old build's 130%)
@@ -79,6 +113,12 @@ export const params = {
   speed7: 60,
   itemParallax: 1,
 };
+
+// The strip's travel across its slide's stretch of scroll: still until `from` (the slide's wipe
+// settling), at its end by `to` (before the pin lets go).
+export const STRIP = { from: 0.12, to: 0.92 };
+// How long the strip keeps drawing after its slide is left (the carousel's wipe away, 1 s).
+const STRIP_LINGER = 1.2;
 
 export const SPEED_KEYS = ['speed1', 'speed2', 'speed3', 'speed4', 'speed5', 'speed6', 'speed7'];
 
@@ -105,13 +145,21 @@ function hatched() {
   return canvas.toDataURL('image/png');
 }
 
-export function init(root = document.querySelector('[data-project-gallery]')) {
+export function init(root = document.querySelector('[data-project-gallery]'), { click = false } = {}) {
   if (!root) return null;
 
   const controller = new AbortController();
   const { signal } = controller;
   const ctx = gsap.context(() => {}, root);
   let destroyed = false;
+
+  const strip = root.dataset.layout === 'strip';
+  const track = root.querySelector('.project-gallery__grid');
+  let stripAt = 0; // the slide's progress, 0 to 1
+  let active = !strip; // a strip draws only while its slide shows
+  let lingering = false;
+  let lingerCall = null;
+  if (strip && reducedMotion) root.classList.add('is-scrollable');
 
   let placeholder = null;
   const items = [...root.querySelectorAll('.project-gallery__item')]
@@ -175,11 +223,14 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
     renderer.setSize(viewport.width, viewport.height);
   }
 
-  // Each plane follows its picture's box every frame, so it keeps up with Lenis.
+  // Each plane follows its picture's box every frame, so it keeps up with Lenis. Measured against
+  // the canvas, which is fixed to the window unless an ancestor has a transform (the carousel's pin
+  // gives its section one, so in the strip the canvas sits on the section, not the window).
+  const origin = { x: 0, y: 0 };
   function place({ img, mesh, material }) {
     const box = img.getBoundingClientRect();
     mesh.scale.set(box.width, box.height, 1);
-    mesh.position.set(box.left + box.width / 2 - viewport.width / 2, viewport.height / 2 - box.top - box.height / 2, 0);
+    mesh.position.set(box.left - origin.x + box.width / 2 - viewport.width / 2, viewport.height / 2 - (box.top - origin.y) - box.height / 2, 0);
     material.uniforms.uContainerRes.value.set(box.width, box.height);
   }
 
@@ -202,6 +253,7 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
   ScrollTrigger.addEventListener('refresh', onRefresh);
 
   function parallax() {
+    if (strip) return; // no parallax in the strip (its uZoom and uShift stay 1 and 0)
     const on = params.parallaxOn && !reducedMotion;
     const zoom = on ? Math.max(1, params.parallaxZoom) : 1;
     for (const media of medias) {
@@ -231,24 +283,110 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
   function tick() {
     if (site.paused) return; // a page open over the index
     const box = root.getBoundingClientRect();
-    const onScreen = box.bottom > 0 && box.top < viewport.height;
+    const onScreen = strip ? (active || lingering) : box.bottom > 0 && box.top < viewport.height;
     if (onScreen !== shown) {
       shown = onScreen;
       renderer.domElement.style.visibility = onScreen ? '' : 'hidden';
     }
     if (!onScreen) return;
+    if (strip) moveStrip();
+    const canvasBox = renderer.domElement.getBoundingClientRect();
+    origin.x = canvasBox.left;
+    origin.y = canvasBox.top;
     for (const media of medias) {
       media.material.uniforms.uGridSize.value = params.pixelSize;
       media.material.uniforms.uColor.value.set(params.pixelColor);
       place(media);
     }
     parallax();
+    if (strip && active && !opening && !reducedMotion) watchStrip();
     renderer.render(scene, camera);
+  }
+
+  // --- The strip: its travel, and what comes into view ----------------------------------------
+
+  function moveStrip() {
+    if (!track || reducedMotion) return;
+    const t = gsap.utils.clamp(0, 1, (stripAt - STRIP.from) / (STRIP.to - STRIP.from));
+    const travel = Math.max(0, track.scrollWidth - viewport.width);
+    track.style.transform = `translate3d(${(-t * travel).toFixed(1)}px, 0, 0)`;
+  }
+
+  const inView = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.right > 0 && r.left < viewport.width && r.bottom > 0 && r.top < viewport.height;
+  };
+
+  // Each picture, caption and the heading plays as it comes into view and resets once it has left.
+  function watchStrip() {
+    for (const media of medias) {
+      const now = inView(media.img);
+      if (now === media.in) continue;
+      media.in = now;
+      media.reveal?.kill();
+      const progress = media.material.uniforms.uProgress;
+      if (now) media.reveal = gsap.to(progress, { value: 1, duration: params.revealDuration * (1 - progress.value), ease: 'none' });
+      else progress.value = 0;
+    }
+    for (const entry of captions) {
+      const now = inView(entry.caption);
+      if (now === entry.in) continue;
+      entry.in = now;
+      if (now) entry.tl.timeScale(1).invalidate().restart();
+      else entry.tl.pause(0);
+    }
+    if (heading && headingLines) {
+      const now = inView(heading);
+      if (now !== headingIn) {
+        headingIn = now;
+        gsap.killTweensOf(headingLines);
+        if (now) gsap.fromTo(headingLines, { yPercent: 100 }, { yPercent: 0, duration: 0.5, ease: 'expo.out', stagger: params.lineInStagger, delay: 0.2 });
+        else gsap.set(headingLines, { yPercent: 100 });
+      }
+    }
+  }
+  let headingIn = false;
+
+  // Everything back to its start (the strip left, or coming back from a case study), so it builds
+  // in again as it comes into view; `kept` stays as it is (the picture the way back landed on).
+  function resetStrip(kept = null) {
+    for (const media of medias) {
+      media.reveal?.kill();
+      media.reveal = null;
+      if (media === kept) { media.in = true; continue; }
+      media.in = false;
+      media.material.uniforms.uProgress.value = 0;
+    }
+    for (const entry of captions) {
+      entry.in = false;
+      entry.tl.timeScale(1).pause(0);
+    }
+    headingIn = false;
+    if (headingLines) {
+      gsap.killTweensOf(headingLines);
+      gsap.set(headingLines, { yPercent: 100 });
+    }
+  }
+
+  function setActive(on) {
+    if (!strip || on === active) return;
+    lingerCall?.kill();
+    active = on;
+    if (on) {
+      lingering = false;
+      return;
+    }
+    // Left: drawn on through the wipe away, then reset for the next arrival.
+    lingering = true;
+    lingerCall = gsap.delayedCall(STRIP_LINGER, () => {
+      lingering = false;
+      if (!active && !opening) resetStrip();
+    });
   }
 
   // A picture builds in as it enters the screen and resets once it has left (Arc's).
   function armReveal(media) {
-    if (reducedMotion) return;
+    if (reducedMotion || strip) return; // the strip plays its pictures as they come into view
     media.reveal = gsap.to(media.material.uniforms.uProgress, {
       value: 1,
       duration: params.revealDuration,
@@ -291,11 +429,15 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
       .fromTo(body, { width: 0 }, { width: () => body.scrollWidth, duration: params.unfold, ease: 'power4.inOut' }, at + 0.25)
       .fromTo(chars.chars.slice(1), { xPercent: 125 }, { xPercent: 0, duration: params.rise, stagger: params.charStagger }, at + 0.5);
     const after = at + 0.25 + params.unfold;
-    if (tags) tl.fromTo(tags, { xPercent: 40, autoAlpha: 0 }, { xPercent: 0, autoAlpha: 1, duration: params.tagsRise }, after - 0.4);
+    if (tags) {
+      const words = SplitText.create(tags, { type: 'words', mask: 'words' });
+      splits.push(words);
+      tl.fromTo(words.words, { xPercent: -105 }, { xPercent: 0, duration: params.tagsRise, stagger: params.tagsStagger }, after - 0.4);
+    }
     if (soon) tl.fromTo(soon, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4 }, after);
     // Once open, the title's width goes back to automatic, so it follows a resize.
     tl.eventCallback('onComplete', () => gsap.set(body, { width: 'auto' }));
-    return { el, caption, tl, parts: [caption, tags, soon].filter(Boolean) };
+    return { el, caption, tl, parts: [caption, tags, soon].filter(Boolean), trigger: null };
   }).filter(Boolean);
 
   // The heading and every caption (with its tags) move ahead of the page.
@@ -308,7 +450,8 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
     if (tags) drifting.push({ el: tags, amount: () => params.textParallax, below: true });
   }
 
-  function armCaption({ caption, tl, parts }) {
+  function armCaption(entry) {
+    const { caption, tl, parts } = entry;
     if (reducedMotion) {
       tl.progress(1);
       gsap.set(parts, { visibility: 'visible' });
@@ -316,9 +459,10 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
     }
     gsap.set(parts, { visibility: 'visible' });
     tl.progress(0).pause();
+    if (strip) return; // played as it comes into view (watchStrip)
     const play = () => tl.invalidate().restart();
     const reset = () => tl.pause(0);
-    ScrollTrigger.create({ trigger: caption, start: 'top bottom', end: 'bottom top', onEnter: play, onEnterBack: play, onLeave: reset, onLeaveBack: reset });
+    entry.trigger = ScrollTrigger.create({ trigger: caption, start: 'top bottom', end: 'bottom top', onEnter: play, onEnterBack: play, onLeave: reset, onLeaveBack: reset });
   }
 
   // --- Text (Arc's TextAnimation, cut down to what the gallery uses) -----------------------
@@ -341,12 +485,218 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
       if (el.hasAttribute('data-text-animation-split')) {
         const split = SplitText.create(el, { type: 'lines', mask: 'lines' });
         splits.push(split);
+        if (el === heading) headingLines = split.lines;
         gsap.set(el, { autoAlpha: 1 });
+        if (strip) { // played as it comes into view (watchStrip)
+          gsap.set(split.lines, { yPercent: 100 });
+          continue;
+        }
         gsap.fromTo(split.lines, { yPercent: 100 }, { yPercent: 0, stagger: attr(el, 'in-stagger', params.lineInStagger), ease: 'expo.out', duration, delay, scrollTrigger });
       } else {
         gsap.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, ease: 'power2.out', duration, delay, scrollTrigger });
       }
     }
+  }
+
+  // --- The click: into the case study, and the way back ------------------------------------
+
+  let headingLines = null;
+  let opening = false;
+
+  function openProject(pos, href) {
+    if (opening) return;
+    opening = true;
+    lenis?.stop(); // the gallery holds still from here (the router keeps it stopped under the page)
+    const active = medias[pos];
+    const out = gsap.timeline();
+    for (const { tl } of captions) tl.timeScale(2).reverse();
+    if (headingLines) out.to(headingLines, { yPercent: 100, duration: 0.4, ease: 'power2.out', stagger: 0.06 }, 0);
+    for (const media of medias) {
+      disarmReveal(media);
+      const progress = media.material.uniforms.uProgress;
+      const to = media === active ? 1 : 0;
+      out.to(progress, { value: to, duration: params.openDuration * Math.abs(to - progress.value), ease: 'none' }, 0);
+    }
+    out.call(() => flyOut(active, href));
+  }
+
+  function disarmReveal(media) {
+    media.reveal?.scrollTrigger?.kill();
+    media.reveal?.kill();
+    media.reveal = null;
+  }
+
+  /* A cover holding the picture of `media`, as a fixed element, and `place(t)` putting it between
+     the tile (t 0, with the shader's crop: cover-fit to the frame, zoomed by uZoom, slid by uShift,
+     in shares of the frame's height times the zoom; the shader's v points up, so a positive shift
+     moves it down) and the full screen (t 1). The tile is measured when the cover is made. */
+  function makeCover(media) {
+    const box = media.img.getBoundingClientRect();
+    const u = media.material.uniforms;
+    const from = { x: box.left, y: box.top, w: box.width, h: box.height, zoom: u.uZoom.value, shift: u.uShift.value };
+    const cover = document.createElement('div');
+    cover.className = 'next-project-cover';
+    cover.setAttribute('aria-hidden', 'true');
+    cover.innerHTML = `<img class="next-project-cover__img" src="${media.img.currentSrc || media.img.src}" alt="">`;
+    const coverImg = cover.firstElementChild;
+    const state = { t: 0 };
+    const place = () => {
+      const t = state.t;
+      if (t >= 1) {
+        Object.assign(cover.style, { inset: '', left: '', top: '', width: '', height: '' });
+        coverImg.style.transform = '';
+        return;
+      }
+      const w = from.w + (viewport.width - from.w) * t;
+      const h = from.h + (viewport.height - from.h) * t;
+      Object.assign(cover.style, { inset: 'auto', left: `${from.x * (1 - t)}px`, top: `${from.y * (1 - t)}px`, width: `${w}px`, height: `${h}px` });
+      const zoom = from.zoom + (1 - from.zoom) * t;
+      coverImg.style.transform = `translateY(${(from.shift * from.zoom * h * (1 - t)).toFixed(2)}px) scale(${zoom})`;
+    };
+    const loaded = coverImg.complete ? Promise.resolve() : new Promise((resolve) => { coverImg.onload = coverImg.onerror = resolve; });
+    return { cover, coverImg, state, place, loaded };
+  }
+
+  // The picture from its tile to the full screen, as a cover the case study opens under.
+  function flyOut(media, href) {
+    const { cover, coverImg, state, place, loaded } = makeCover(media);
+    place();
+    document.body.append(cover);
+    const grown = loaded
+      .then(() => { media.mesh.visible = false; })
+      .then(() => gsap.to(state, { t: 1, duration: params.flipDuration, ease: params.flipEase, onUpdate: place }).then())
+      .then(place);
+    // The case study opens once the cover fills the screen, so it never shows around it.
+    grown.then(() => openPage(href, { handoff: coverHandoff(cover, coverImg), back: goBack }));
+  }
+
+  // The gallery's project for a page's address, if it has one.
+  const samePage = (a, b) => new URL(a, location.href).pathname === new URL(b, location.href).pathname;
+  const itemFor = (url) => items.findIndex(({ el }) => el.getAttribute('href') && !el.hasAttribute('data-soon') && samePage(el.getAttribute('href'), url));
+
+  /* The way back (step 4), for the router (openPage's `back`), however the page is closed: the
+     case study plays its own exit while its picture slides down from the top over it (the hand-off
+     reversed: `backCover` s, `backCoverEase`, the picture lagging `backLag` % inside it); under
+     the cover the page is hidden and the picture shrinks into its tile (`flipDuration`, `flipEase`,
+     to the tile's crop), turns back into the shader's picture, and the gallery builds in again
+     around it. The page showing may be a later project (Next project): it goes back to that
+     project's tile. The logo lands at the top of the index instead: under the cover the index
+     moves there and the cover fades away. A page with no tile (the resume, opened from a case
+     study) fades away. */
+  async function goBack({ main, layer, exit, link, url }) {
+    const pos = itemFor(url);
+    const toTop = Boolean(link?.closest('.nav-logo'));
+    if (pos < 0) {
+      await exit();
+      await gsap.to(layer, { opacity: 0, duration: 0.6, ease: 'power2.inOut' });
+      buildIn();
+      return undefined;
+    }
+    const media = medias[pos];
+    const { cover, coverImg, state, place, loaded } = makeCover(media);
+    state.t = 1;
+    place();
+    gsap.set(cover, { yPercent: -100 });
+    document.body.append(cover);
+    await loaded;
+    // The gallery under the page, ready for the cover: every picture gone, the captions folded.
+    for (const m of medias) {
+      disarmReveal(m);
+      m.material.uniforms.uProgress.value = m === media ? 1 : 0;
+      m.mesh.visible = false;
+    }
+    await Promise.all([
+      exit(),
+      gsap.timeline({ delay: params.backDelay })
+        .to(cover, { yPercent: 0, duration: params.backCover, ease: params.backCoverEase }, 0)
+        .fromTo(coverImg, { yPercent: params.backLag }, { yPercent: 0, duration: params.backCover, ease: params.backCoverEase }, 0)
+        .then(),
+    ]);
+    gsap.set(cover, { clearProps: 'transform' });
+    gsap.set(coverImg, { clearProps: 'transform' });
+    layer.style.opacity = '0';
+
+    if (toTop) {
+      if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
+      else window.scrollTo(0, 0);
+      ScrollTrigger.update();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      ScrollTrigger.refresh();
+      await gsap.to(cover, { opacity: 0, duration: 1.2, ease: 'power2.inOut' });
+      cover.remove();
+      buildIn();
+      return { returnFocus: false };
+    }
+
+    // The tile's place now (the parallax drawn once more for this scroll), then the shrink.
+    parallax();
+    const box = media.img.getBoundingClientRect();
+    const u = media.material.uniforms;
+    Object.assign(state, { t: 1 });
+    const to = { x: box.left, y: box.top, w: box.width, h: box.height, zoom: u.uZoom.value, shift: u.uShift.value };
+    const shrink = () => {
+      const t = state.t;
+      const w = to.w + (viewport.width - to.w) * t;
+      const h = to.h + (viewport.height - to.h) * t;
+      Object.assign(cover.style, { inset: 'auto', left: `${to.x * (1 - t)}px`, top: `${to.y * (1 - t)}px`, width: `${w}px`, height: `${h}px` });
+      const zoom = to.zoom + (1 - to.zoom) * t;
+      coverImg.style.transform = `translateY(${(to.shift * to.zoom * h * (1 - t)).toFixed(2)}px) scale(${zoom})`;
+    };
+    await gsap.to(state, { t: 0, duration: params.flipDuration, ease: params.flipEase, onUpdate: shrink });
+    media.mesh.visible = Boolean(media.texture);
+    renderer.render(scene, camera); // the shader's picture under the cover before it goes
+    cover.remove();
+    buildIn(media);
+    return { returnFocus: false };
+  }
+
+  // The gallery as on arrival: the pictures build in (all but `kept`, already showing), the
+  // captions unfold and the heading rises, wherever they are on screen.
+  function buildIn(kept = null) {
+    opening = false;
+    if (strip) {
+      ctx.add(() => {
+        for (const media of medias) media.mesh.visible = Boolean(media.texture);
+        resetStrip(kept);
+      });
+      return;
+    }
+    ctx.add(() => {
+      for (const media of medias) {
+        media.mesh.visible = Boolean(media.texture);
+        if (media !== kept) media.material.uniforms.uProgress.value = 0;
+        disarmReveal(media);
+        armReveal(media);
+      }
+      for (const { tl, trigger } of captions) {
+        tl.timeScale(1);
+        if (trigger?.isActive) tl.invalidate().restart();
+        else tl.pause(0);
+      }
+      if (headingLines) gsap.to(headingLines, { yPercent: 0, duration: 0.5, ease: 'expo.out', stagger: params.lineInStagger, delay: 0.3 });
+    });
+  }
+
+  // Back on the index some other way (the layer closed without the way back): built in again.
+  onSitePause((paused) => {
+    if (paused || !opening || destroyed) return;
+    requestAnimationFrame(() => {
+      if (opening && !site.paused && !document.querySelector('.page-layer')) buildIn();
+    });
+  });
+
+  if (click && !reducedMotion) {
+    items.forEach(({ el }, pos) => {
+      const href = el.getAttribute('href');
+      if (!href || el.hasAttribute('data-soon')) return;
+      // The pointer coming onto a project starts its page's fetch, so a click rarely waits for it.
+      el.addEventListener('pointerenter', () => prefetch(href), { signal });
+      el.addEventListener('click', (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); // the router leaves a prevented click alone
+        if (!site.paused) ctx.add(() => openProject(pos, href));
+      }, { signal });
+    });
   }
 
   // --- Wiring ------------------------------------------------------------------------------
@@ -378,10 +728,21 @@ export function init(root = document.querySelector('[data-project-gallery]')) {
     });
 
   return {
+    // The strip: its slide's progress (0 to 1), and whether its slide is showing.
+    setStrip(p) { stripAt = p; },
+    // The scroll its slide needs, in screen heights: its travel, one pixel of scroll per pixel
+    // sideways, over the share of the slide it moves in (STRIP.from to STRIP.to).
+    stripScreens() {
+      if (!strip || !track) return null;
+      const travel = Math.max(0, track.scrollWidth - document.documentElement.clientWidth);
+      return travel / window.innerHeight / (STRIP.to - STRIP.from);
+    },
+    setActive,
     destroy() {
       if (destroyed) return;
       destroyed = true;
       gsap.ticker.remove(tick);
+      lingerCall?.kill();
       controller.abort();
       ScrollTrigger.removeEventListener('refreshInit', onRefreshInit);
       ScrollTrigger.removeEventListener('refresh', onRefresh);

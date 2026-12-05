@@ -43,7 +43,12 @@ const ABOVE = 'inset(0% 0% 100% 0%)';  // collapsed onto the top edge
 // onProgress(value) is called on every scroll update with the whole carousel's progress, 0 to 1,
 // and before the pin with -1 to 0 over the last screen of scroll as the carousel comes into view
 // (the field's keyframes, which can sit anywhere in a slide or in that intro, use it).
-export function init({ progress = {}, half = {}, onState, onProgress, pace: startPace = {} } = {}) {
+// `lengths(i)` (optional) gives a slide its own stretch of scroll, in screen heights, instead of the
+// pace's (2026-12-02: the project strip's slide is as long as the strip's travel). Progress still
+// counts each slide as an equal share (the field's keyframes and the statement's fill go by it);
+// only the scroll it takes changes. `scrollFor(pos)` and `posFor(y)` convert between slide units
+// (0 to the slide count) and the page's scroll.
+export function init({ progress = {}, half = {}, onState, onProgress, pace: startPace = {}, lengths = null } = {}) {
   const pace = { ...PACE_DEFAULTS };
   const setPace = (values = {}) => {
     const slide = Number(values.slide);
@@ -69,6 +74,28 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
 
   const total = slides.length;
   let active = 0;
+  // Each slide's stretch, in screen heights, and where each starts (cumulative).
+  const lengthOf = (i) => {
+    const own = Number(lengths?.(i));
+    return Number.isFinite(own) && own > 0 ? own : pace.slide;
+  };
+  const stretches = () => {
+    const list = slides.map((_, i) => lengthOf(i));
+    const starts = [];
+    list.reduce((sum, len, i) => { starts[i] = sum; return sum + len; }, 0);
+    return { list, starts, sum: list.reduce((a, b) => a + b, 0) };
+  };
+  let measured = stretches();
+  // The pin's raw progress (0 to 1 over its scroll) to slide units / total (each slide an equal share).
+  function toValue(raw) {
+    const at = raw * measured.sum;
+    for (let i = 0; i < total; i++) {
+      const start = measured.starts[i];
+      const len = measured.list[i];
+      if (at < start + len || i === total - 1) return gsap.utils.clamp(0, 1, (i + gsap.utils.clamp(0, 1, (at - start) / len)) / total);
+    }
+    return 1;
+  }
   const past = slides.map(() => false); // per slide: is the scroll past its halfway mark?
 
   // Hands each slide its own progress (its bar, and its subscriber if any), and tells a slide's
@@ -94,7 +121,7 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
   function emit() {
     if (!onProgress || !pin) return;
     const value = pin.progress > 0
-      ? pin.progress
+      ? toValue(pin.progress)
       : gsap.utils.clamp(0, 1, (window.scrollY - (pin.start - window.innerHeight)) / window.innerHeight) - 1;
     if (value === emitted) return;
     emitted = value;
@@ -140,13 +167,17 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
     pin = ScrollTrigger.create({
       trigger: section,
       start: 'top top',
-      end: () => `+=${window.innerHeight * pace.slide * total}`,
+      end: () => {
+        measured = stretches();
+        return `+=${window.innerHeight * measured.sum}`;
+      },
       pin: true,
       invalidateOnRefresh: true,
       onUpdate: (self) => {
-        report(self.progress);
-        show(Math.min(total - 1, Math.floor(self.progress * total)));
-        tellState(self.progress);
+        const value = toValue(self.progress);
+        report(value);
+        show(Math.min(total - 1, Math.floor(value * total)));
+        tellState(value);
         emit();
       },
     });
@@ -191,6 +222,17 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
     // The page scroll where the pin starts and ends (null while there's no pin), for tools such as
     // the field panel's timeline.
     range: () => (pin ? { start: pin.start, end: pin.end } : null),
+    // Slide units (0 to the slide count, fractions within a slide) to the page's scroll, and back.
+    scrollFor(pos) {
+      if (!pin) return null;
+      const i = Math.min(total - 1, Math.max(0, Math.floor(pos)));
+      const within = gsap.utils.clamp(0, 1, pos - i);
+      return pin.start + (measured.starts[i] + within * measured.list[i]) * window.innerHeight;
+    },
+    posFor(y) {
+      if (!pin) return null;
+      return toValue(gsap.utils.clamp(0, 1, (y - pin.start) / Math.max(1, pin.end - pin.start))) * total;
+    },
     // The pace (see PACE_DEFAULTS): a new scroll length re-measures the page, so the pin and
     // everything after it move.
     get pace() { return { ...pace }; },

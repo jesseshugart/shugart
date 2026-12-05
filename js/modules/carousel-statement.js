@@ -10,7 +10,8 @@
  *   slide 4     the text lifts by half a line as "AI-Ready Design" fades in beneath it (played)
  *   each line   fills with its slide's bar (scrubbed, Jesse's choice; the statement's flash and
  *               settle, from statement-text.js), from FILL_FROM to FILL_TO of the slide
- *   slide 5     the project menu: the text wipes away upwards with its slide, and back
+ *   slide 5     if a page has one (the project menu was, until 2026-12-02): the text wipes away
+ *               upwards with its slide, and back
  *
  * Markup (inside .statement-carousel, after the slides):
  *   <h2 class="statement-carousel__text" aria-label="…">

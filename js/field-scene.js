@@ -4,21 +4,19 @@
  * field, one layer behind all four slides, and the choreography
  * that moves the field between its keyframes as the carousel is scrolled (field-choreo.js).
  * Does nothing where the page has no .statement-carousel. On index, the project gallery follows the
- * carousel (2026-12-02, in place of the project menu, which was its fifth slide; slide-one-test.html
- * still has the menu).
+ * carousel (2026-12-02, in place of the project menu, which was its fifth slide; retired the same
+ * day).
  */
 
 import { init as initCarousel, TRIGGER_AT } from './modules/statement-carousel.js';
 import { createField } from './modules/field.js';
 import { createChoreo } from './modules/field-choreo.js';
-import { init as initProjectMenu } from './modules/project-menu.js';
 import { createCarouselStatement } from './modules/carousel-statement.js';
-import { createMenuTransition } from './modules/menu-transition.js';
-import { createMenuToPage } from './modules/menu-to-page.js';
+import { createPageFade } from './modules/page-fade.js';
 import { createMenuWipe } from './modules/menu-wipe.js';
 import { init as initGallery } from './modules/project-gallery.js';
 import './modules/page-exit-timeline.js'; // the Portfolio transition on the effects timeline
-import { gsap, ScrollTrigger } from './core/setup.js';
+import { ScrollTrigger } from './core/setup.js';
 
 // The saved settings and keyframes (the panel's Save settings writes this file).
 const saved = await fetch(new URL('./modules/field-settings.json', import.meta.url))
@@ -32,69 +30,51 @@ document.querySelectorAll('[data-video][data-bg]').forEach((el) => field?.setVid
 const slides = document.querySelectorAll('.statement-carousel__slide').length;
 const choreo = field ? createChoreo(field, { keyframes: saved.keyframes, slides, triggerAt: TRIGGER_AT }) : null;
 
-// The project menu is the carousel's last slide: its titles unfold when the carousel arrives
-// there and fold back when it leaves, and the field's lines fade out while it shows.
-const menu = initProjectMenu();
-// The hovered project's background is redrawn by the field (the Image contours pattern, where a
-// keyframe has it in); leaving the list clears it.
-document.addEventListener('project-menu:hover', ({ detail }) => field?.setImage(detail.bg));
-// Clicking a project: the menu goes out, its black fades to the case study's background, then the
-// case study's entrance plays (menu-to-page.js; core/router.js).
-createMenuToPage({ menu });
-// The earlier click-through (the glyphs resolving into the picture, the title flying to the
-// heading), switched off (2026-11-29, Jesse): kept in case any of it is wanted later.
-const MENU_TRANSITION = false;
-if (MENU_TRANSITION) createMenuTransition({ field, menu });
+// The header's "2026 resume" (and the gallery's projects under reduced motion) fade in over the
+// index and back (page-fade.js; core/router.js).
+createPageFade();
 const section = document.querySelector('.statement-carousel');
 // The statement's text over the first four slides (index.html; the test page keeps its own lines).
 const statement = createCarouselStatement();
+
+// The project gallery: a horizontal strip in a slide of the carousel (2026-12-02, Jesse's
+// experiment), or a section of its own after it. Its click opens the case study (core/router.js
+// runs on index).
+const gallery = document.querySelector('[data-project-gallery]');
+const galleryApi = initGallery(gallery, { click: true });
+const allSlides = [...document.querySelectorAll('.statement-carousel__slide')];
+const stripSlide = gallery?.dataset.layout === 'strip' ? allSlides.findIndex((slide) => slide.contains(gallery)) : -1;
+
 const carousel = initCarousel({
   // The pace, from the saved field settings (the Field panel tunes it).
   pace: field ? { slide: field.state.carouselSlide, wipe: field.state.carouselWipe, ease: field.state.carouselWipeEase } : {},
-  progress: statement?.progress ?? {},
+  progress: {
+    ...(statement?.progress ?? {}),
+    ...(stripSlide >= 0 ? { [stripSlide]: (p) => galleryApi?.setStrip(p) } : {}),
+  },
   onProgress: (value) => choreo?.update(value),
+  // The strip's slide is as long as its travel: one pixel of scroll moves it one pixel sideways.
+  lengths: (i) => (i === stripSlide ? galleryApi?.stripScreens?.() : null),
   onState: (state) => {
     statement?.state(state);
-    const { started, index } = state;
-    // The menu slide, where a page still has one (slide-one-test.html).
-    const onMenu = Boolean(menu) && started && index === slides - 1;
-    section?.classList.toggle('is-menu', onMenu);
-    menu?.show(onMenu);
-    field?.hideLines(onMenu); // no lines behind the project menu (Jesse); the glyphs can still show
+    if (section) section.dataset.slide = state.started ? String(state.index) : '';
+    if (stripSlide >= 0) galleryApi?.setActive(state.started && state.index === stripSlide);
   },
 });
-// The menu's scrim follows its settings (saved with the field's; the Field panel tunes them), set
-// inline on the element whenever one changes.
-if (field) {
-  let scrimKey = '';
-  gsap.ticker.add(() => {
-    const scrim = document.querySelector('.project-menu__scrim');
-    const s = field.state;
-    const key = scrim && [s.scrimOn, s.scrimColor, s.scrimAngle, s.scrimAlpha1, s.scrimAlpha2, s.scrimMidAt, s.scrimEndAt, s.scrimFade].join('|');
-    if (!scrim || key === scrimKey) return;
-    scrimKey = key;
-    const hex = String(s.scrimColor || '#0b0b0b').replace('#', '');
-    const rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) || 0).join(', ');
-    const end = Number(s.scrimEndAt);
-    const mid = Math.min(Number(s.scrimMidAt), end);
-    scrim.style.background = `linear-gradient(${Number(s.scrimAngle)}deg, rgba(${rgb}, ${s.scrimAlpha1}) 0%, rgba(${rgb}, ${s.scrimAlpha2}) ${mid}%, rgba(${rgb}, 0) ${end}%)`;
-    scrim.style.transitionDuration = `${Math.max(0, Number(s.scrimFade) || 0)}s`;
-    scrim.style.display = s.scrimOn === false ? 'none' : '';
-  });
-}
-
 // Measured again with everything in place: the carousel is created after its settings load, and on
 // index it sits in the statement section, which hero-video.js lifts with a transform during the
 // hold; a refresh measures with the lift off, so the pin starts at its layout place.
 if (section) ScrollTrigger.refresh();
 
-// The project gallery, after the carousel (index).
-const gallery = document.querySelector('[data-project-gallery]');
-initGallery(gallery);
-
-// The header's Portfolio: the screen fades to black and the page moves to the gallery (or the menu
-// where a page still has one; menu-wipe.js; a case study over the index closes as usual).
-if (section && document.querySelector('.statement')) createMenuWipe({ carousel, section, menu, gallery });
+// The header's Portfolio: the screen fades to black and the page moves to the gallery (menu-wipe.js;
+// a case study over the index closes as usual).
+// In the strip, it lands at the start of the gallery's slide, just past its wipe (a quarter of a
+// screen of scroll in, before the strip starts moving).
+const stripStart = () => {
+  const y = carousel?.scrollFor?.(stripSlide);
+  return y == null ? null : y + window.innerHeight * 0.25;
+};
+if (gallery) createMenuWipe(stripSlide >= 0 ? { gallery, target: stripStart, inside: () => section.dataset.slide === String(stripSlide) } : { gallery });
 
 /* Local-only control panel and timeline (gitignored). Where the file doesn't exist, the failed
    import is ignored and the page has the field and its keyframes alone. */

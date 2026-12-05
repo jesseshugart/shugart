@@ -9,7 +9,7 @@
 }
 
 /* The header: the project's background picture covering the screen (the same picture and fit the
-   field shows as the transition hands over; menu-transition.js), the title over its lower left. */
+   field showed as the retired menu transition handed over), the title over its lower left. */
 .case-study__hero {
   position: relative;
   display: flex;

@@ -67,6 +67,24 @@ function firstScreenReady(main) {
   return Promise.race([Promise.all(ready), new Promise((resolve) => setTimeout(resolve, WAIT * 1000))]);
 }
 
+/* The hand-off itself, for openPage (core/router.js): once `ready` (the cover in place) and the new
+   page's first screen of pictures, the cover (a fixed element holding its picture) slides up and
+   away, the picture lagging inside it, and the page's entrance starts ENTER_AT in. Shared with the
+   project gallery's click (project-gallery.js). */
+export function coverHandoff(cover, coverImg, ready = Promise.resolve()) {
+  return async ({ main: page, enter }) => {
+    await Promise.all([ready, firstScreenReady(page)]);
+    cover.style.clipPath = '';
+    coverImg.style.transform = '';
+    await gsap.timeline()
+      .to(cover, { yPercent: -100, duration: HANDOFF.duration, ease: HANDOFF.ease }, 0)
+      .fromTo(coverImg, { yPercent: 0 }, { yPercent: HANDOFF.lag, duration: HANDOFF.duration, ease: HANDOFF.ease }, 0)
+      .call(enter, null, ENTER_AT)
+      .then();
+    cover.remove();
+  };
+}
+
 export function mountNextProject(main, { scroller = window, inline = null } = {}) {
   const index = PROJECTS.findIndex((p) => p.page === main.dataset.page);
   if (index < 0) return () => {};
@@ -168,19 +186,7 @@ export function mountNextProject(main, { scroller = window, inline = null } = {}
     const grown = expand < 1 || Math.abs(box.left) > 0.5
       ? gsap.to(state, { t: 1, ...GROW, onUpdate: place }).then()
       : Promise.resolve();
-    openPage(next.href, {
-      handoff: async ({ main: page, enter }) => {
-        await Promise.all([grown, firstScreenReady(page)]);
-        cover.style.clipPath = '';
-        coverImg.style.transform = '';
-        await gsap.timeline()
-          .to(cover, { yPercent: -100, duration: HANDOFF.duration, ease: HANDOFF.ease }, 0)
-          .fromTo(coverImg, { yPercent: 0 }, { yPercent: HANDOFF.lag, duration: HANDOFF.duration, ease: HANDOFF.ease }, 0)
-          .call(enter, null, ENTER_AT)
-          .then();
-        cover.remove();
-      },
-    });
+    openPage(next.href, { handoff: coverHandoff(cover, coverImg, grown) });
   };
   card.addEventListener('click', (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

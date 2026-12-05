@@ -40,7 +40,10 @@ document.documentElement.toggleAttribute('data-respect-reduced-motion', RESPECT_
 
 /* Smooth scroll
    Lenis is driven by GSAP's ticker so scrolling and ScrollTrigger share one frame loop. */
-const lenis = reducedMotion ? null : new Lenis();
+// lerp: the share of the way to the wheel's target covered each frame (Lenis's default 0.1; 2026-12-04,
+// Jesse: a little tighter, so the page trails the wheel less). For the page and every page layer.
+const LENIS = { lerp: 0.14 };
+const lenis = reducedMotion ? null : new Lenis(LENIS);
 
 if (lenis) {
   lenis.on('scroll', ScrollTrigger.update);
@@ -76,7 +79,7 @@ const activeScroller = { lenis, element: window };
 
 function createScroller(wrapper, content) {
   if (reducedMotion) return { lenis: null, element: wrapper, destroy() {} };
-  const own = new Lenis({ wrapper, content, eventsTarget: window });
+  const own = new Lenis({ ...LENIS, wrapper, content, eventsTarget: window });
   const offScroll = own.on('scroll', ScrollTrigger.update);
   const raf = (time) => own.raf(time * 1000);
   gsap.ticker.add(raf);

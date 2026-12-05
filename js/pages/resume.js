@@ -26,7 +26,7 @@ const AFTER_INTRO = 0.9;
 const DESCENT = 0.22;
 
 const UNFOLD = {
-  rise: 0.75, // number and first letter rising; the rest sliding in (project-menu.js)
+  rise: 0.75, // number and first letter rising; the rest sliding in (the retired project menu's)
   charStagger: 0.03,
   divider: 1, // the divider drawing in
   meta: 0.6, // role and dates sliding in
