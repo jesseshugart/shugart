@@ -180,6 +180,7 @@
   padding: 0;
 }
 .project-gallery--strip {
+  display: block; /* not base.css's centred flex section, which squeezed and centred the row */
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -205,6 +206,10 @@
 .project-gallery--strip .project-gallery__title {
   align-self: center;
   padding: 0 2vw 0 0;
+}
+/* A strip on its own section (2026-12-04): a screen tall, pinned by project-gallery.js. */
+.project-gallery--strip.is-pinned {
+  height: 100vh;
 }
 /* Reduced motion: the row scrolls sideways by itself. */
 .project-gallery--strip.is-scrollable {

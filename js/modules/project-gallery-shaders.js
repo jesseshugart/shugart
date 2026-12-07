@@ -63,11 +63,11 @@ void main() {
   vec4 texture = texture2D(uTexture, pictureUvs);
   float height = 0.2;
 
-  // The front goes from 1 + height (above the top) to -height (below the bottom).
-  float progress = (1.0 + height) - (uProgress * (1.0 + height + height));
+  // The front goes from -height (left of the left edge) to 1 + height (past the right edge).
+  float progress = -height + uProgress * (1.0 + height + height);
 
-  float dist = 1.0 - distance(grid.y, progress);
-  float clampedDist = smoothstep(height, 0.0, distance(grid.y, progress));
+  float dist = 1.0 - distance(grid.x, progress);
+  float clampedDist = smoothstep(height, 0.0, distance(grid.x, progress));
   float randDist = step(1.0 - height * random(grid), dist);
   dist = step(1.0 - height, dist);
 
@@ -76,7 +76,7 @@ void main() {
   alpha = max(0.0, alpha);
   gridTexture.a = alpha;
 
-  texture.rgba *= step(progress, grid.y);
+  texture.rgba *= step(grid.x, progress);
 
   gl_FragColor = vec4(mix(texture, gridTexture, gridTexture.a));
 }

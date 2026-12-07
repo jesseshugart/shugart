@@ -37,8 +37,8 @@ const section = document.querySelector('.statement-carousel');
 // The statement's text over the first four slides (index.html; the test page keeps its own lines).
 const statement = createCarouselStatement();
 
-// The project gallery: a horizontal strip in a slide of the carousel (2026-12-02, Jesse's
-// experiment), or a section of its own after it. Its click opens the case study (core/router.js
+// The project gallery: a section of its own after the carousel (on index since 2026-12-04), or a
+// horizontal strip in a slide of it (data-layout="strip", the 2026-12-02 experiment). Its click opens the case study (core/router.js
 // runs on index).
 const gallery = document.querySelector('[data-project-gallery]');
 const galleryApi = initGallery(gallery, { click: true });

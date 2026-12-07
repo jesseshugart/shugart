@@ -5,7 +5,10 @@
  * `site.paused` in their frame loop or listen for `site:pause` / `site:resume` on document.
  */
 
-export const site = { paused: false };
+// `shifting`: the page's scroll was just moved by code in one frame to continue a loop (the project
+// gallery's strip), not by the reader: modules that react to the scroll's direction or to
+// crossings ignore that scroll event.
+export const site = { paused: false, shifting: false };
 
 export function pauseSite(on) {
   if (on === site.paused) return;

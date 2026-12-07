@@ -5,7 +5,7 @@
  * (https://tympanus.net/codrops/?p=107628). MIT License (per the source's README).
  *
  * An editorial grid of the projects' pictures. Each is drawn by a three.js shader: as it scrolls
- * into view it builds in from the top, row by row, behind a band of randomly lit blocks
+ * into view it builds in from the left, column by column, behind a band of randomly lit blocks
  * (`pixelColor`, `pixelSize`), over `revealDuration`; it resets once it has scrolled off and
  * builds in again when it comes back. The heading's lines rise out of masks.
  *
@@ -47,6 +47,17 @@
  * again on the next arrival). Pictures, captions and the heading start as each comes into view
  * sideways (checked every frame, instead of ScrollTriggers); no parallax. Under reduced motion the
  * row scrolls sideways by itself.
+ *
+ * A strip on its own (2026-12-04, Jesse: the horizontal scroll kept, in the gallery's own section
+ * under the carousel instead of a fifth slide): a `data-layout="strip"` gallery outside any carousel
+ * slide pins itself (`.is-pinned`, a screen tall) for as much scroll as the row is wider than the
+ * window, so one pixel of scroll moves it one pixel sideways; it draws while on screen, and once
+ * off screen everything resets, so it builds in again the next time.
+ * It loops (same day, Jesse: scrolling on to the right never ends): a copy of every project follows
+ * the originals (hidden from screen readers and the tab order), and once the scroll has carried
+ * the row a whole set further, the page's scroll (Lenis) is moved back by that set's width in the
+ * same frame, so the originals take the copies' places, each piece's reveal state handed over.
+ * Scrolling up therefore reaches the heading and the carousel within one set at most.
  *
  * Markup: `[data-project-gallery]` holding `.project-gallery__item` elements, each with an <img>
  * (the layout and alt text; the shader draws the picture over it). An item marked `data-soon`
@@ -160,6 +171,25 @@ export function init(root = document.querySelector('[data-project-gallery]'), { 
   let lingering = false;
   let lingerCall = null;
   if (strip && reducedMotion) root.classList.add('is-scrollable');
+  // A strip outside the carousel's slides pins its own section (no slide's stretch to travel over).
+  const ownPin = strip && !root.closest('.statement-carousel__slide');
+  const range = ownPin ? { from: 0, to: 1 } : STRIP;
+  if (ownPin) {
+    active = true;
+    root.classList.add('is-pinned');
+  }
+
+  // The loop: a copy of every project after the originals.
+  const loop = ownPin && !reducedMotion && Boolean(track) && Boolean(lenis);
+  if (loop) {
+    for (const el of [...track.querySelectorAll('.project-gallery__item')]) {
+      const copy = el.cloneNode(true);
+      copy.setAttribute('aria-hidden', 'true');
+      copy.setAttribute('tabindex', '-1');
+      copy.dataset.loopCopy = '';
+      track.append(copy);
+    }
+  }
 
   let placeholder = null;
   const items = [...root.querySelectorAll('.project-gallery__item')]
@@ -283,13 +313,17 @@ export function init(root = document.querySelector('[data-project-gallery]'), { 
   function tick() {
     if (site.paused) return; // a page open over the index
     const box = root.getBoundingClientRect();
-    const onScreen = strip ? (active || lingering) : box.bottom > 0 && box.top < viewport.height;
+    const onScreen = strip && !ownPin ? (active || lingering) : box.bottom > 0 && box.top < viewport.height;
     if (onScreen !== shown) {
       shown = onScreen;
       renderer.domElement.style.visibility = onScreen ? '' : 'hidden';
+      if (ownPin && !onScreen && !opening) resetStrip(); // builds in again next time
     }
     if (!onScreen) return;
-    if (strip) moveStrip();
+    if (strip) {
+      wrap();
+      moveStrip();
+    }
     const canvasBox = renderer.domElement.getBoundingClientRect();
     origin.x = canvasBox.left;
     origin.y = canvasBox.top;
@@ -307,7 +341,11 @@ export function init(root = document.querySelector('[data-project-gallery]'), { 
 
   function moveStrip() {
     if (!track || reducedMotion) return;
-    const t = gsap.utils.clamp(0, 1, (stripAt - STRIP.from) / (STRIP.to - STRIP.from));
+    if (ownPin) {
+      track.style.transform = `translate3d(${(-stripPx).toFixed(1)}px, 0, 0)`;
+      return;
+    }
+    const t = gsap.utils.clamp(0, 1, (stripAt - range.from) / (range.to - range.from));
     const travel = Math.max(0, track.scrollWidth - viewport.width);
     track.style.transform = `translate3d(${(-t * travel).toFixed(1)}px, 0, 0)`;
   }
@@ -346,6 +384,73 @@ export function init(root = document.querySelector('[data-project-gallery]'), { 
     }
   }
   let headingIn = false;
+
+  // --- The loop ---------------------------------------------------------------------------
+
+  let pinTrigger = null;
+  let stripPx = 0; // the row's travel so far, px (a strip on its own)
+  const sets = loop ? items.length / 2 : items.length;
+  // One set's width (from the first project to its copy), and the travel at which the row has
+  // passed one whole set (the first copy where the first project started).
+  const loopWidth = () => items[sets].el.offsetLeft - items[0].el.offsetLeft;
+  const loopAt = () => loopWidth() + Math.max(0, items[0].el.offsetLeft - parseFloat(getComputedStyle(track).paddingLeft));
+
+  // Moves the page's scroll by d px in the same frame (Lenis's target, its place and a scroll in
+  // progress all together, so it carries on gliding as if nothing happened).
+  function shiftScroll(d) {
+    lenis.targetScroll += d;
+    lenis.animatedScroll += d;
+    const anim = lenis.animate;
+    if (anim.isRunning) {
+      anim.value += d;
+      anim.from += d;
+      anim.to += d;
+    }
+    lenis.preventNextNativeScrollEvent();
+    site.shifting = true; // hero-video.js ignores this scroll's direction and crossings
+    requestAnimationFrame(() => requestAnimationFrame(() => { site.shifting = false; }));
+    lenis.setScroll(lenis.animatedScroll);
+    ScrollTrigger.update();
+  }
+
+  // After the scroll moved back a set, each original takes over its copy's state and the other way.
+  function handOver() {
+    for (let i = 0; i < sets; i++) {
+      const a = medias[i];
+      const b = medias[i + sets];
+      a.reveal?.kill();
+      b.reveal?.kill();
+      a.reveal = b.reveal = null;
+      const pa = a.material.uniforms.uProgress;
+      const pb = b.material.uniforms.uProgress;
+      [pa.value, pb.value] = [pb.value, pa.value];
+      [a.in, b.in] = [b.in, a.in];
+      for (const m of [a, b]) {
+        const progress = m.material.uniforms.uProgress;
+        if (m.in && progress.value < 1) m.reveal = gsap.to(progress, { value: 1, duration: params.revealDuration * (1 - progress.value), ease: 'none' });
+      }
+      const ca = captions[i];
+      const cb = captions[i + sets];
+      const [ta, tb] = [ca.tl.progress(), cb.tl.progress()];
+      const [playA, playB] = [ca.tl.isActive(), cb.tl.isActive()];
+      // Measured again first (an unplayed caption's widths date from before the fonts loaded).
+      ca.tl.invalidate().progress(tb);
+      cb.tl.invalidate().progress(ta);
+      ca.tl[playB ? 'play' : 'pause']();
+      cb.tl[playA ? 'play' : 'pause']();
+      [ca.in, cb.in] = [cb.in, ca.in];
+    }
+  }
+
+  function wrap() {
+    if (!loop || !pinTrigger || opening || !pinTrigger.isActive) return;
+    const width = loopWidth();
+    if (width > 0 && lenis.animatedScroll - pinTrigger.start > loopAt()) {
+      shiftScroll(-width);
+      stripPx = lenis.animatedScroll - pinTrigger.start; // the row's travel at the scroll's new place
+      handOver();
+    }
+  }
 
   // Everything back to its start (the strip left, or coming back from a case study), so it builds
   // in again as it comes into view; `kept` stays as it is (the picture the way back landed on).
@@ -572,7 +677,18 @@ export function init(root = document.querySelector('[data-project-gallery]'), { 
 
   // The gallery's project for a page's address, if it has one.
   const samePage = (a, b) => new URL(a, location.href).pathname === new URL(b, location.href).pathname;
-  const itemFor = (url) => items.findIndex(({ el }) => el.getAttribute('href') && !el.hasAttribute('data-soon') && samePage(el.getAttribute('href'), url));
+  // With the loop a project shows twice: the one nearest the middle of the screen.
+  const itemFor = (url) => {
+    let best = -1;
+    let far = Infinity;
+    items.forEach(({ el }, i) => {
+      if (!el.getAttribute('href') || el.hasAttribute('data-soon') || !samePage(el.getAttribute('href'), url)) return;
+      const box = el.getBoundingClientRect();
+      const d = Math.abs(box.left + box.width / 2 - viewport.width / 2);
+      if (d < far) { far = d; best = i; }
+    });
+    return best;
+  };
 
   /* The way back (step 4), for the router (openPage's `back`), however the page is closed: the
      case study plays its own exit while its picture slides down from the top over it (the hand-off
@@ -704,6 +820,29 @@ export function init(root = document.querySelector('[data-project-gallery]'), { 
   resize();
   window.addEventListener('resize', resize, { signal });
   gsap.ticker.add(tick);
+
+  // A strip on its own: the section holds for the row's travel, one pixel of scroll a pixel
+  // sideways. Measured after the carousel's pin above it (refreshPriority below the carousel's).
+  if (ownPin && !reducedMotion && track) {
+    const travel = () => Math.max(0, track.scrollWidth - document.documentElement.clientWidth);
+    // Looping: long enough to pass a whole set (the scroll moves back by one there), with room
+    // left for a fast scroll's next step before the row's end.
+    const length = () => (loop ? Math.max(loopAt() + 1, travel()) : travel());
+    pinTrigger = ScrollTrigger.create({
+      trigger: root,
+      start: 'top top',
+      end: () => `+=${length()}`,
+      pin: true,
+      anticipatePin: 1,
+      invalidateOnRefresh: true,
+      refreshPriority: -2,
+      onUpdate: (self) => {
+        stripAt = self.progress;
+        stripPx = self.scroll() - self.start;
+      },
+    });
+    ctx.add(() => pinTrigger);
+  }
 
   // The reveals wait for the pictures, the line splits for the fonts (as Arc's).
   const loaded = Promise.all(

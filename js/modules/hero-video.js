@@ -1205,6 +1205,12 @@ export function init() {
     };
     const onPageScroll = () => {
       const y = window.scrollY;
+      // The project gallery's loop moved the scroll back a set (site.shifting): no direction or
+      // crossing (the scroll indicator is placed a frame later, so the cover's edge seemed to pass it).
+      if (site.shifting) {
+        lastScrollY = y;
+        return;
+      }
       const up = y < lastScrollY;
       const down = y > lastScrollY;
       lastScrollY = y;
