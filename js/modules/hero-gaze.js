@@ -42,10 +42,9 @@ import { FPS, parseTimecode, setGazeTarget } from './hero-video.js';
    duplicate, rename and delete poses; its Save rewrites this list and the pose lines. */
 export const POSES = [
   { id: 'down', label: 'Down_angle' },
-  { id: 'pose7', label: 'Down copy' },
   { id: 'straight', label: 'Straight' },
   { id: 'up', label: 'Up' },
-  { id: 'angle', label: 'Left angle' },
+  { id: 'angle', label: 'DOWN' },
   { id: 'turn', label: 'Left' },
   { id: 'pose6', label: 'DOWN' },
 ];
@@ -55,19 +54,18 @@ export const params = {
   cursorInVideo: true, // the cursor only steers her while it is over the video's box (2026-11-30, Jesse); outside it, as if it had left
   sharpness: 2, // 1 blends broadly between poses; higher snaps to the nearest one
   idleAfter: 1.5, // seconds the mouse must be still before the idle drift takes the lead back
-  dwellMin: 1.9, // idle: shortest time the subject holds a look before choosing the next
-  dwellMax: 5.1, // idle: longest
+  dwellMin: 1.2, // idle: shortest time the subject holds a look before choosing the next
+  dwellMax: 3.3, // idle: longest
   wander: 4, // idle: frames of random offset around each pose, so no look repeats exactly
   idleMax: 210, // idle: the latest frame it may look at; poses past it are skipped
   poseBias: 0.6, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 0.9, // idle: the smallest move between looks, in seconds of video
-  down: 46, downX: 13.5, downY: 87.8, downOn: true, downClean: '',
-  pose7: 42, pose7X: 27.6, pose7Y: 91.5, pose7On: false, pose7Clean: '',
-  straight: 73, straightX: 7.2, straightY: 41.4, straightOn: true, straightClean: '',
-  up: 128, upX: 9, upY: 12, upOn: true, upClean: '',
-  angle: 260, angleX: 82.5, angleY: 99.7, angleOn: true, angleClean: '',
-  turn: 264, turnX: 83, turnY: 10.8, turnOn: true, turnClean: '',
-  pose6: 278, pose6X: 50, pose6Y: 96.4, pose6On: true, pose6Clean: '',
+  down: 46, downX: 6.4, downY: 91.8, downOn: true, downClean: '',
+  straight: 73, straightX: 5.6, straightY: 43.9, straightOn: true, straightClean: '',
+  up: 128, upX: 2.1, upY: 8.5, upOn: true, upClean: '',
+  angle: 278, angleX: 80.8, angleY: 94.9, angleOn: true, angleClean: '',
+  turn: 264, turnX: 80.9, turnY: 12.2, turnOn: true, turnClean: '',
+  pose6: 278, pose6X: 44, pose6Y: 95, pose6On: true, pose6Clean: '',
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',

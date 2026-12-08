@@ -27,6 +27,7 @@ import { setHeroCovered } from '../core/hero-visibility.js';
 import { site, onSitePause } from '../core/site.js';
 import { gsap, ScrollTrigger, MOTION, lenis } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
+import { whenWoken } from './hero-dormant.js';
 
 export const FPS = 30000 / 1001;
 
@@ -290,6 +291,9 @@ const beginMove = (from, to) => {
    scroll indicator hover and the play back from it, and following (the idle drift or the
    cursor) once a move hands over. */
 export const SEQUENCES = [
+  // The dormant still before the Awaken (hero-dormant.js, registered with registerSequence): its
+  // clock is her rise, 0 to 1, not seconds.
+  { value: 'intro', label: 'Intro (dormant still, clock: the rise 0 to 1)' },
   { value: 'awaken', label: 'Awaken' },
   { value: 'rewind', label: 'Menu rewind' },
   { value: 'hold', label: 'Menu hold' },
@@ -1751,7 +1755,8 @@ export function init() {
       },
     };
 
-    Promise.all([metadata, whenPreloaded()]).then(() => {
+    // whenWoken: the dormant still (hero-dormant.js) holds the Awaken until she is woken.
+    Promise.all([metadata, whenPreloaded(), whenWoken()]).then(() => {
       started = true;
       if (menuOpen) goTo(0, hold, 'rewind');
       else awaken();

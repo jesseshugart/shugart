@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Depth still test | Jesse Shugart</title>
+    <!-- A test beside the hero video (2026-12-07): the still with its depth and normal maps,
+         answering the cursor (js/modules/depth-still.js). Not linked from the site. -->
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/cursor.css">
+    <style>
+        html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
+        .depth-still { position: fixed; inset: 0; }
+        .depth-still canvas { display: block; }
+        .lil-gui.root { --font-size: 12px; }
+    </style>
+</head>
+<body>
+    <div class="depth-still" aria-label="Portrait of a woman in a helmet with a visor, answering the pointer" role="img"></div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+    </script>
+    <script type="module" src="./js/still-depth-test.js"></script>
+</body>
+</html>

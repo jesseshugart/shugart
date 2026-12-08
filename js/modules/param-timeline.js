@@ -27,10 +27,13 @@ import { params as asciiBackdrop } from './ascii-backdrop.js';
 import { params as pixelSweep } from './pixel-sweep.js';
 import { params as coverDissolve } from './cover-dissolve.js';
 import { params as pageExit } from './page-exit.js';
+import { params as dormant } from './hero-dormant.js';
+import { params as depthStill } from './depth-still.js';
 
 // The sweeps and the cover dissolve too (2026-11-29, Jesse); their modules read params each tick.
 // And the Portfolio transition (page-exit.js), keyed on its own tab.
-export const PARAM_SOURCES = { glitch, ascii, bitmap, field, noise, asciiSweep, pixelSweep, coverDissolve, asciiBackdrop, pageExit };
+// The dormant still and its rise (2026-12-08, Jesse): keyed on the Intro tab.
+export const PARAM_SOURCES = { glitch, ascii, bitmap, field, noise, asciiSweep, pixelSweep, coverDissolve, asciiBackdrop, pageExit, dormant, depthStill };
 const FADE = 0.2; // seconds a setting crossfades over when the sequence changes
 
 export const propId = (source, key) => `prop:${source}.${key}`;

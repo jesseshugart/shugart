@@ -155,10 +155,9 @@ export function init() {
       },
     });
 
-    // No slide (2026-11-29, Jesse: the reveal is driven by light): the logo and bar fade, the hero
-    // starts (preloader:complete) with its light at 0 (the Awaken tab's keys), and once that has
-    // taken hold (the effects timeline crossfades into a sequence over 0.2 s) the black panel
-    // fades away over the black picture, so nothing shows the change but the light coming up.
+    // No slide: the logo and bar fade, preloader:complete fires, and the black panel fades away
+    // over the dormant still (hero-dormant.js). The light-up reveal it once faded over (the
+    // Awaken tab's light keys) was removed 2026-12-07, Jesse: the still covers the start now.
     exit
       .to([logo, bar], { scale: 0.92, autoAlpha: 0, duration: 0.7, ease: 'power2.inOut' })
       .call(() => announce(preloader), null, 0.7)

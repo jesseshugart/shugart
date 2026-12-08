@@ -174,3 +174,17 @@ h1.intro-title {
 /* Cut to the picture when it stops growing (hero-glitch.js sets --hero-clip; Hero video > Size) */
 .intro-video-container > canvas,
 .intro-video-container > video { clip-path: var(--hero-clip, none); }
+
+/* The dormant still (modules/hero-dormant.js): over the whole window while she waits to be woken,
+   above the hero and the section beneath it (z-index 2), under the side lines and scroll
+   indicator (.hero-front, 3, later in the page) and the header. Inserted before the hero. */
+.hero-dormant {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: #111111;
+}
+
+.hero-dormant canvas {
+  display: block;
+}
