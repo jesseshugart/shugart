@@ -354,6 +354,29 @@ export const params = {
   bgGradBlend: 'screen',
   bgGradEase: 'linear',
   bgGradDither: 1,
+  // Replace background (2026-12-07, Jesse: a true background behind her, as amaterasu.ai draws its
+  // figure over a WebGL scene; the footage's own backdrop, a light grey glow graded down into a few
+  // dark levels, showed as rings): her and the glass are cut out by the mattes (Matte from / to
+  // tighten the cut) and laid over a background drawn here at full precision and dithered: a base
+  // color with a soft glow (centre, size in hero heights, falloff). Edge clean takes the old
+  // backdrop's grey back out of her edge pixels (it is read from a ring of points just outside her,
+  // Edge reach % of the hero's height away), so she doesn't carry a light halo onto a dark ground.
+  // The Background item's contrast, tint and gradient, the light-up and the darken overlay still
+  // apply on top. Stacked file only. Colors as they come out of the canvas, under the darken overlay.
+  bgReplaceOn: false,
+  bgReplaceColor: '#161616', // the base
+  bgReplaceGlow: '#2c2c2c', // the glow's color at its centre
+  bgReplaceGlowAmount: 1, // 0 no glow
+  bgReplaceGlowX: 15, // the glow's centre, % across the hero
+  bgReplaceGlowY: 10, // and % down
+  bgReplaceGlowSize: 1.4, // its radius, hero heights
+  bgReplaceGlowFalloff: 1.6, // over 1 holds the centre longer, under 1 spreads it
+  bgReplaceDither: 1, // levels of dither on the background (0 off)
+  bgReplaceMatteFrom: 0.05, // the mattes' Levels for the cut: under this is background
+  bgReplaceMatteTo: 0.95, // over this is all her
+  bgReplaceEdgeClean: 1, // 0 to 1: how much of the old backdrop is taken out of her edges
+  bgReplaceEdgeReach: 3, // how far out the old backdrop is read, % of the hero's height
+  outDither: 1, // levels of dither on the hero's whole output (0 off): hides banding anywhere in the picture
   bgDarkenColor: '#0c0c0c', // the page's darken overlay over the whole hero (.overlay.intro-video): its color
   bgDarkenOpacity: 0.2, // and opacity (of the whole layer)
   bgDarkenBlend: 'normal', // one of DARKEN_BLENDS
@@ -1139,6 +1162,12 @@ const fragmentSource = `
   uniform vec4 uBgGradB; // second colour, its opacity
   uniform vec4 uBgGrad; // opacity (0 off), angle (radians, CSS: 0 up), start, end (0 to 1)
   uniform vec4 uBgGradLook; // blend (GLASS_BLENDS index), ease (1 smooth), dither (levels)
+  uniform vec4 uBgReplace; // on, matte from, matte to, edge clean (0 to 1)
+  uniform vec4 uBgReplaceLook; // edge reach (% of hero height), dither (levels), glow size (hero heights), glow falloff
+  uniform vec4 uBgReplaceA; // base color, 0
+  uniform vec4 uBgReplaceB; // glow color, glow amount
+  uniform vec2 uBgReplacePos; // glow centre, 0 to 1 across and down the hero
+  uniform float uOutDither; // levels of dither on the final output
   uniform vec4 uLight; // light-up: exposure, background, her figure, the glass (1 each: as it is)
   uniform float uReveal; // 0 to 1, color returned through the visor matte
   uniform float uRevealSat;
@@ -1769,6 +1798,58 @@ const fragmentSource = `
     return mix(c, r, w);
   }
 
+  // Interleaved gradient noise, -0.5 to 0.5: dither that reads as flat grain, not a pattern.
+  float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5; }
+
+  // Replace background (bgReplaceOn): her and the glass (raw, the larger of their mattes) as a cut,
+  // through the cut's Levels.
+  float replaceAlpha(float raw) {
+    return smoothstep(uBgReplace.y, max(uBgReplace.z, uBgReplace.y + 0.001), raw);
+  }
+
+  // The new background at this pixel: the base color with the glow, dithered.
+  vec3 replaceBg() {
+    vec2 p = gl_FragCoord.xy / uResolution;
+    p.y = 1.0 - p.y; // down, as the settings
+    vec2 d = (p - uBgReplacePos) * vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
+    float r = clamp(length(d) / max(uBgReplaceLook.z, 0.01), 0.0, 1.0);
+    float g = pow(1.0 - r * r * (3.0 - 2.0 * r), max(uBgReplaceLook.w, 0.05));
+    vec3 c = mix(uBgReplaceA.rgb, uBgReplaceB.rgb, g * uBgReplaceB.a);
+    return clamp(c + ign(gl_FragCoord.xy) * uBgReplaceLook.y / 255.0, 0.0, 1.0);
+  }
+
+  // Her edge pixels are part old backdrop: c = a * her + (1 - a) * backdrop. The backdrop there is
+  // read from two rings of points around the pixel, each counted by how far outside her it is, and
+  // taken back out, leaving her own color.
+  vec3 unmixEdge(vec3 c, vec2 uv, float a) {
+    if (uBgReplace.w <= 0.0 || a <= 0.002 || a >= 0.998) return c;
+    vec2 unit = vec2(uResolution.y / max(uResolution.x, 1.0), 1.0) * uBgReplaceLook.x * 0.01;
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int ring = 1; ring <= 2; ring++) {
+      for (int i = 0; i < 8; i++) {
+        float t = (float(i) + 0.5 * float(ring)) * 0.785398;
+        vec2 q = uv + vec2(cos(t), sin(t)) * unit * float(ring);
+        if (q.x < 0.0 || q.x > 1.0) continue;
+        vec3 mt = mattesAt(q);
+        float w = pow(1.0 - max(mt.r, mt.b), 4.0);
+        sum += sampleFrom(uVideo, q) * w;
+        total += w;
+      }
+    }
+    if (total < 0.01) return c;
+    vec3 back = sum / total;
+    vec3 own = clamp((c - (1.0 - a) * back) / max(a, 0.08), 0.0, 1.0);
+    return mix(c, own, uBgReplace.w);
+  }
+
+  // The picture outside her: the footage's backdrop dimmed by Backdrop, or, replacing it, the new
+  // background with her laid over it by the cut (fgA).
+  vec3 backed(vec3 v, float subject, float fgA, vec3 bg) {
+    if (uBgReplace.x > 0.5) return mix(bg, v, fgA);
+    return v * mix(uBackdrop, 1.0, subject);
+  }
+
   vec3 visor(vec3 color, vec2 uv, vec3 glass, vec2 glassUv) {
     Masks m = masksAt(uv);
     if (viewIs(1.0)) return color;
@@ -1791,10 +1872,18 @@ const fragmentSource = `
       return mix(tone, vec3(1.0), 1.0 - smoothstep(0.0, 0.12, abs(d)));
     }
 
+    float rawA = max(m.subject, m.glass);
+    bool replacing = uBgReplace.x > 0.5;
+    float fgA = replacing ? replaceAlpha(rawA) : 0.0;
+    vec3 newBg = vec3(0.0);
+    if (replacing) {
+      color = unmixEdge(color, uv, rawA);
+      newBg = replaceBg();
+    }
     float luma = lumaOf(color);
     float gray = levels(luma);
-    float bgW = 1.0 - max(m.subject, m.glass);
-    vec3 base = background(vec3(gray) * mix(uBackdrop, 1.0, m.subject), color, bgW);
+    float bgW = replacing ? 1.0 - fgA : 1.0 - rawA;
+    vec3 base = background(backed(vec3(gray), m.subject, fgA, newBg), color, bgW);
     vec3 s;
     if (uRevealMode < 0.5) {
       // Layer: the glass's own color, graded on its own and blended over the picture.
@@ -1817,7 +1906,7 @@ const fragmentSource = `
         tinted = max(mix(vec3(gray), graded, uRevealSat), 0.0);
       }
       float cover = pickMask(m, uGlassMaskA, uGlassMaskB) * uReveal;
-      s = darkenOverlay(background(mix(vec3(gray), tinted, cover) * mix(uBackdrop, 1.0, m.subject), color, bgW));
+      s = darkenOverlay(background(backed(mix(vec3(gray), tinted, cover), m.subject, fgA, newBg), color, bgW));
     }
 
     // Visor display: a dash per cell, its length and color from the cell's lit value, with a
@@ -2550,7 +2639,9 @@ const fragmentSource = `
       float k = clamp(d / ${LENS_MASK_RANGE}.0, -1.0, 1.0);
       alpha = 0.5 + 0.5 * sign(k) * sqrt(abs(k));
     }
-    gl_FragColor = vec4(rigOverlay(meshOverlay(color * dim * touchShade), vUv), alpha);
+    vec3 outColor = rigOverlay(meshOverlay(color * dim * touchShade), vUv);
+    if (uOutDither > 0.0) outColor = clamp(outColor + ign(gl_FragCoord.xy + 0.5) * uOutDither / 255.0, 0.0, 1.0);
+    gl_FragColor = vec4(outColor, alpha);
   }
 `;
 
@@ -3189,7 +3280,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const uniform = {};
   ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
-    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uBgGradA', 'uBgGradB', 'uBgGrad', 'uBgGradLook', 'uLight', 'uReveal',
+    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uBgGradA', 'uBgGradB', 'uBgGrad', 'uBgGradLook', 'uBgReplace', 'uBgReplaceLook', 'uBgReplaceA', 'uBgReplaceB', 'uBgReplacePos', 'uOutDither', 'uLight', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
     'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uReflect', 'uReflectPos', 'uReflectShape', 'uReflectLook', 'uReflectWarp', 'uReflectWave', 'uReflectGlitch', 'uReflectForm', 'uReflectBend', 'uReflectCentre', 'uReflectWrap', 'uFresnel', 'uFresnelLook', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
@@ -5548,6 +5639,17 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
       gl.uniform4f(uniform.uLight, light('lightExposure'), light('lightBackground'), light('lightSubject'), light('lightGlass'));
       gl.uniform4f(uniform.uBgGradLook, Math.max(0, GLASS_BLENDS.indexOf(params.bgGradBlend)), params.bgGradEase === 'smooth' ? 1 : 0,
         Math.max(0, Number(params.bgGradDither) || 0), 0);
+      const num = (key, fallback = 0) => (Number.isFinite(Number(params[key])) ? Number(params[key]) : fallback);
+      const base = hexColor(params.bgReplaceColor || '#000000');
+      const glow = hexColor(params.bgReplaceGlow || '#000000');
+      gl.uniform4f(uniform.uBgReplace, params.bgReplaceOn ? 1 : 0, unit(num('bgReplaceMatteFrom', 0.05)),
+        unit(num('bgReplaceMatteTo', 0.95)), unit(num('bgReplaceEdgeClean', 1)));
+      gl.uniform4f(uniform.uBgReplaceLook, Math.max(0.1, num('bgReplaceEdgeReach', 3)), Math.max(0, num('bgReplaceDither', 1)),
+        Math.max(0.01, num('bgReplaceGlowSize', 1.4)), Math.max(0.05, num('bgReplaceGlowFalloff', 1.6)));
+      gl.uniform4f(uniform.uBgReplaceA, base[0], base[1], base[2], 0);
+      gl.uniform4f(uniform.uBgReplaceB, glow[0], glow[1], glow[2], Math.max(0, num('bgReplaceGlowAmount', 1)) * hexAlpha(params.bgReplaceGlow || '#000000'));
+      gl.uniform2f(uniform.uBgReplacePos, num('bgReplaceGlowX', 15) / 100, num('bgReplaceGlowY', 10) / 100);
+      gl.uniform1f(uniform.uOutDither, Math.max(0, num('outDither', 1)));
     }
     gl.uniform1f(uniform.uReveal, Math.max(0, Math.min(1, Number(params.revealAmount))) * revealLevel());
     gl.uniform1f(uniform.uRevealSat, Math.max(0, Number(params.revealSaturation)));
