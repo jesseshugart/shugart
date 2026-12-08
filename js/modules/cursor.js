@@ -7,6 +7,10 @@
  * data-cursor="fill" (2026-11-30, Jesse: the resume's Download PDF) makes the circle fill that
  * element: it takes the element's size and corner rounding and holds on its centre (through any
  * scroll) until the pointer leaves, then eases back to the circle and follows again (FILL).
+ * Carousel (2026-12-07, Jesse: in place of the statement carousel's progress bars): while the
+ * carousel is pinned (`carousel:progress` from statement-carousel.js) the circle opens into a ring
+ * (RING): a faint track, a white arc filling clockwise from the top with the slide's progress, and
+ * the slide's number in the centre, which rolls to the next on a slide change.
  * Touch: while the menu breathes and the pointer is on her face (`hero:face-touch`, from
  * hero-glitch.js) it eases into a lighter touch: larger, its dot faded, over a blur lens.
  *
@@ -15,6 +19,7 @@
  */
 
 import { gsap, reducedMotion } from '../core/setup.js';
+import { site, onSitePause } from '../core/site.js';
 
 const FOLLOW = { duration: 0.3, ease: 'power3.out' }; // old build: 20% of the gap per frame
 // data-cursor="fill": the circle taking an element's shape, and giving it back.
@@ -22,6 +27,8 @@ const FILL = { duration: 0.45, ease: 'power3.out' };
 const MIN_SCALE = 0.4; // how small the dot gets when the circle is far behind the pointer
 const SCALE_FALLOFF = 200; // pixels of lag at which the dot would reach zero (before the floor)
 const TOUCH_EASE = 'power3.out';
+// The carousel's ring: its size (px), the ease into and out of it, and the number's roll.
+const RING = { size: 100, duration: 0.6, ease: 'power3.out', roll: 0.5, rollEase: 'power3.out' };
 
 /* The touch look's settings (the tuning panel: Page elements > Cursor). Colors are #rrggbb or
    #rrggbbaa (the last two digits the opacity). */
@@ -70,11 +77,19 @@ export function init() {
   const circle = document.createElement('div');
   circle.className = 'cursor-circle';
   circle.setAttribute('aria-hidden', 'true');
-  circle.innerHTML = '<span class="cursor-circle__dot"></span><span class="cursor-circle__label"></span>';
+  circle.innerHTML = '<span class="cursor-circle__dot"></span><span class="cursor-circle__label"></span>'
+    + '<svg class="cursor-circle__ring" viewBox="0 0 100 100"><circle class="cursor-circle__track" cx="50" cy="50" r="49.5"/>'
+    + '<circle class="cursor-circle__arc" cx="50" cy="50" r="49.5" pathLength="1"/></svg>'
+    + '<span class="cursor-circle__count"><span class="cursor-circle__number"></span></span>';
   document.body.appendChild(circle);
 
   const dot = circle.querySelector('.cursor-circle__dot');
   const label = circle.querySelector('.cursor-circle__label');
+  const ring = circle.querySelector('.cursor-circle__ring');
+  const arc = circle.querySelector('.cursor-circle__arc');
+  const count = circle.querySelector('.cursor-circle__count');
+  const number = circle.querySelector('.cursor-circle__number');
+  gsap.set([ring, count], { opacity: 0 });
 
   // The touch look's blur, under the circle (see .cursor-lens in cursor.css).
   const lens = document.createElement('div');
@@ -182,7 +197,7 @@ export function init() {
     gsap.to(lens, { opacity: on ? 1 : 0, scale: (on ? size : 50) / params.touchSize, ...ease });
   };
   // Preview shows the look everywhere, except in a hover mode or with the pointer out of the window.
-  const applyTouch = (force = false) => setTouch(params.touchOn !== false && (wanted || params.touchPreview) && !circle.dataset.mode && !left, force);
+  const applyTouch = (force = false) => setTouch(params.touchOn !== false && (wanted || params.touchPreview) && !circle.dataset.mode && !left && !ringOn, force);
   style();
   refresh = () => {
     style();
@@ -192,6 +207,59 @@ export function init() {
     wanted = Boolean(event.detail?.on);
     applyTouch();
   });
+
+  // The carousel's ring. `carousel` is the last state the carousel announced; the ring shows while
+  // it is pinned and no page is open over the index.
+  let ringOn = false;
+  const carousel = { on: false, index: -1, progress: 0 };
+  const pad = (i) => String(i + 1).padStart(2, '0');
+  const setRing = (on) => {
+    if (on === ringOn || filling) return;
+    ringOn = on;
+    if (on) setTouch(false);
+    const ease = { duration: reducedMotion ? 0 : RING.duration, ease: RING.ease, overwrite: 'auto' };
+    const size = on ? RING.size : 50;
+    circle.style.transition = 'none'; // the stylesheet's size transition would fight the tween
+    gsap.to(circle, {
+      width: size, height: size, ...ease,
+      onComplete: on ? undefined : () => {
+        gsap.set(circle, { clearProps: 'width,height' });
+        circle.style.transition = '';
+        applyTouch();
+      },
+    });
+    gsap.to(dot, { opacity: on ? 0 : 1, ...ease });
+    gsap.to([ring, count], { opacity: on ? 1 : 0, ...ease });
+  };
+  // The number rolls up to the next slide (down going back), out of the count's mask.
+  const setNumber = (index) => {
+    const from = carousel.index;
+    carousel.index = index;
+    gsap.killTweensOf(number);
+    if (from < 0 || reducedMotion || !ringOn) {
+      number.textContent = pad(index);
+      gsap.set(number, { yPercent: 0 });
+      return;
+    }
+    const dir = index > from ? 1 : -1;
+    gsap.to(number, {
+      yPercent: -100 * dir, duration: RING.roll / 2, ease: 'power2.in',
+      onComplete: () => {
+        number.textContent = pad(index);
+        gsap.fromTo(number, { yPercent: 100 * dir }, { yPercent: 0, duration: RING.roll / 2, ease: RING.rollEase });
+      },
+    });
+  };
+  const applyRing = () => setRing(carousel.on && !site.paused);
+  document.addEventListener('carousel:progress', (event) => {
+    const { on, index, progress } = event.detail || {};
+    carousel.on = Boolean(on);
+    carousel.progress = progress || 0;
+    if (index !== carousel.index) setNumber(index);
+    arc.style.strokeDashoffset = String(1 - carousel.progress);
+    applyRing();
+  });
+  onSitePause(applyRing);
 
   const hide = () => {
     gsap.to(circle, { opacity: 0, scale: 0.5, duration: 0.3, ease: 'power2.out', overwrite: 'auto' });
@@ -234,6 +302,7 @@ export function init() {
       moveX(pointer.x);
       moveY(pointer.y);
     }
+    applyRing();
   };
 
   const onOver = (event) => {

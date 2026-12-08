@@ -138,6 +138,18 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
     onState(state);
   }
 
+  // `carousel:progress` on document (2026-12-07, Jesse: the cursor shows the slide's progress and
+  // number in place of the bars): { on (pinned), index, total, progress (0 to 1 within the slide) }.
+  let announced = '';
+  function announce(on, value) {
+    const index = Math.min(total - 1, Math.floor(value * total));
+    const within = gsap.utils.clamp(0, 1, value * total - index);
+    const key = `${on}|${index}|${within.toFixed(4)}`;
+    if (key === announced) return;
+    announced = key;
+    document.dispatchEvent(new CustomEvent('carousel:progress', { detail: { on, index, total, progress: within } }));
+  }
+
   // The next slide wipes up from the bottom over the current one, which wipes away upwards;
   // going back, the reverse. A new change mid-wipe takes over from wherever the wipe is.
   function show(index) {
@@ -179,7 +191,9 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
         show(Math.min(total - 1, Math.floor(value * total)));
         tellState(value);
         emit();
+        announce(self.isActive, value);
       },
+      onToggle: (self) => announce(self.isActive, toValue(self.progress)),
     });
     // The intro: the screen of scroll before the pin, as the carousel scrolls up into view.
     intro = ScrollTrigger.create({
@@ -198,6 +212,7 @@ export function init({ progress = {}, half = {}, onState, onProgress, pace: star
     return () => {
       gsap.killTweensOf(slides);
       intro?.kill();
+      announce(false, 0);
       pin = null;
       intro = null;
     };

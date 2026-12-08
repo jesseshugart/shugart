@@ -96,3 +96,50 @@ html {
   -webkit-backdrop-filter: blur(6px);
   will-change: transform, opacity;
 }
+
+/* Carousel ring (2026-12-07): while the statement carousel is pinned, cursor.js opens the circle
+   to a 100px ring: a faint track, a white arc filling clockwise from the top with the slide's
+   progress, and the slide's number in the centre (it rolls out of the count's mask on a change).
+   cursor.js fades the ring and count in and the dot out. */
+.cursor-circle__ring {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: rotate(-90deg); /* the arc starts at the top */
+}
+
+.cursor-circle__track,
+.cursor-circle__arc {
+  fill: none;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.cursor-circle__track {
+  stroke: rgba(255, 255, 255, 0.28);
+}
+
+.cursor-circle__arc {
+  stroke: #fff;
+  stroke-width: 1.5px;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.cursor-circle__count {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  line-height: 1.2;
+}
+
+.cursor-circle__number {
+  display: block;
+  color: #fff;
+  font-family: var(--font-titles);
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  padding-left: 0.12em; /* balances the tracking after the last digit */
+}

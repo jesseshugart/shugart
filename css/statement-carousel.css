@@ -139,3 +139,11 @@
 .statement-carousel.is-static .statement-carousel__progress {
   display: none;
 }
+
+/* With a mouse the cursor shows the slide's progress and number (cursor.js), in place of the bars.
+   Touch screens have no cursor circle and keep them. */
+@media (hover: hover) and (pointer: fine) {
+  .statement-carousel__progress {
+    display: none;
+  }
+}
