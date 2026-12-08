@@ -125,11 +125,11 @@ h1.intro-title {
 }
 
 .hero-line--left {
-  left: calc(var(--hero-side) + var(--hero-frame) * 0.033);
+  left: var(--page-gutter); /* the header's edge (token.css); was 3.3% of the picture in from its sides */
 }
 
 .hero-line--right {
-  right: calc(var(--hero-side) + var(--hero-frame) * 0.033);
+  right: var(--page-gutter);
 }
 
 .scroll-indicator {

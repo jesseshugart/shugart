@@ -174,7 +174,7 @@ header {
     background: transparent;
     height: 120px;
     width: 100%;
-    padding: 0 64px;
+    padding: 0 var(--page-gutter);
     z-index: 50;
 }
 

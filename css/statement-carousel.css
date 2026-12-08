@@ -19,7 +19,7 @@
   inset: 0;
   display: flex;
   align-items: center;
-  padding: 0 64px; /* lines up with the header */
+  padding: 0 var(--page-gutter); /* lines up with the header */
   /* Transparent: the field shows through every slide; the wipes move only the slides' text. */
 }
 
@@ -57,7 +57,7 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  padding: 0 64px; /* lines up with the header */
+  padding: 0 var(--page-gutter); /* lines up with the header */
   pointer-events: none;
 }
 

@@ -6,7 +6,7 @@
  */
 
 .project-gallery {
-  --pg-pad: 64px; /* the header's edge */
+  --pg-pad: var(--page-gutter); /* the header's edge */
   --pg-gap: 16px;
 
   position: relative;
