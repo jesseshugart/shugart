@@ -188,13 +188,25 @@ export const STACK_ROWS = 2;
 export const STACK_SIZE = [3200, 1440];
 export const STACK_SLOPE_SCALE = 5.323; // from build_stack_grid.py's run
 /* How every hero layer fits the footage to its canvas: like object-fit cover, but never taller
-   than HERO_MAX_HEIGHT css px. Past that (a wide window) the picture stops growing; the space
+   than heroMaxHeight() css px. Past that (a wide window) the picture stops growing; the space
    beside it shows the footage's edge carried outward (every read clamps to its pane's edge), so
    the backdrop's color extends. canvas: the layer's canvas (its pixel size and css height);
    paneWidth, paneHeight: the picture in the video's pixels. Returns { scale, cover }: device px
    per video px, and the share of the pane the canvas spans across and down (over 1 past it). */
-// From --hero-cap in hero.css (the one place to change it); 1080 if it isn't set.
-export const HERO_MAX_HEIGHT = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hero-cap')) || 1080;
+// From --hero-cap in hero.css (the one place to change it), in css px. It follows the window's
+// size (2026-12-08), so it is measured from a hidden probe, again after every resize.
+let heroCap = 0;
+export function heroMaxHeight() {
+  if (!heroCap) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:0;height:var(--hero-cap)';
+    document.body.append(probe);
+    heroCap = probe.getBoundingClientRect().height || 1080;
+    probe.remove();
+  }
+  return heroCap;
+}
+window.addEventListener('resize', () => { heroCap = 0; });
 /* What shows past the picture once it stops growing: the page (every hero layer is cut to the
    picture) or the backdrop's edge extended. */
 export const HERO_SIDES = ['page', 'extend'];
@@ -202,7 +214,7 @@ export function heroFit(canvas, paneWidth, paneHeight) {
   const width = canvas.width;
   const height = canvas.height;
   const cssHeight = canvas.clientHeight || height;
-  const cap = (HERO_MAX_HEIGHT * (height / cssHeight)) / Math.max(paneHeight, 1);
+  const cap = (heroMaxHeight() * (height / cssHeight)) / Math.max(paneHeight, 1);
   const scale = Math.min(Math.max(width / Math.max(paneWidth, 1), height / Math.max(paneHeight, 1)), cap);
   return { scale, cover: [width / (paneWidth * scale), height / (paneHeight * scale)] };
 }

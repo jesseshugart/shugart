@@ -2,27 +2,28 @@
    Hero
    ========================================================================== */
 
-/* The picture's height cap: the one place to change it (2026-12-02, Jesse: trying 720 for
-   performance; it was 1080). hero-glitch.js reads it (HERO_MAX_HEIGHT). The picture is 1600 x 720
-   in shape, so its width stops at the cap times 20 / 9 (1600 at 720, 2400 at 1080). */
+/* The picture's height: the one place to change it. It scales with the window (2026-12-08,
+   Jesse: the hero and the dormant still scale in proportion to the window): 45% of its width
+   (the footage's own 1600 x 720 shape) or 80% of its height, whichever is smaller, so 720 at
+   1600 x 900 and 864 at 1920 x 1080. (Was a fixed 720 from 2026-12-02, and 1080 before.)
+   hero-glitch.js measures it (heroMaxHeight()). The picture's width stops at it times 20 / 9;
+   past that the backdrop's edge is carried outward. */
 :root {
-  --hero-cap: 720px;
+  --hero-cap: min(45vw, 80vh);
   --hero-cap-w: calc(var(--hero-cap) * 20 / 9);
 }
 
 .landing-container,
 .hero-front {
   /* The hero is the picture (the video and every canvas fill it): its height comes from the
-     window's width at the video's own shape (1600 x 720, so 45vw), so the whole frame shows and
-     scales with the window, from 720px tall (narrower windows crop its sides) up to 1080
-     (HERO_MAX_HEIGHT in hero-glitch.js; wider windows show the page beside it). The side lines'
+     window's size (--hero-cap above), so the whole frame shows and scales with the window. The side lines'
      layer (.hero-front: scroll indicator, side lines) has the same box and measures, so they stay
      where they were. */
-  --hero-picture: clamp(min(720px, var(--hero-cap)), 45vw, var(--hero-cap));
+  --hero-picture: var(--hero-cap);
   height: var(--hero-picture);
   /* The composition scales with the picture: --u is one design pixel, against a 1920 x 1080
      picture, by whichever side is tighter, never above 1 (the picture stops growing at 1080 tall
-     too, HERO_MAX_HEIGHT in hero-glitch.js). Sizes inside are calc(<design px> * var(--u)). */
+     too, heroMaxHeight() in hero-glitch.js). Sizes inside are calc(<design px> * var(--u)). */
   container-type: size;
   --hero-design-w: 1920;
   --hero-design-h: 1080;
@@ -60,7 +61,7 @@
   inset: 0;
   z-index: 0;
   mix-blend-mode: lighten;
-  /* Pinned to the top and never taller than the picture's cap (HERO_MAX_HEIGHT in
+  /* Pinned to the top and never taller than the picture's cap (heroMaxHeight() in
      hero-glitch.js, 1080), so on a tall window the picture starts at the top edge, not centred. */
   bottom: auto;
   height: min(100%, var(--hero-cap));

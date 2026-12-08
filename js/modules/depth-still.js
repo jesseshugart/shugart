@@ -66,6 +66,7 @@ export const params = {
   // page showed)
   amountX: 0.05, // how far the ray leans across at the window's edge (amaterasu 0.05)
   amountY: 0.05, // and up
+  amountYInvert: true, // flips the up and down lean: the cursor low acts as the cursor high
   perspective: 0.15, // the shift grows away from the centre by this much (0 a plain slide)
   focus: 0.35, // the depth that stays put, 0 the front, 1 the back
   // The jacket on its own layer, over her: lifted toward the viewer by a share of the depth, by
@@ -88,12 +89,12 @@ export const params = {
   easeY: 0.04, // the same for up and down alone (lower is slower)
   // Tilt
   cameraX: 0.06, // world units the camera moves across at the window's edge (she is 1 tall)
-  cameraY: 0.06, // and up
+  cameraY: 0.08, // and up
   // Drift: she slides with the cursor as well as turning (as amaterasu's figure), her heights at
   // the window's edge (+ toward the cursor, - away); eased and faded with the rest of the effect,
   // so she is in place at the lock
   shiftX: -0.035, // away from the cursor (Jesse 2026-12-08)
-  shiftY: 0.034, // toward the cursor up and down (Jesse 2026-12-08), her heights at the window's edge
+  shiftY: 0.009, // toward the cursor up and down (Jesse 2026-12-08), her heights at the window's edge
   leaveRest: false, // the cursor leaving the window: false holds her where it left, true returns her to rest
   shiftYCurve: 1, // 1 even (smooth through the middle); higher only grows it toward the edges, keep 1 unless Drift up is well past the parallax's push
   fov: 30, // degrees
@@ -190,7 +191,7 @@ export const params = {
   ascii1On: true,
   ascii1Target: 'the background',
   ascii1InvertMask: false, // the target's opposite
-  ascii1KeepOffGlass: true, // never on the visor glass (it takes the ASCII when she wakes)
+  ascii1KeepOffGlass: false, // never on the visor glass (it takes the ASCII when she wakes)
   ascii1Edge: 'smooth', // 'cells': the mask read per cell, so the outline steps with the glyphs
   ascii1Opacity: 1,
   ascii1Blend: 'screen',
@@ -1325,9 +1326,13 @@ export function init(container, settings = {}, options = {}) {
 
   // Uniforms read from params: every frame (so keyed settings follow the effects timeline), and
   // from update() after a change.
+  function amountUp() {
+    return params.amountYInvert ? -params.amountY : params.amountY;
+  }
+
   function sync() {
     const u = figureUniforms;
-    u.uRay.value.set(params.amountX, params.amountY, params.perspective, params.focus);
+    u.uRay.value.set(params.amountX, amountUp(), params.perspective, params.focus);
     const layered = Boolean(params.jacketOn);
     jacket.visible = layered;
     u.uLayer.value = layered ? 1 : 0;
@@ -1426,7 +1431,7 @@ export function init(container, settings = {}, options = {}) {
     const u = figureUniforms;
     // The perspective term zooms her by depth even at rest (1 + perspective x (depth below the
     // focus)), so it fades with the rest of the effect: at the lock she is the flat picture.
-    u.uRay.value.set(params.amountX * depthLean, params.amountY * depthLean, params.perspective * effect * depthLean, params.focus);
+    u.uRay.value.set(params.amountX * depthLean, amountUp() * depthLean, params.perspective * effect * depthLean, params.focus);
     u.uL0.value.w = params.light0Strength * effect;
     u.uL1.value.w = params.light1Strength * effect;
     u.uAmbient.value = mix(params.ambient, 1, lock);

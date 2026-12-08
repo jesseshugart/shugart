@@ -35,6 +35,7 @@ const depth = gui.addFolder('Depth parallax');
 add(depth, 'depth', 0, 2, 0.01).name('Depth (all of it)');
 add(depth, 'amountX', 0, 0.2, 0.001).name('Amount across');
 add(depth, 'amountY', 0, 0.2, 0.001).name('Amount up');
+add(depth, 'amountYInvert').name('Invert');
 add(depth, 'perspective', -1, 1, 0.01).name('Perspective');
 add(depth, 'jacketOn').name('Jacket on its own layer');
 add(depth, 'jacketCollar', -0.3, 1, 0.01).name('Jacket lift at the collar');

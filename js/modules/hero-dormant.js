@@ -42,7 +42,7 @@
 import { gsap } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
 import { site, onSitePause } from '../core/site.js';
-import { HERO_MAX_HEIGHT, requestDraw, params as glitch } from './hero-glitch.js';
+import { heroMaxHeight, requestDraw, params as glitch } from './hero-glitch.js';
 import { sequence, registerSequence } from './hero-video.js';
 import { init as initStill } from './depth-still.js';
 
@@ -134,7 +134,7 @@ export function init() {
   // lowered by what is left of the rise.
   const placeRect = () => {
     const r = picture.getBoundingClientRect();
-    const scale = Math.min(Math.max(r.width / PANE[0], r.height / PANE[1]), HERO_MAX_HEIGHT / PANE[1]);
+    const scale = Math.min(Math.max(r.width / PANE[0], r.height / PANE[1]), heroMaxHeight() / PANE[1]);
     const paneHeight = PANE[1] * scale;
     const perPx = paneHeight / params.bandHeight; // css px per still px
     const top = r.top + r.height / 2 - paneHeight / 2 - params.bandTop * perPx;
