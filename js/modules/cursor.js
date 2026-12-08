@@ -14,7 +14,8 @@
  * Touch: while the menu breathes and the pointer is on her face (`hero:face-touch`, from
  * hero-glitch.js) it eases into a lighter touch: larger, its dot faded, over a blur lens.
  *
- * The system cursor stays visible. Only runs for fine pointers (mouse, pen): on touch
+ * The system pointer is hidden (cursor.css, `has-cursor-circle`), except where the circle steps
+ * aside and over the tuning panels. Only runs for fine pointers (mouse, pen): on touch
  * screens nothing is created. Under prefers-reduced-motion it tracks without easing.
  */
 
@@ -82,6 +83,7 @@ export function init() {
     + '<circle class="cursor-circle__arc" cx="50" cy="50" r="49.5" pathLength="1"/></svg>'
     + '<span class="cursor-circle__count"><span class="cursor-circle__number"></span></span>';
   document.body.appendChild(circle);
+  document.documentElement.classList.add('has-cursor-circle'); // hides the system pointer (cursor.css)
 
   const dot = circle.querySelector('.cursor-circle__dot');
   const label = circle.querySelector('.cursor-circle__label');

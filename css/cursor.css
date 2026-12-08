@@ -8,6 +8,30 @@ html {
   cursor: url('../assets/images/cursor-arrow.svg') 2 2, auto;
 }
 
+/* No system pointer (2026-12-07, Jesse: the circle that follows is the only visual). Only once
+   cursor.js has made the circle (`has-cursor-circle` on html, fine pointers only), so touch screens
+   and a failed script keep the arrow. Where the circle steps aside (data-cursor="hidden": the nav,
+   the scrollbar, a case study's minimap) and over the tuning panels (data-hero-ignore) the arrow
+   comes back, so there is always something to see; links there keep their hand. */
+html.has-cursor-circle,
+html.has-cursor-circle * {
+  cursor: none !important;
+}
+
+html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]),
+html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) * {
+  cursor: url('../assets/images/cursor-arrow.svg') 2 2, auto !important;
+}
+
+html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) :is(a[href], button, [role="button"], label, select, summary),
+html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) :is(a[href], button, [role="button"], label, select, summary) * {
+  cursor: pointer !important;
+}
+
+html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"]), textarea) {
+  cursor: text !important;
+}
+
 /* ==========================================================================
    Cursor circle
    A lens that trails the pointer; the system cursor stays visible. Created by
