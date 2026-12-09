@@ -106,13 +106,13 @@ export const params = {
   ambient: 0.9, // the picture's own light kept
   light0Color: '#4fc5b0', // amaterasu's two lights' colours
   light0Strength: 0.45,
-  light0X: 0.6, light0Y: 0.8, light0Z: 0.5, // its place: across and up from her centre, toward the viewer (her heights)
-  light0Follow: 0.6, // how far the cursor moves it (her heights at the window's edge)
+  light0X: 0.6, light0Y: 0.8, light0Z: 0.58, // its place: across and up from her centre, toward the viewer (her heights)
+  light0Follow: 1.59, // how far the cursor moves it (her heights at the window's edge)
   light0Reach: 1.6, // where its light has faded out (her heights)
   light1Color: '#2b83bc',
   light1Strength: 0.55,
   light1X: -0.8, light1Y: -0.4, light1Z: 0.4,
-  light1Follow: 0.6,
+  light1Follow: 1.62,
   light1Reach: 1.6,
   // Background
   bgColor: '#111111',
@@ -145,15 +145,51 @@ export const params = {
   // noise, which read as dark splotches): large soft billows of light laid over the light above, only
   // ever brightening it, drifting across and slowly changing shape.
   bgCloudAmount: 0.72, // how strongly they show (0 none)
-  bgCloudColor: '#eef9fb', // their light
-  bgCloudSize: 1.1, // a cloud's size, window heights
-  bgCloudCover: 0.5, // how much of the sky they cover (0 to 1)
-  bgCloudSoft: 0.5, // how blurred their edges are (0 crisp to 1 very soft)
-  bgCloudDetail: 0.35, // finer billows inside them (0 smooth blobs)
-  bgCloudDriftX: 0.06, // drift, window heights per unit of the clock (+ right)
-  bgCloudDriftY: -0.03, // (+ down)
-  bgCloudChange: 0.12, // how fast they change shape
-  bgCloudInShadow: 0.4, // how much they show on the dark side (1 as much as in the light)
+  bgCloudColor: '#e5fbff', // their light
+  bgCloudSize: 1.2, // a cloud's size, window heights
+  bgCloudCover: 0.42, // how much of the sky they cover (0 to 1)
+  bgCloudSoft: 0.58, // how blurred their edges are (0 crisp to 1 very soft)
+  bgCloudDetail: 0, // finer billows inside them (0 smooth blobs)
+  bgCloudDriftX: -0.15, // drift, window heights per unit of the clock (+ right)
+  bgCloudDriftY: -0.34, // (+ down)
+  bgCloudChange: 0.32, // how fast they change shape
+  bgCloudInShadow: 0.25, // how much they show on the dark side (1 as much as in the light)
+  // God rays (Jesse, 2026-12-08: a directional light from the top left to the bottom right, in the
+  // background only, to justify the hard highlights along her face's edge): beams fanning out of a
+  // source, broken by moving noise, fading with distance, with a soft haze in the cone and dust.
+  rayOn: true,
+  rayColor: '#d6f7ff', // the light's colour
+  rayIntensity: 0.9, // its strength
+  rayBlend: 'screen', // RAY_BLENDS: screen, add, lighten, soft light, overlay
+  rayX: -0.05, // where the beam starts (the middle of its start), share of the window across (outside it is fine)
+  rayY: -0.1, // and down
+  rayAngle: 35, // the beam's direction, degrees (0 right, + down)
+  rayWidth: 0.45, // the beam's half width, window heights (a wide band of parallel shafts)
+  rayFan: 0, // the shafts spread apart along the way, degrees (0 parallel)
+  // The shafts' own direction (Jesse: parallel with the background's patterns, so no diagonal
+  // lines over the vertical glyph columns): 'vertical', 'along the beam' or 'an angle' (rayShaftAngle).
+  rayShafts: 'along the beam',
+  rayShaftAngle: 90, // with 'an angle': degrees (0 across, 90 vertical)
+  raySoftness: 0.6, // the beam's edges (0 hard, 1 fades from the middle)
+  rayLength: 2.6, // how far the light reaches, window heights
+  rayFalloff: 1.3, // how it fades along the way (1 even, higher: sooner)
+  rayNearFade: 0.08, // faded close to the source, window heights
+  rayCount: 14, // shafts across the beam (how fine)
+  rayContrast: 2.2, // beam sharpness (higher: thin bright shafts, darker gaps)
+  rayVariation: 0.6, // how much the beams differ in width and strength
+  rayBreakup: 0.35, // beams broken along their length (0 unbroken)
+  rayHaze: 0.25, // soft light filling the cone between the beams
+  rayDrift: 0.04, // the beams slide across the cone, beams a second
+  rayShimmer: 0.12, // their shapes change, per second
+  rayFlicker: 0.12, // the light's strength breathing (0 steady)
+  rayFlickerSpeed: 0.35, // how fast it breathes
+  raySway: 1.5, // the direction swings, degrees
+  raySwaySpeed: 0.15, // how fast it swings
+  rayFollow: 0.04, // the source moves with the cursor, window heights at the edge (0 still)
+  rayDust: 0.35, // floating specks lit inside the beams (0 none)
+  rayDustSize: 1.6, // their size, css px
+  rayDustDensity: 0.25, // how many (0 to 1)
+  rayDustSpeed: 0.02, // their drift along the light, window heights a second
   // Heat haze (Arc's Jet Exhaust Heat, after Lucas Bebber for Codrops, rebuilt; Jesse, 2026-12-08:
   // on the dream still, shaped by a plume): the picture itself shimmers where the heat is, shifted
   // by two fast sine waves (across and down), as the air behind a jet engine.
@@ -176,8 +212,36 @@ export const params = {
   hazeStretch: 2.1, // how much taller than wide
   hazeRise: 0.25, // the wisps' rise, window heights a second
   hazeChurn: 0.83, // how fast they churn
-  hazeWhere: 'the background', // 'everything', 'the background' or 'her'
+  hazeWhere: 'her', // 'everything', 'the background' or 'her'
   hazeOver: true, // over the ASCII layers (bends their glyphs too), else under them (the picture only)
+  // Blur and grain (Jesse, 2026-12-08): a Gaussian blur and moving grain over the finished still,
+  // masked by a vignette: clear inside an ellipse, growing to full past its soft edge.
+  vigOn: false,
+  vigAmount: 0.36, // the whole effect (0 to 1)
+  vigBlur: 36.5, // the blur at full strength, css px (the Gaussian's sigma)
+  vigNoise: 0.55, // the grain at full strength (0 to 1)
+  vigNoiseSize: 0.5, // grain size, css px
+  vigNoiseRate: 26, // new grain a second (0 still)
+  vigNoiseColor: 0, // 0 grey grain, 1 coloured
+  vigX: 0.387, // the clear ellipse's centre, across (shares of the window)
+  vigY: 0.516, // and down
+  vigWidth: 0.55, // its half width, window heights
+  vigHeight: 0.42, // its half height, window heights
+  vigAngle: 12, // its turn, degrees
+  vigSoft: 0.97, // the edge, in multiples of its size: full strength this far past the ellipse
+  vigCurve: 1.12, // the edge's shape (above 1 holds off longer, then rises)
+  // Diffuse (pixel scatter, as Photoshop's Diffuse filter): each pixel shows a random neighbour
+  // within this distance, so edges break into a frosted, sandy scatter; under the blur and grain.
+  vigScatter: 16, // the farthest a pixel is taken from at full strength, css px (0 off)
+  vigScatterMode: 'darken only', // VIG_SCATTER_MODES: normal, lighten only, darken only, anisotropic (along edges)
+  vigScatterSize: 1, // pixels scatter in clumps this size, css px
+  vigScatterRate: 22, // new scatter a second (0 still)
+  vigWhere: 'in the centre', // where the effect is: 'at the edges' (the ellipse clear) or 'in the centre'
+  vigTarget: 'her', // what it applies to (STILL_ASCII_TARGETS): only that part is blurred and grained,
+  // and blurred from its own pixels only, so nothing around it bleeds in
+  vigTargetInvert: false, // everything but that part
+  vigSpill: true, // its blur, scatter and grain spread past the part's shape (over what is around it)
+  vigView: false, // show the mask (white: full effect)
   dither: 1, // levels of dither on everything (hides banding)
   // Her edge: where the ray lands on the wall of her silhouette the picture is stretched; it fades
   // out from this much stretch (screen px per picture px) to this
@@ -218,7 +282,7 @@ export const params = {
   ascii1DepthInvert: false,
   ascii1DepthEdge: 0.13, // outlines where the depth changes sharply (between parts of her)
   ascii1DepthEdgeGain: 21.5,
-  ascii1Tones: 'shadows',
+  ascii1Tones: 'all',
   ascii1ToneFrom: 0.61, // brightness where it starts to count
   ascii1ToneTo: 0.8, // where it counts fully (shadows: the reverse)
   ascii1HeatMask: 1,
@@ -309,7 +373,7 @@ export const params = {
   ascii2SweepAngle: 0,
   ascii2SweepSide: 'behind the front',
   ascii2SweepSoft: 0.03,
-  ascii2SweepRagged: 0.05,
+  ascii2SweepRagged: 0.165,
   ascii2SweepBand: 0.05,
   ascii2SweepScramble: 14,
   ascii2SweepGlow: 0.6,
@@ -370,15 +434,19 @@ export const params = {
   ascii3SweepLoop: 4,
   ascii3SweepBounce: true,
   ascii3SweepAngle: 0,
-  ascii3SweepSide: 'behind the front',
+  ascii3SweepSide: 'ahead of it',
   ascii3SweepSoft: 0.03,
   ascii3SweepRagged: 0.05,
   ascii3SweepBand: 0.05,
-  ascii3SweepScramble: 14,
-  ascii3SweepGlow: 0.6,
+  ascii3SweepScramble: 18.5,
+  ascii3SweepGlow: 1.05,
 };
 
 export const VIEWS = ['composite', 'depth', 'normals', 'light only'];
+export const VIG_WHERE = ['at the edges', 'in the centre'];
+export const RAY_BLENDS = ['screen', 'add', 'lighten', 'soft light', 'overlay'];
+export const RAY_SHAFTS = ['vertical', 'along the beam', 'an angle'];
+export const VIG_SCATTER_MODES = ['normal', 'lighten only', 'darken only', 'anisotropic'];
 export const FLOW_SHAPES = ['edge', 'ridge'];
 
 /* ASCII layers over the still (Jesse, 2026-12-08: the ASCII is the continuity between her dream,
@@ -644,6 +712,15 @@ const backgroundFragment = /* glsl */ `
   uniform vec4 uFlowE;     // cloud colour, detail
   uniform vec3 uFlowF;     // the line's point down, its angle (radians), shape (0 edge, 1 ridge)
   uniform vec4 uFlowG;     // drift x, y, change, in shadow
+  uniform vec4 uRayA;      // colour, intensity (0 off)
+  uniform vec4 uRayB;      // start x, y (window heights from the top left), angle (radians, + down), half width (window heights)
+  uniform float uRayFan;   // radians the shafts spread over the beam's half width, per window height along it
+  uniform vec3 uRayShaft;  // the shafts' direction (x, y; y down), 1 to follow the beam
+  uniform vec4 uRayC;      // softness, count, contrast, variation
+  uniform vec4 uRayD;      // length (window heights), falloff, near fade, haze
+  uniform vec4 uRayE;      // drift phase, shimmer time, strength (flicker), breakup
+  uniform vec4 uRayF;      // dust amount, size (window heights), dust offset (window heights), density
+  uniform float uRayBlend;
   varying vec2 vUv;
   ${HERO_GLSL}
   ${HERO_ABOVE_GLSL}
@@ -713,6 +790,59 @@ const backgroundFragment = /* glsl */ `
     c = mix(c, max(c, uFlowE.rgb), clamp(cloud, 0.0, 1.0));
     return mix(under, c, uFlowA.w);
   }
+  // God rays: a wide beam of parallel shafts from its start along its direction, in window
+  // heights (y down); Fan spreads the shafts (and the beam) apart along the way.
+  float rayHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+  vec3 godRays(vec2 p, vec3 c) {
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
+    vec2 q = vec2(p.x * aspect, p.y) - uRayB.xy;
+    vec2 dir = vec2(cos(uRayB.z), sin(uRayB.z));
+    float u = dot(q, dir);                       // along the beam
+    float v = dot(q, vec2(-dir.y, dir.x));       // across it
+    float hw = max(uRayB.w, 0.01);
+    float grow = 1.0 + max(u, 0.0) * tan(uRayFan) / hw; // the beam widens with the fan
+    float x = v / grow;                          // across, as at the start
+    float cone = 1.0 - smoothstep(hw * (1.0 - clamp(uRayC.x, 0.0, 1.0)), hw, abs(x));
+    if (cone <= 0.0) return c;
+    float dist = max(u, 0.0);
+    float along = 1.0 - clamp(dist / max(uRayD.x, 0.05), 0.0, 1.0);
+    float fall = pow(along, max(uRayD.y, 0.05)) * smoothstep(0.0, max(uRayD.z, 0.001), u);
+    if (fall <= 0.0) return c;
+    // Shafts: noise across them, sliding and changing; broken along their length. They run along
+    // the beam, or in their own direction (vertical, with the background's glyph columns).
+    float sx = x, sl = dist;
+    if (uRayShaft.z < 0.5) {
+      sx = dot(q, vec2(-uRayShaft.y, uRayShaft.x));
+      sl = dot(q, uRayShaft.xy);
+    }
+    float a = sx / hw * uRayC.y * 0.5 + uRayE.x;
+    float n = gnoise(vec3(a, uRayE.y, 0.0)) * (1.0 - uRayC.w * 0.5)
+      + gnoise(vec3(a * 2.7 + 11.0, uRayE.y * 1.7, 3.0)) * uRayC.w * 0.5;
+    n += gnoise(vec3(a * 1.3, sl * 3.0 - uRayE.y * 2.0, 7.0)) * uRayE.w;
+    float beam = pow(clamp(0.5 + 0.5 * n, 0.0, 1.0), max(uRayC.z, 0.1));
+    float light = mix(beam, 1.0, clamp(uRayD.w, 0.0, 1.0) * 0.5) * cone * fall;
+    // Dust: specks on a grid drifting along the light, lit only where the beams are.
+    if (uRayF.x > 0.0) {
+      vec2 dir = vec2(cos(uRayB.z), sin(uRayB.z));
+      vec2 dp = vec2(p.x * aspect, p.y) - dir * uRayF.z;
+      float cell = max(uRayF.y, 0.0005) * 14.0;
+      vec2 id = floor(dp / cell);
+      vec2 f = dp / cell - id;
+      if (rayHash(id) < uRayF.w) {
+        vec2 at = vec2(rayHash(id + 17.0), rayHash(id + 43.0)) * 0.8 + 0.1;
+        float r = length(f - at) * cell / max(uRayF.y, 0.0005);
+        float speck = (1.0 - smoothstep(0.3, 1.0, r)) * (0.4 + 0.6 * rayHash(id + 71.0));
+        light += speck * uRayF.x * (0.3 + beam) * cone * fall;
+      }
+    }
+    vec3 l = uRayA.rgb * light * uRayA.w * uRayE.z;
+    if (uRayBlend < 0.5) return 1.0 - (1.0 - c) * (1.0 - clamp(l, 0.0, 1.0));
+    if (uRayBlend < 1.5) return c + l;
+    if (uRayBlend < 2.5) return max(c, l);
+    vec3 b = clamp(0.5 + l, 0.0, 1.0);
+    if (uRayBlend < 3.5) return mix(c - (1.0 - 2.0 * b) * c * (1.0 - c), c + (2.0 * b - 1.0) * (sqrt(c) - c), step(0.5, b));
+    return mix(2.0 * c * b, 1.0 - 2.0 * (1.0 - c) * (1.0 - b), step(0.5, c));
+  }
   void main() {
     vec2 p = vec2(vUv.x, 1.0 - vUv.y);
     vec2 d = (p - uGlowLook.xy) * vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
@@ -720,6 +850,7 @@ const backgroundFragment = /* glsl */ `
     float g = pow(1.0 - r * r * (3.0 - 2.0 * r), max(uGlowLook.w, 0.05));
     vec3 c = mix(uBase, uGlow.rgb, g * uGlow.a);
     if (uFlowA.w > 0.0) c = flow(p, c);
+    if (uRayA.w > 0.0) c = godRays(p, c);
     if (uGrade > 0.0) {
       vec2 hv = vec2(uHeroScreen.x + uHeroScreen.y * gl_FragCoord.x, uHeroScreen.z + uHeroScreen.w * gl_FragCoord.y);
       vec3 hero = hv.y > 1.0 ? heroAbove(hv, heroTop(hv.x)) : heroAt(hv);
@@ -750,6 +881,7 @@ const asciiFragment = /* glsl */ `
   uniform sampler2D uBack;   // the background alone (the haze on the background or on her)
   uniform vec2 uHazeLook;    // where (0 everything, 1 the background, 2 her), over the ASCII (1)
   uniform vec4 uHaze8, uHaze9, uHaze10, uHaze11; // its plume, as a layer's heat
+  uniform vec2 uVigTarget;   // the blur and grain's part (STILL_ASCII_TARGETS, -1 none), inverted (1)
   uniform float uOn[${ASCII_LAYERS}];
   uniform vec4 uL[${ASCII_LAYERS * ASCII_K}];
   varying vec2 vUv;
@@ -942,6 +1074,113 @@ const asciiFragment = /* glsl */ `
     if (uOn[0] > 0.5) c = applyLayer(c, pix, 0, uAtlas0, fl);
     if (uOn[1] > 0.5) c = applyLayer(c, pix, 1, uAtlas1, fl);
     if (uOn[2] > 0.5) c = applyLayer(c, pix, 2, uAtlas2, fl);
+    // Alpha: the blur and grain's part (1 when it applies everywhere).
+    float vt = 1.0;
+    if (uVigTarget.x > -0.5) {
+      vec4 dm = texture2D(uDepthT, fc / uRes);
+      vt = targetOf(uVigTarget.x, texture2D(uMask, fc / uRes), dm.g * dm.a);
+      if (uVigTarget.y > 0.5) vt = 1.0 - vt;
+    }
+    gl_FragColor = vec4(c, vt);
+  }
+`;
+
+// Blur and grain: a separable Gaussian (run across, then down, at half size) and the final mix
+// of the sharp still, its blur and moving grain through the vignette's mask.
+const vigBlurFragment = /* glsl */ `
+  uniform sampler2D uSrc;
+  uniform vec2 uStep;   // one texel along the pass's direction
+  uniform float uSigma; // texels
+  uniform float uPremul; // 1 on the first pass: weight each sample by its alpha (the part)
+  varying vec2 vUv;
+  void main() {
+    vec4 acc = vec4(0.0);
+    float sum = 0.0;
+    for (int i = -12; i <= 12; i++) {
+      float x = float(i) * uSigma * 0.25; // out to 3 sigma
+      float w = exp(-0.5 * (x * x) / (uSigma * uSigma));
+      vec4 t = texture2D(uSrc, vUv + uStep * x);
+      if (uPremul > 0.5) t.rgb *= t.a;
+      acc += t * w;
+      sum += w;
+    }
+    gl_FragColor = acc / sum; // premultiplied
+  }
+`;
+const vigFinalFragment = /* glsl */ `
+  uniform sampler2D uSharp;
+  uniform sampler2D uBlur;
+  uniform vec4 uV0; // centre (device px, y up), half width, half height
+  uniform vec4 uV1; // cos, sin of the turn, edge softness, curve
+  uniform vec4 uV2; // amount, grain, grain size (device px), grain tick
+  uniform vec4 uV3; // grain colour, in the centre, view the mask, blur on
+  uniform vec4 uV4; // scatter: distance (device px), mode, tick, clump size (device px)
+  uniform vec2 uRes;
+  uniform float uSpill; // 1: spreads past the part's shape
+  varying vec2 vUv;
+  // Integer hash (pcg3d): a float hash lost precision once the grain's tick grew, and its values
+  // ran in streaks down the columns.
+  vec3 hash3(vec3 p) {
+    uvec3 v = uvec3(ivec3(p)) * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return vec3(v) / 4294967295.0;
+  }
+  void main() {
+    vec2 d = gl_FragCoord.xy - uV0.xy;
+    // Turned clockwise on screen (y up here): the ellipse's own axes.
+    vec2 r = vec2(dot(d, vec2(uV1.x, -uV1.y)), dot(d, vec2(uV1.y, uV1.x)));
+    float e = length(r / max(uV0.zw, vec2(1.0)));
+    float m = smoothstep(0.0, 1.0, clamp((e - 1.0) / max(uV1.z, 0.001), 0.0, 1.0));
+    m = pow(m, max(uV1.w, 0.05));
+    if (uV3.y > 0.5) m = 1.0 - m;
+    vec4 sharp = texture2D(uSharp, vUv);
+    m *= uV2.x;
+    // Where it shows: on its part only, or (spilling) wherever its blur reaches.
+    vec4 bl = uV3.w > 0.5 ? texture2D(uBlur, vUv) : vec4(0.0);
+    float reach = uSpill > 0.5 ? max(sharp.a, bl.a) : sharp.a;
+    float mv = m; // the vignette alone: a spilling scatter can land anywhere
+    m *= reach;
+    if (uV3.z > 0.5) { gl_FragColor = vec4(vec3(m), 1.0); return; }
+    vec3 c = sharp.rgb;
+    if (uSpill > 0.5) m = mv * (uV4.x > 0.0 ? 1.0 : reach);
+    if (uV4.x > 0.0 && m > 0.0) {
+      // Diffuse: a random neighbour, from inside the part only.
+      vec2 cell = floor(gl_FragCoord.xy / max(uV4.w, 1.0));
+      vec3 h = hash3(vec3(cell, uV4.z + 9000.0));
+      vec2 off = (h.xy * 2.0 - 1.0) * uV4.x * m;
+      if (uV4.y > 2.5) {
+        // Anisotropic: along the edges (across the brightness gradient), so contours smear, not blur.
+        vec2 px = 1.0 / uRes;
+        float lx = dot(texture2D(uSharp, vUv + vec2(px.x, 0.0)).rgb - texture2D(uSharp, vUv - vec2(px.x, 0.0)).rgb, vec3(0.333));
+        float ly = dot(texture2D(uSharp, vUv + vec2(0.0, px.y)).rgb - texture2D(uSharp, vUv - vec2(0.0, px.y)).rgb, vec3(0.333));
+        vec2 gr = vec2(lx, ly);
+        vec2 t = length(gr) > 0.002 ? normalize(vec2(-gr.y, gr.x)) : normalize(h.xy * 2.0 - 1.0 + 0.0001);
+        off = t * (h.z * 2.0 - 1.0) * uV4.x * m;
+      }
+      vec4 o = texture2D(uSharp, vUv + off / uRes);
+      if (o.a > 0.5) {
+        float lo = dot(o.rgb, vec3(0.299, 0.587, 0.114));
+        float lc = dot(c, vec3(0.299, 0.587, 0.114));
+        if (uV4.y < 0.5 || uV4.y > 2.5 || (uV4.y < 1.5 ? lo > lc : lo < lc)) c = o.rgb;
+      }
+    }
+    if (uV3.w > 0.5) {
+      // The blur of the part's own pixels (premultiplied by the part, so nothing outside bleeds in).
+      vec4 b = texture2D(uBlur, vUv);
+      // Spilling: the part's blur laid over what is around it, by how much of it reaches here.
+      if (b.a > 0.001) c = mix(c, b.rgb / b.a, uSpill > 0.5 ? mv * b.a : m);
+    }
+    if (uSpill > 0.5) m = mv * reach;
+    // Film grain: a random value per grain cell, new each tick, shaped as a bell (two draws
+    // averaged) so most grains are faint and a few strong.
+    vec2 g = floor(gl_FragCoord.xy / max(uV2.z, 1.0));
+    vec3 a = hash3(vec3(g, uV2.w));
+    vec3 b = hash3(vec3(g, uV2.w + 4096.0));
+    vec3 r3 = (a + b - 1.0) * 0.5;
+    vec3 n = mix(vec3(r3.x), r3, uV3.x);
+    c += n * uV2.y * m;
     gl_FragColor = vec4(c, 1.0);
   }
 `;
@@ -954,6 +1193,9 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
   const maskRT = target(4);
   const depthRT = target(0);
   const bgRT = target(0); // the background alone, for a haze that bends it behind her
+  const compRT = target(0); // the finished still, when the blur and grain go over it
+  const blurA = target(0); // the blur, half size: across, then down
+  const blurB = target(0);
   depthRT.texture.minFilter = THREE.NearestFilter;
   depthRT.texture.magFilter = THREE.NearestFilter;
 
@@ -1010,6 +1252,7 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
       uHaze9: { value: new THREE.Vector4() },
       uHaze10: { value: new THREE.Vector4() },
       uHaze11: { value: new THREE.Vector4() },
+      uVigTarget: { value: new THREE.Vector2(-1, 0) },
       uL: { value: L },
     },
   });
@@ -1018,6 +1261,26 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
   const quadScene = new THREE.Scene();
   quadScene.add(quad);
   const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quadVertex = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const vigBlur = new THREE.ShaderMaterial({
+    vertexShader: quadVertex, fragmentShader: vigBlurFragment, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    uniforms: { uSrc: { value: null }, uStep: { value: new THREE.Vector2() }, uSigma: { value: 1 }, uPremul: { value: 0 } },
+  });
+  const vigFinal = new THREE.ShaderMaterial({
+    vertexShader: quadVertex, fragmentShader: vigFinalFragment, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    uniforms: {
+      uSharp: { value: compRT.texture }, uBlur: { value: blurB.texture },
+      uV0: { value: new THREE.Vector4() }, uV1: { value: new THREE.Vector4() },
+      uV2: { value: new THREE.Vector4() }, uV3: { value: new THREE.Vector4() },
+      uV4: { value: new THREE.Vector4() }, uRes: { value: new THREE.Vector2(1, 1) }, uSpill: { value: 0 },
+    },
+  });
+  const runQuad = (mat, rt) => {
+    quad.material = mat;
+    renderer.setRenderTarget(rt);
+    renderer.render(quadScene, quadCamera);
+    quad.material = material;
+  };
 
   let time = 0;
   let hazeClock = 0;
@@ -1034,14 +1297,20 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
         on.push(params[`${pre}On`] === true && Number(params[`${pre}Opacity`]) > 0);
       }
       const haze = params.hazeOn === true && Number(params.hazeStrength) > 0;
-      if (!on.some(Boolean) && !haze) {
+      const vig = params.vigOn === true && Number(params.vigAmount) > 0
+        && (Number(params.vigBlur) > 0 || Number(params.vigNoise) > 0 || Number(params.vigScatter) > 0 || params.vigView === true);
+      const vigTarget = vig ? STILL_ASCII_TARGETS.indexOf(params.vigTarget) : 0;
+      const vigPart = vigTarget > 0 || (vig && params.vigTargetInvert === true && vigTarget === 0);
+      const needMask = on.some(Boolean) || haze || vigPart;
+      if (!needMask && !vig) {
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
         return;
       }
       const size = renderer.getDrawingBufferSize(new THREE.Vector2());
       if (sceneRT.width !== size.x || sceneRT.height !== size.y) {
-        for (const rt of [sceneRT, maskRT, depthRT, bgRT]) rt.setSize(size.x, size.y);
+        for (const rt of [sceneRT, maskRT, depthRT, bgRT, compRT]) rt.setSize(size.x, size.y);
+        for (const rt of [blurA, blurB]) rt.setSize(Math.max(1, size.x >> 1), Math.max(1, size.y >> 1));
       }
       const dpr = renderer.getPixelRatio();
       const u = material.uniforms;
@@ -1061,7 +1330,9 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
         const reach = Math.max(1, Math.hypot(fx, fy));
         u.uHaze11.value.set(Math.atan2(fx, fy), reach, h('hazeWidth') * size.y, h('hazeSpread'));
       }
-      let needDepth = false;
+      let needDepth = vigTarget === STILL_ASCII_TARGETS.length - 1;
+      // 'everything' inverted is nothing; any part is read in the composite (target 0 there means all).
+      u.uVigTarget.value.set(vigPart ? Math.max(vigTarget, 0) : -1, params.vigTargetInvert === true ? 1 : 0);
       for (let i = 0; i < ASCII_LAYERS; i++) {
         const pre = `ascii${i + 1}`;
         const v = (k) => Number(params[`${pre}${k}`]) || 0;
@@ -1126,6 +1397,7 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
         [figure.visible, jacket.visible] = shown;
       }
       // 2. The masks and 3. the depth: the same planes, the background left out.
+      if (needMask) {
       renderer.getClearColor(clear);
       const alpha = renderer.getClearAlpha();
       renderer.setClearColor(0x000000, 0);
@@ -1150,12 +1422,43 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
       figureUniforms.uMaskPass.value = 0;
       background.visible = true;
       renderer.setClearColor(clear, alpha);
-      // 4. The layers, to the screen.
-      renderer.setRenderTarget(null);
+      }
+      // 4. The layers, to the screen (or, under the blur and grain, to be finished).
+      renderer.setRenderTarget(vig ? compRT : null);
       renderer.render(quadScene, quadCamera);
+      if (!vig) return;
+      // 5. Blur and grain through the vignette.
+      const n = (k) => Number(params[k]) || 0;
+      const sigma = (n('vigBlur') * dpr) / 2; // half size texels
+      const blurOn = sigma > 0.25 && params.vigView !== true;
+      if (blurOn) {
+        vigBlur.uniforms.uSigma.value = Math.max(sigma, 0.5);
+        vigBlur.uniforms.uSrc.value = compRT.texture;
+        vigBlur.uniforms.uStep.value.set(1 / blurA.width, 0);
+        vigBlur.uniforms.uPremul.value = 1;
+        runQuad(vigBlur, blurA);
+        vigBlur.uniforms.uPremul.value = 0;
+        vigBlur.uniforms.uSrc.value = blurA.texture;
+        vigBlur.uniforms.uStep.value.set(0, 1 / blurB.height);
+        runQuad(vigBlur, blurB);
+      }
+      const ang = (n('vigAngle') * Math.PI) / 180;
+      const f = vigFinal.uniforms;
+      f.uV0.value.set(n('vigX') * size.x, (1 - n('vigY')) * size.y, n('vigWidth') * size.y, n('vigHeight') * size.y);
+      f.uV1.value.set(Math.cos(ang), Math.sin(ang), n('vigSoft'), n('vigCurve') || 1);
+      f.uV2.value.set(Math.min(1, n('vigAmount')), n('vigNoise'), Math.max(0.5, n('vigNoiseSize')) * dpr,
+        n('vigNoiseRate') > 0 ? Math.floor(time * n('vigNoiseRate')) % 997 : 0);
+      f.uV3.value.set(n('vigNoiseColor'), params.vigWhere === 'in the centre' ? 1 : 0, params.vigView ? 1 : 0, blurOn ? 1 : 0);
+      f.uV4.value.set(n('vigScatter') * dpr, Math.max(0, VIG_SCATTER_MODES.indexOf(params.vigScatterMode)),
+        n('vigScatterRate') > 0 ? Math.floor(time * n('vigScatterRate')) % 4093 : 0, Math.max(1, n('vigScatterSize') * dpr));
+      f.uRes.value.set(size.x, size.y);
+      f.uSpill.value = params.vigSpill === true ? 1 : 0;
+      runQuad(vigFinal, null);
     },
     dispose() {
-      for (const rt of [sceneRT, maskRT, depthRT, bgRT]) rt.dispose();
+      for (const rt of [sceneRT, maskRT, depthRT, bgRT, compRT, blurA, blurB]) rt.dispose();
+      vigBlur.dispose();
+      vigFinal.dispose();
       for (const a of atlases) a.texture?.dispose();
       material.dispose();
     },
@@ -1237,6 +1540,15 @@ export function init(container, settings = {}, options = {}) {
         uFlowE: { value: new THREE.Vector4() },
         uFlowG: { value: new THREE.Vector4() },
         uFlowF: { value: new THREE.Vector3() },
+        uRayA: { value: new THREE.Vector4() },
+        uRayB: { value: new THREE.Vector4() },
+        uRayC: { value: new THREE.Vector4() },
+        uRayD: { value: new THREE.Vector4() },
+        uRayE: { value: new THREE.Vector4(0, 0, 1, 0) },
+        uRayF: { value: new THREE.Vector4() },
+        uRayBlend: { value: 0 },
+        uRayFan: { value: 0 },
+        uRayShaft: { value: new THREE.Vector3(0, 1, 0) },
         uGrade: { value: 0 },
         uHeroScreen: { value: new THREE.Vector4() },
         uPicture: { value: picture },
@@ -1251,6 +1563,7 @@ export function init(container, settings = {}, options = {}) {
 
   const mouse = new THREE.Vector2();
   let flowTime = 0; // the flowing gradient's clock
+  let rayTime = 0; // the god rays' clock
   const eased = new THREE.Vector2();
   const lean = new THREE.Vector2(); // eased times how much of the effect is left
   const figureUniforms = {
@@ -1362,6 +1675,10 @@ export function init(container, settings = {}, options = {}) {
     b.uFlowE.value.set(...hex(params.bgCloudColor), params.bgCloudDetail);
     b.uFlowG.value.set(params.bgCloudDriftX, params.bgCloudDriftY, params.bgCloudChange, params.bgCloudInShadow);
     b.uFlowF.value.set(params.bgFlowPeakY, (params.bgFlowAngle * Math.PI) / 180, params.bgFlowShape === 'ridge' ? 1 : 0);
+    b.uRayA.value.set(...hex(params.rayColor), params.rayOn ? params.rayIntensity : 0);
+    b.uRayC.value.set(params.raySoftness, params.rayCount, params.rayContrast, params.rayVariation);
+    b.uRayD.value.set(params.rayLength, params.rayFalloff, params.rayNearFade, params.rayHaze);
+    b.uRayBlend.value = Math.max(0, RAY_BLENDS.indexOf(params.rayBlend));
   }
   function update() {
     sync();
@@ -1401,6 +1718,28 @@ export function init(container, settings = {}, options = {}) {
     eased.y += (mouse.y - eased.y) * easeOf(params.easeY);
     if (state.paused) return;
     flowTime += dt * (Number(params.bgFlowSpeed) || 0);
+    rayTime += dt;
+    {
+      // God rays: the moving parts, every frame (the rest in sync()).
+      const r = (k) => Number(params[k]) || 0;
+      const b = background.material.uniforms;
+      const aspect = width / Math.max(height, 1);
+      const sway = ((r('raySway') * Math.PI) / 180) * Math.sin(rayTime * r('raySwaySpeed') * Math.PI * 2);
+      const follow = r('rayFollow');
+      b.uRayA.value.w = params.rayOn === true ? r('rayIntensity') : 0;
+      b.uRayB.value.set(r('rayX') * aspect + eased.x * follow, r('rayY') - eased.y * follow,
+        (r('rayAngle') * Math.PI) / 180 + sway, Math.max(0.01, r('rayWidth')));
+      b.uRayFan.value = (Math.min(80, Math.max(0, r('rayFan'))) * Math.PI) / 180;
+      {
+        const mode = params.rayShafts;
+        const sa = mode === 'an angle' ? (r('rayShaftAngle') * Math.PI) / 180 : Math.PI / 2;
+        b.uRayShaft.value.set(Math.cos(sa), Math.sin(sa), mode === 'along the beam' ? 1 : 0);
+      }
+      const flick = 1 + r('rayFlicker') * (Math.sin(rayTime * r('rayFlickerSpeed') * 6.283) * 0.6
+        + Math.sin(rayTime * r('rayFlickerSpeed') * 15.1 + 1.3) * 0.4);
+      b.uRayE.value.set(rayTime * r('rayDrift'), rayTime * r('rayShimmer'), Math.max(0, flick), r('rayBreakup'));
+      b.uRayF.value.set(r('rayDust'), (r('rayDustSize') || 1) / Math.max(height, 1), rayTime * r('rayDustSpeed'), r('rayDustDensity'));
+    }
 
     sync();
     if (camera.fov !== params.fov) layout();

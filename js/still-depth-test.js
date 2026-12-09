@@ -7,7 +7,9 @@
 
 import { createSweepHandles } from './modules/still-sweep-handles.js';
 import GUI from 'https://cdn.jsdelivr.net/npm/lil-gui@0.20.0/dist/lil-gui.esm.min.js';
-import { init, params, VIEWS, ASCII_LAYERS, STILL_ASCII_TARGETS, STILL_ASCII_BLENDS, STILL_ASCII_EDGES, STILL_ASCII_TONES, STILL_HEAT_SOURCES, HAZE_WHERE, STILL_SWEEP_MODES, STILL_SWEEP_SIDES } from './modules/depth-still.js';
+import { init, params, VIEWS, ASCII_LAYERS, STILL_ASCII_TARGETS, STILL_ASCII_BLENDS, STILL_ASCII_EDGES, STILL_ASCII_TONES, STILL_HEAT_SOURCES, HAZE_WHERE, STILL_SWEEP_MODES, STILL_SWEEP_SIDES, VIG_WHERE, VIG_SCATTER_MODES, RAY_BLENDS, RAY_SHAFTS } from './modules/depth-still.js';
+import { createRayHandles } from './modules/still-ray-handles.js';
+import { createVignetteHandles } from './modules/still-vignette-handles.js';
 
 const STORE = 'depth-still-test';
 const defaults = { ...params };
@@ -102,6 +104,92 @@ add(hz, 'hazeStretch', 0.5, 10, 0.1).name('Wisp height');
 add(hz, 'hazeRise', -1, 2, 0.01).name('Wisp rise');
 add(hz, 'hazeChurn', 0, 4, 0.01).name('Wisp churn');
 hz.close();
+
+const rays = gui.addFolder('God rays');
+add(rays, 'rayOn').name('On');
+color(rays, 'rayColor', 'Colour');
+add(rays, 'rayIntensity', 0, 3, 0.01).name('Intensity');
+add(rays, 'rayBlend', RAY_BLENDS).name('Blend');
+add(rays, 'rayX', -1, 2, 0.001).name('Source across (share of the window)');
+add(rays, 'rayY', -1, 2, 0.001).name('Source down');
+add(rays, 'rayAngle', -180, 180, 0.1).name('Direction (degrees, 0 right, + down)');
+add(rays, 'rayWidth', 0.01, 2, 0.005).name('Beam width (half, window heights)');
+add(rays, 'raySoftness', 0, 1, 0.01).name('Beam edge softness');
+add(rays, 'rayShafts', RAY_SHAFTS).name('Shafts run');
+add(rays, 'rayShaftAngle', -90, 180, 0.5).name('Shaft angle');
+add(rays, 'rayFan', 0, 45, 0.1).name('Fan (degrees; 0 parallel)');
+add(rays, 'rayLength', 0.05, 5, 0.01).name('Reach (window heights)');
+add(rays, 'rayFalloff', 0.1, 5, 0.01).name('Fade along the way (1 even)');
+add(rays, 'rayNearFade', 0, 1, 0.005).name('Fade near the source (window heights)');
+add(rays, 'rayCount', 1, 80, 0.5).name('Beams (how fine)');
+add(rays, 'rayContrast', 0.2, 8, 0.01).name('Beam sharpness');
+add(rays, 'rayVariation', 0, 1, 0.01).name('Beam variation');
+add(rays, 'rayBreakup', 0, 1.5, 0.01).name('Broken along their length');
+add(rays, 'rayHaze', 0, 1, 0.01).name('Haze between the beams');
+add(rays, 'rayDrift', -1, 1, 0.001).name('Drift across (beams a second)');
+add(rays, 'rayShimmer', 0, 2, 0.005).name('Shimmer (changes a second)');
+add(rays, 'rayFlicker', 0, 1, 0.01).name('Flicker (strength breathing)');
+add(rays, 'rayFlickerSpeed', 0, 4, 0.01).name('Flicker speed');
+add(rays, 'raySway', 0, 20, 0.1).name('Sway (degrees)');
+add(rays, 'raySwaySpeed', 0, 2, 0.01).name('Sway speed');
+add(rays, 'rayFollow', -0.5, 0.5, 0.005).name('Follows the cursor (window heights)');
+add(rays, 'rayDust', 0, 2, 0.01).name('Dust in the beams');
+add(rays, 'rayDustSize', 0.5, 6, 0.1).name('Dust size (css px)');
+add(rays, 'rayDustDensity', 0, 1, 0.01).name('Dust amount');
+add(rays, 'rayDustSpeed', -0.3, 0.3, 0.001).name('Dust drift (window heights a second)');
+rays.close();
+{
+  const handles = createRayHandles({
+    params,
+    set(values) {
+      Object.assign(params, values);
+      gui.controllersRecursive().forEach((c) => c.updateDisplay());
+      save();
+    },
+    visible: () => !gui._closed && !rays._closed,
+  });
+  const loop = () => { handles.layout(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+
+const vg = gui.addFolder('Blur and grain (vignette)');
+add(vg, 'vigOn').name('On');
+add(vg, 'vigWhere', VIG_WHERE).name('Effect');
+add(vg, 'vigTarget', STILL_ASCII_TARGETS).name('Applies to');
+add(vg, 'vigTargetInvert').name('Everything but that');
+add(vg, 'vigSpill').name('Spills past its shape');
+add(vg, 'vigView').name('Show the mask');
+add(vg, 'vigAmount', 0, 1, 0.01).name('Amount');
+add(vg, 'vigBlur', 0, 80, 0.5).name('Blur (css px)');
+add(vg, 'vigNoise', 0, 1, 0.01).name('Grain');
+add(vg, 'vigNoiseSize', 0.5, 8, 0.1).name('Grain size');
+add(vg, 'vigNoiseRate', 0, 60, 1).name('Grain a second');
+add(vg, 'vigNoiseColor', 0, 1, 0.01).name('Grain colour');
+add(vg, 'vigScatter', 0, 60, 0.5).name('Diffuse distance');
+add(vg, 'vigScatterMode', VIG_SCATTER_MODES).name('Diffuse mode');
+add(vg, 'vigScatterSize', 1, 12, 0.5).name('Diffuse clump size');
+add(vg, 'vigScatterRate', 0, 60, 1).name('Diffuse a second');
+add(vg, 'vigX', -0.2, 1.2, 0.001).name('Centre across');
+add(vg, 'vigY', -0.2, 1.2, 0.001).name('Centre down');
+add(vg, 'vigWidth', 0.01, 2, 0.001).name('Half width');
+add(vg, 'vigHeight', 0.01, 2, 0.001).name('Half height');
+add(vg, 'vigAngle', -180, 180, 1).name('Turn');
+add(vg, 'vigSoft', 0, 3, 0.01).name('Edge softness');
+add(vg, 'vigCurve', 0.2, 4, 0.01).name('Edge curve');
+vg.close();
+{
+  const handles = createVignetteHandles({
+    params,
+    set(values) {
+      Object.assign(params, values);
+      gui.controllersRecursive().forEach((c) => c.updateDisplay());
+      save();
+    },
+    visible: () => !gui._closed && !vg._closed,
+  });
+  const loop = () => { handles.layout(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
 
 const bg = gui.addFolder('Background');
 color(bg, 'bgColor', 'Base');
