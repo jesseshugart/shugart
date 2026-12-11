@@ -27,7 +27,7 @@ import { params as asciiBackdrop } from './ascii-backdrop.js';
 import { params as pixelSweep } from './pixel-sweep.js';
 import { params as coverDissolve } from './cover-dissolve.js';
 import { params as pageExit } from './page-exit.js';
-import { params as dormant } from './hero-dormant.js';
+import { params as dormant, keyed as dormantKeyed } from './hero-dormant.js';
 import { params as depthStill } from './depth-still.js';
 
 // The sweeps and the cover dissolve too (2026-11-29, Jesse); their modules read params each tick.
@@ -156,5 +156,6 @@ function tick() {
 }
 
 export function init() {
+  dormantKeyed.animated = (key) => isAnimated('dormant', key);
   gsap.ticker.add(tick, false, true); // first in the frame, before the effects draw
 }

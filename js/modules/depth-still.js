@@ -21,8 +21,8 @@
  *
  * For the hero's dormant state (modules/hero-dormant.js) it can be framed and quieted from outside:
  *   - options.placeRect(): her framing, { cx, cy, height } in css px of the container (her centre
- *     and full height), in place of `height`, `x` and `y` (the hero holds her at the video's scale
- *     and place throughout: she is never meant to scale, Jesse);
+ *     and full height), in place of `height`, `x` and `y`; optionally `landed` ({ cx, cy, height }),
+ *     where she will be once landed, for the grade (the hero grows her to it as she rises);
  *   - state.lock (0 to 1): the cursor's lean, tilt, perspective and lights fading out, so at 1 she
  *     is the flat picture, exactly placed;
  *   - state.presence (0 to 1): the cursor's effect overall (it eases in after the preloader);
@@ -54,6 +54,8 @@ const ASSETS = {
   back: './assets/images/hero/still-back.webp',
   depthBack: './assets/images/hero/still-depth-back.png',
   depthJacket: './assets/images/hero/still-depth-jacket.png',
+  // The cable on its own layer (Jesse's cable.png, still_web.py): its own depth, blue its cut; out of the back.
+  depthCable: './assets/images/hero/still-depth-cable.png',
   // Masks for the ASCII layers, at half size: red her face under the glass, green the visor glass,
   // blue the display matte; the video's first frame's mattes placed on the still (its row 500).
   masks: './assets/images/hero/still-masks.png',
@@ -65,7 +67,8 @@ export const params = {
   // test page's size; in the hero she is drawn about 1.5 times larger, so 0.65 matches what the test
   // page showed)
   amountX: 0.05, // how far the ray leans across at the window's edge (amaterasu 0.05)
-  amountY: 0.05, // and up
+  amountY: 0.05, // and up (the cursor in the top half)
+  amountDown: 0.05, // and down (the cursor in the bottom half; Jesse 2026-12-08)
   amountYInvert: true, // flips the up and down lean: the cursor low acts as the cursor high
   perspective: 0.15, // the shift grows away from the centre by this much (0 a plain slide)
   focus: 0.35, // the depth that stays put, 0 the front, 1 the back
@@ -73,8 +76,12 @@ export const params = {
   // its own depth from the collar (about 0.4) to the shoulder (about 0.9), so each can stand off
   // her neck and helmet by its own amount. Flat at rest, so the lock is unchanged.
   jacketOn: true,
-  jacketCollar: 0.05,
-  jacketShoulder: 0.2,
+  jacketCollar: 0.12,
+  jacketShoulder: 0.29,
+  cableLift: 0, // the cable on its own layer, lifted toward the viewer by this share of the depth (0 where it is)
+  // Her outline as a hard line moving with her: the cut is read through the depth smoothed by this
+  // many halvings (each twice as wide), so it moves as a piece instead of stretching at steep edges; 0 off
+  edgeRigid: 4,
   jacketZoom: 0, // how much of the lift goes into the perspective's zoom (1 as physics: nearer, larger, so it swells at rest)
   // The jacket's shadow on her (her neck under the collar): a soft copy of its cut, offset, moving
   // with the jacket; shown before she rises, gone as she lands
@@ -96,6 +103,8 @@ export const params = {
   shiftX: -0.035, // away from the cursor (Jesse 2026-12-08)
   shiftY: 0.009, // toward the cursor up and down (Jesse 2026-12-08), her heights at the window's edge
   leaveRest: false, // the cursor leaving the window: false holds her where it left, true returns her to rest
+  shiftDown: 0.04, // her drift down with the cursor in the bottom half (Jesse 2026-12-08: she only tilted there, anchored on her shoulder); Drift up is the top half
+  upDownBlend: 0.4, // the up and down rates (drift and depth) blend across this much either side of the middle, share of half the window (0: a hard switch, which reads as a sticky spot)
   shiftYCurve: 1, // 1 even (smooth through the middle); higher only grows it toward the edges, keep 1 unless Drift up is well past the parallax's push
   fov: 30, // degrees
   // Her place (the dormant framing)
@@ -149,7 +158,7 @@ export const params = {
   bgCloudSize: 1.2, // a cloud's size, window heights
   bgCloudCover: 0.42, // how much of the sky they cover (0 to 1)
   bgCloudSoft: 0.58, // how blurred their edges are (0 crisp to 1 very soft)
-  bgCloudDetail: 0, // finer billows inside them (0 smooth blobs)
+  bgCloudDetail: 0.19, // finer billows inside them (0 smooth blobs)
   bgCloudDriftX: -0.15, // drift, window heights per unit of the clock (+ right)
   bgCloudDriftY: -0.34, // (+ down)
   bgCloudChange: 0.32, // how fast they change shape
@@ -160,57 +169,58 @@ export const params = {
   rayOn: true,
   rayColor: '#d6f7ff', // the light's colour
   rayIntensity: 0.9, // its strength
-  rayBlend: 'screen', // RAY_BLENDS: screen, add, lighten, soft light, overlay
-  rayX: -0.05, // where the beam starts (the middle of its start), share of the window across (outside it is fine)
-  rayY: -0.1, // and down
-  rayAngle: 35, // the beam's direction, degrees (0 right, + down)
-  rayWidth: 0.45, // the beam's half width, window heights (a wide band of parallel shafts)
-  rayFan: 0, // the shafts spread apart along the way, degrees (0 parallel)
+  rayBlend: 'add', // RAY_BLENDS: screen, add, lighten, soft light, overlay
+  rayX: 0.468, // where the beam starts (the middle of its start), share of the window across (outside it is fine)
+  rayY: 1.104, // and down
+  rayAngle: -90.1, // the beam's direction, degrees (0 right, + down)
+  rayWidth: 0.922, // the beam's half width, window heights (a wide band of parallel shafts)
+  rayFan: 10.3, // the shafts spread apart along the way, degrees (0 parallel)
   // The shafts' own direction (Jesse: parallel with the background's patterns, so no diagonal
   // lines over the vertical glyph columns): 'vertical', 'along the beam' or 'an angle' (rayShaftAngle).
-  rayShafts: 'along the beam',
+  rayShafts: 'vertical',
   rayShaftAngle: 90, // with 'an angle': degrees (0 across, 90 vertical)
-  raySoftness: 0.6, // the beam's edges (0 hard, 1 fades from the middle)
-  rayLength: 2.6, // how far the light reaches, window heights
-  rayFalloff: 1.3, // how it fades along the way (1 even, higher: sooner)
-  rayNearFade: 0.08, // faded close to the source, window heights
-  rayCount: 14, // shafts across the beam (how fine)
+  raySoftness: 0.85, // the beam's edges (0 hard, 1 fades from the middle)
+  rayLength: 3.2, // how far the light reaches, window heights
+  rayFalloff: 1.99, // how it fades along the way (1 even, higher: sooner)
+  rayNearFade: 0, // faded close to the source, window heights
+  rayCount: 12.5, // shafts across the beam (how fine)
   rayContrast: 2.2, // beam sharpness (higher: thin bright shafts, darker gaps)
-  rayVariation: 0.6, // how much the beams differ in width and strength
-  rayBreakup: 0.35, // beams broken along their length (0 unbroken)
-  rayHaze: 0.25, // soft light filling the cone between the beams
+  rayVariation: 0.56, // how much the beams differ in width and strength
+  rayBreakup: 0.6, // beams broken along their length (0 unbroken)
+  rayHaze: 0.19, // soft light filling the cone between the beams
   rayDrift: 0.04, // the beams slide across the cone, beams a second
-  rayShimmer: 0.12, // their shapes change, per second
+  rayShimmer: 0.405, // their shapes change, per second
+  rayFlowReverse: true, // the breaks along the shafts flow back toward the source (up) instead of away from it
   rayFlicker: 0.12, // the light's strength breathing (0 steady)
   rayFlickerSpeed: 0.35, // how fast it breathes
-  raySway: 1.5, // the direction swings, degrees
-  raySwaySpeed: 0.15, // how fast it swings
-  rayFollow: 0.04, // the source moves with the cursor, window heights at the edge (0 still)
-  rayDust: 0.35, // floating specks lit inside the beams (0 none)
+  raySway: 0.4, // the direction swings, degrees
+  raySwaySpeed: 0.1, // how fast it swings
+  rayFollow: -0.06, // the source moves with the cursor, window heights at the edge (0 still)
+  rayDust: 0.61, // floating specks lit inside the beams (0 none)
   rayDustSize: 1.6, // their size, css px
-  rayDustDensity: 0.25, // how many (0 to 1)
-  rayDustSpeed: 0.02, // their drift along the light, window heights a second
+  rayDustDensity: 0.26, // how many (0 to 1)
+  rayDustSpeed: 0.03, // their drift along the light, window heights a second
   // Heat haze (Arc's Jet Exhaust Heat, after Lucas Bebber for Codrops, rebuilt; Jesse, 2026-12-08:
   // on the dream still, shaped by a plume): the picture itself shimmers where the heat is, shifted
   // by two fast sine waves (across and down), as the air behind a jet engine.
-  hazeOn: false,
-  hazeStrength: 0.95, // 1 the original's shimmer (0.25% across, 0.16% down of the window)
-  hazeSpeed: 0.3, // the waves' speed (1 the original's)
-  hazeWaveX: 25, // waves across the window
+  hazeOn: true,
+  hazeStrength: 2.2, // 1 the original's shimmer (0.25% across, 0.16% down of the window)
+  hazeSpeed: 0, // the waves' speed (1 the original's)
+  hazeWaveX: 113, // waves across the window
   hazeWaveY: 18, // waves down it
   // The plume runs from its start to its end (Jesse: position both), shares of the window; it
   // flows from the start toward the end and has faded out by the end.
-  hazeX: 0.18, // start across
-  hazeY: 0.901, // start down (1 the bottom edge)
-  hazeEndX: 0.264, // end across
-  hazeEndY: 0.1, // end down
-  hazeWidth: 0.12, // its width at the point, window heights
-  hazeSpread: 0.4, // how much it widens as it travels
-  hazeCover: 1, // 1 a solid plume; lower breaks it into wisps
-  hazeSoft: 0.3, // the wisps' softness
-  hazeSize: 160, // the wisps' width, css px
-  hazeStretch: 2.1, // how much taller than wide
-  hazeRise: 0.25, // the wisps' rise, window heights a second
+  hazeX: 0.489, // start across
+  hazeY: 0.765, // start down (1 the bottom edge)
+  hazeEndX: 0.49, // end across
+  hazeEndY: 1.149, // end down
+  hazeWidth: 0.525, // its width at the point, window heights
+  hazeSpread: 0.85, // how much it widens as it travels
+  hazeCover: 0.42, // 1 a solid plume; lower breaks it into wisps
+  hazeSoft: 0.08, // the wisps' softness
+  hazeSize: 85, // the wisps' width, css px
+  hazeStretch: 1.2, // how much taller than wide
+  hazeRise: -0.9, // the wisps' rise, window heights a second
   hazeChurn: 0.83, // how fast they churn
   hazeWhere: 'her', // 'everything', 'the background' or 'her'
   hazeOver: true, // over the ASCII layers (bends their glyphs too), else under them (the picture only)
@@ -237,7 +247,7 @@ export const params = {
   vigScatterSize: 1, // pixels scatter in clumps this size, css px
   vigScatterRate: 22, // new scatter a second (0 still)
   vigWhere: 'in the centre', // where the effect is: 'at the edges' (the ellipse clear) or 'in the centre'
-  vigTarget: 'her', // what it applies to (STILL_ASCII_TARGETS): only that part is blurred and grained,
+  vigTarget: 'the background', // what it applies to (STILL_ASCII_TARGETS): only that part is blurred and grained,
   // and blurred from its own pixels only, so nothing around it bleeds in
   vigTargetInvert: false, // everything but that part
   vigSpill: true, // its blur, scatter and grain spread past the part's shape (over what is around it)
@@ -247,6 +257,9 @@ export const params = {
   // out from this much stretch (screen px per picture px) to this
   stretchFrom: 1.4,
   stretchTo: 2,
+  // Her outline against the background, feathered inward over this many css px (Jesse: the
+  // jagged edge where the depth stretches it; 0 off), read from her own cut, so it never depends on the lean.
+  edgeFeather: 2,
   // Tuning views
   view: 'composite', // 'composite', 'depth', 'normals', 'light only'
   // ASCII layers (see ASCII_LAYERS below; one line per setting so the panel's Save can write them).
@@ -283,12 +296,12 @@ export const params = {
   ascii1DepthEdge: 0.13, // outlines where the depth changes sharply (between parts of her)
   ascii1DepthEdgeGain: 21.5,
   ascii1Tones: 'all',
-  ascii1ToneFrom: 0.61, // brightness where it starts to count
+  ascii1ToneFrom: 0.72, // brightness where it starts to count
   ascii1ToneTo: 0.8, // where it counts fully (shadows: the reverse)
   ascii1HeatMask: 1,
   ascii1HeatBend: 17, // css px at full heat
   ascii1HeatSize: 331, // a column's width, css px
-  ascii1HeatStretch: 3, // how much taller than wide
+  ascii1HeatStretch: 3.8, // how much taller than wide
   ascii1HeatRise: 1.25, // window heights a second
   ascii1HeatCover: 0.39, // how much of the window is hot (0 to 1)
   ascii1HeatSoft: 0.22, // how soft its edges are
@@ -303,7 +316,7 @@ export const params = {
   ascii1HeatSpread: 0.15, // how much it widens as it travels (width gained per height)
   ascii1SweepMode: 'off', // a front crossing the layer, glyphs behind it: off, the rise, a loop, position
   ascii1SweepPos: 0.5, // where the front is (position; keyable), 0 not started, 1 across
-  ascii1SweepFrom: 0, // the rise: the front starts at this share of the rise
+  ascii1SweepFrom: 0.46, // the rise: the front starts at this share of the rise
   ascii1SweepTo: 1, // and is across by this share
   ascii1SweepLoop: 4, // a loop: seconds a pass
   ascii1SweepBounce: true, // a loop: there and back (off: starts over)
@@ -325,12 +338,12 @@ export const params = {
   ascii2Effect: 0.71,
   ascii2Backing: 0.16,
   ascii2Chars: '.─┼█',
-  ascii2Size: 14,
-  ascii2Aspect: 0.71,
+  ascii2Size: 7.5,
+  ascii2Aspect: 1.59,
   ascii2Bold: false,
-  ascii2Black: 0.1,
+  ascii2Black: 0,
   ascii2White: 0.85,
-  ascii2Gamma: 1.35,
+  ascii2Gamma: 0.46,
   ascii2InvertLevels: false,
   ascii2Cutoff: 0.15,
   ascii2Color: '#e8e8e8',
@@ -369,9 +382,9 @@ export const params = {
   ascii2SweepFrom: 0,
   ascii2SweepTo: 1,
   ascii2SweepLoop: 4,
-  ascii2SweepBounce: true,
+  ascii2SweepBounce: false,
   ascii2SweepAngle: 0,
-  ascii2SweepSide: 'behind the front',
+  ascii2SweepSide: 'ahead of it',
   ascii2SweepSoft: 0.03,
   ascii2SweepRagged: 0.165,
   ascii2SweepBand: 0.05,
@@ -532,7 +545,7 @@ const figureFragment = /* glsl */ `
   uniform sampler2D uNormal;
   uniform vec2 uMouse;        // eased, -1 to 1, y up
   uniform vec4 uRay;          // amount x, amount y, perspective, focus
-  uniform float uLayer;       // 0 the whole picture, 1 her without the jacket, 2 the jacket
+  uniform float uLayer;       // 0 the whole picture, 1 her without the jacket, 2 the jacket, 3 the cable
   uniform vec3 uLift;         // the jacket's lift: at the collar, at the shoulder, the larger
   uniform sampler2D uJacketCut; // the jacket's cut (blue of its depth), for its shadow on her
   uniform vec4 uShadow;       // the jacket's shadow on her: offset x, y (uv, up +), softness (uv of height), strength
@@ -548,6 +561,8 @@ const figureFragment = /* glsl */ `
   uniform float uDither;
   uniform float uView;
   uniform vec2 uStretch;      // edge fade: stretch where it starts, where it is gone
+  uniform float uEdgeRigid;   // her outline moved by the depth smoothed to this level (0 off)
+  uniform vec2 uFeather;      // her outline's feather, in the picture's uv across and down (0 off)
   uniform float uOpacity;
   uniform float uGrade;       // 0 her own look, 1 the hero's
   uniform vec4 uHeroMap;      // the still's uv to the hero canvas's: x = a + b u, y = c + d v
@@ -567,8 +582,9 @@ const figureFragment = /* glsl */ `
   // The jacket layer (uLayer 2) is lifted by uLift: x at the collar's depth, y at the
   // shoulder's, z the larger. The lift is taken off again here and given back through the focus
   // (the same move for a layer as a whole), so no depth goes past the front of the box.
+  float gLod = 0.0; // the depth's level read: 0, or smoothed for her outline (uEdgeRigid)
   float depthAt(vec2 uv) {
-    vec2 rg = texture2D(uDepth, uv).rg;
+    vec2 rg = textureLod(uDepth, uv, gLod).rg;
     float z = rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0); // 1 near, 0 far
     if (uLayer > 1.5) z += mix(uLift.x, uLift.y, smoothstep(0.4, 0.9, z)) - uLift.z;
     return z;
@@ -632,12 +648,38 @@ const figureFragment = /* glsl */ `
     float zoomFocus = focus - (uLayer > 1.5 ? (uLift.x + uLift.y) * 0.5 * (1.0 - uShadow2.w) : 0.0);
     vec2 uv = depthUv(vUv, vec3(lean, uRay.z), focus, zoomFocus);
     vec4 picture = texture2D(uPicture, uv);
-    if (uLayer > 1.5) picture.a *= texture2D(uDepth, uv).b; // cut to the jacket
+    if (uLayer > 1.5) picture.a *= texture2D(uDepth, uv).b; // cut to the jacket (or the cable)
+    // Her outline as a hard line: where the depth is steep at her edge the march stretches the
+    // edge's pixels into streaks; the cut is read instead where the smoothed depth puts it, so
+    // the outline moves as a piece with her (the colour still from the full depth; past its own
+    // edge, from there too).
+    vec2 cutUv = uv;
+    if (uEdgeRigid > 0.0) {
+      gLod = uEdgeRigid;
+      cutUv = depthUv(vUv, vec3(lean, uRay.z), focus, zoomFocus);
+      gLod = 0.0;
+      vec4 r = texture2D(uPicture, cutUv);
+      float cut = r.a * (uLayer > 1.5 ? textureLod(uDepth, cutUv, 0.0).b : 1.0);
+      if (picture.a < 0.5) picture.rgb = r.rgb;
+      picture.a = cut;
+    }
     // Her silhouette is a cliff in the depth: where the ray lands on its wall, one edge pixel is
     // stretched across many on screen (streaks). There the picture's uv moves far more slowly than
     // the screen's, so it fades out and the background shows, as it would behind her edge.
-    float stretch = length(fwidth(vUv)) / max(length(fwidth(uv)), 1e-6);
+    float stretch = length(fwidth(vUv)) / max(length(fwidth(cutUv)), 1e-6);
     picture.a *= 1.0 - smoothstep(uStretch.x, uStretch.y, stretch);
+    // The feather: her cut (the still's own alpha, her outline against the background, not the
+    // jacket's) averaged over a disc; 0.5 on the outline, 1 a feather's width inside it.
+    if (uFeather.y > 0.0) {
+      float sum = texture2D(uPicture, cutUv).a;
+      for (int i = 0; i < 16; i++) {
+        float fi = float(i);
+        float r = sqrt((fi + 0.5) / 16.0);
+        float t = fi * 2.39996;
+        sum += texture2D(uPicture, cutUv + vec2(cos(t), sin(t)) * r * uFeather).a;
+      }
+      picture.a *= smoothstep(0.5, 1.0, sum / 17.0);
+    }
     if (picture.a < 0.002) discard;
     if (uMaskPass > 1.5) {
       // The depth pass (drawn without blending, the jacket over her): r depth (1 near), g the
@@ -651,6 +693,7 @@ const figureFragment = /* glsl */ `
       // r her, g her face under the glass, b the glass, a the jacket.
       vec3 m = texture2D(uMasks, uv).rgb;
       float jk = uLayer > 1.5 ? 1.0 : (uLayer < 0.5 ? texture2D(uJacketCut, uv).b : 0.0);
+      if (uLayer > 2.5) { gl_FragColor = vec4(picture.a, 0.0, 0.0, 0.0); return; } // the cable: her
       gl_FragColor = uLayer > 1.5 ? vec4(picture.a, 0.0, 0.0, picture.a)
         : vec4(picture.a, m.r * picture.a, m.g * picture.a, jk * picture.a);
       return;
@@ -715,6 +758,7 @@ const backgroundFragment = /* glsl */ `
   uniform vec4 uRayA;      // colour, intensity (0 off)
   uniform vec4 uRayB;      // start x, y (window heights from the top left), angle (radians, + down), half width (window heights)
   uniform float uRayFan;   // radians the shafts spread over the beam's half width, per window height along it
+  uniform float uRayFlow;  // 1 the breaks flow away from the source, -1 toward it
   uniform vec3 uRayShaft;  // the shafts' direction (x, y; y down), 1 to follow the beam
   uniform vec4 uRayC;      // softness, count, contrast, variation
   uniform vec4 uRayD;      // length (window heights), falloff, near fade, haze
@@ -818,7 +862,7 @@ const backgroundFragment = /* glsl */ `
     float a = sx / hw * uRayC.y * 0.5 + uRayE.x;
     float n = gnoise(vec3(a, uRayE.y, 0.0)) * (1.0 - uRayC.w * 0.5)
       + gnoise(vec3(a * 2.7 + 11.0, uRayE.y * 1.7, 3.0)) * uRayC.w * 0.5;
-    n += gnoise(vec3(a * 1.3, sl * 3.0 - uRayE.y * 2.0, 7.0)) * uRayE.w;
+    n += gnoise(vec3(a * 1.3, sl * 3.0 - uRayE.y * 2.0 * uRayFlow, 7.0)) * uRayE.w;
     float beam = pow(clamp(0.5 + 0.5 * n, 0.0, 1.0), max(uRayC.z, 0.1));
     float light = mix(beam, 1.0, clamp(uRayD.w, 0.0, 1.0) * 0.5) * cone * fall;
     // Dust: specks on a grid drifting along the light, lit only where the beams are.
@@ -1185,7 +1229,7 @@ const vigFinalFragment = /* glsl */ `
   }
 `;
 
-function createAsciiPass(renderer, scene, camera, { figure, jacket, background, figureUniforms }) {
+function createAsciiPass(renderer, scene, camera, { figure, jacket, cable, background, figureUniforms }) {
   const target = (samples = 0) => new THREE.WebGLRenderTarget(1, 1, {
     samples, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
   });
@@ -1389,12 +1433,13 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
       renderer.setRenderTarget(sceneRT);
       renderer.render(scene, camera);
       if (haze && params.hazeWhere !== 'everything') {
-        const shown = [figure.visible, jacket.visible];
+        const shown = [figure.visible, jacket.visible, cable.visible];
         figure.visible = false;
         jacket.visible = false;
+        cable.visible = false;
         renderer.setRenderTarget(bgRT);
         renderer.render(scene, camera);
-        [figure.visible, jacket.visible] = shown;
+        [figure.visible, jacket.visible, cable.visible] = shown;
       }
       // 2. The masks and 3. the depth: the same planes, the background left out.
       if (needMask) {
@@ -1402,7 +1447,7 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, background, 
       const alpha = renderer.getClearAlpha();
       renderer.setClearColor(0x000000, 0);
       background.visible = false;
-      const mats = [figure.material, jacket.material];
+      const mats = [figure.material, jacket.material, cable.material];
       for (const m of mats) {
         m.blending = THREE.CustomBlending;
         m.blendEquation = THREE.MaxEquation;
@@ -1483,7 +1528,7 @@ export function init(container, settings = {}, options = {}) {
   const load = (url) => {
     const t = loader.load(url, () => {
       loaded += 1;
-      if (loaded === 7) options.onLoad?.();
+      if (loaded === 8) options.onLoad?.();
     });
     t.colorSpace = THREE.NoColorSpace;
     t.minFilter = THREE.LinearFilter;
@@ -1496,11 +1541,18 @@ export function init(container, settings = {}, options = {}) {
   const back = load(ASSETS.back);
   const depthBack = load(ASSETS.depthBack);
   const depthJacket = load(ASSETS.depthJacket);
+  const depthCable = load(ASSETS.depthCable);
   const masks = load(ASSETS.masks);
   for (const t of [picture, back]) {
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  }
+  // The depths' smaller levels are the smoothed depth her outline moves by (edgeRigid). Averaging
+  // the packed bytes averages the depth (it is linear in them). Read at level 0 otherwise.
+  for (const t of [depth, depthBack, depthJacket, depthCable]) {
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
   }
 
   // The hero's canvas, read each frame while grading (shared uniform objects for both materials).
@@ -1549,6 +1601,7 @@ export function init(container, settings = {}, options = {}) {
         uRayBlend: { value: 0 },
         uRayFan: { value: 0 },
         uRayShaft: { value: new THREE.Vector3(0, 1, 0) },
+        uRayFlow: { value: 1 },
         uGrade: { value: 0 },
         uHeroScreen: { value: new THREE.Vector4() },
         uPicture: { value: picture },
@@ -1587,6 +1640,8 @@ export function init(container, settings = {}, options = {}) {
     uDither: { value: 1 },
     uView: { value: 0 },
     uStretch: { value: new THREE.Vector2(1.4, 2) },
+    uFeather: { value: new THREE.Vector2() },
+    uEdgeRigid: { value: 0 },
     uOpacity: { value: 1 },
     uGrade: { value: 0 },
     uHeroMap: heroMap,
@@ -1605,13 +1660,17 @@ export function init(container, settings = {}, options = {}) {
   const figure = new THREE.Mesh(plane, layerMaterial(figureUniforms));
   const jacketUniforms = { ...figureUniforms, uPicture: { value: picture }, uDepth: { value: depthJacket }, uLayer: { value: 2 } };
   const jacket = new THREE.Mesh(plane, layerMaterial(jacketUniforms));
-  for (const [i, mesh] of [figure, jacket].entries()) {
+  // The cable, between her and the jacket, with its own lift.
+  const cableUniforms = { ...figureUniforms, uPicture: { value: picture }, uDepth: { value: depthCable }, uLayer: { value: 3 },
+    uLift: { value: new THREE.Vector3() } };
+  const cable = new THREE.Mesh(plane, layerMaterial(cableUniforms));
+  for (const [i, mesh] of [figure, cable, jacket].entries()) {
     mesh.frustumCulled = false;
     mesh.renderOrder = i;
     scene.add(mesh);
   }
 
-  const ascii = createAsciiPass(renderer, scene, camera, { figure, jacket, background, figureUniforms, jacketUniforms });
+  const ascii = createAsciiPass(renderer, scene, camera, { figure, jacket, cable, background, figureUniforms, jacketUniforms });
 
   let aspect = 2400 / 2037; // the picture's, until it has loaded
   picture.onUpdate = () => {
@@ -1639,8 +1698,29 @@ export function init(container, settings = {}, options = {}) {
 
   // Uniforms read from params: every frame (so keyed settings follow the effects timeline), and
   // from update() after a change.
-  function amountUp() {
-    return params.amountYInvert ? -params.amountY : params.amountY;
+  // The vertical amount: Amount up with the cursor in the top half, Amount down in the bottom
+  // (the shift is 0 at the middle either way, so the switch is seamless).
+  function amountUp(y = 1) {
+    const up = Number(params.amountY) || 0;
+    const down = Number(params.amountDown ?? params.amountY) || 0;
+    // As a multiplier on the lean: the blended offset over the lean (its rate at the middle).
+    const amount = Math.abs(y) < 1e-4 ? rateAt(0, up, down) : upDown(y, up, down) / y;
+    return params.amountYInvert ? -amount : amount;
+  }
+  // Up and down rates (Jesse 2026-12-08: a hard switch at the middle read as a sticky spot): the
+  // rate at y (-1 bottom, 1 top) runs from `down` to `up` along a smoothstep across upDownBlend
+  // either side of the middle, and upDown() is its integral from the middle, so the movement's
+  // speed changes gradually; outside the blend it is the plain rate.
+  function rateAt(t, up, down) {
+    const w = Math.max(Number(params.upDownBlend) || 0, 1e-4);
+    const k = Math.min(Math.max((t + w) / (2 * w), 0), 1);
+    return down + (up - down) * k * k * (3 - 2 * k);
+  }
+  function upDown(y, up, down) {
+    const steps = 24;
+    let sum = 0;
+    for (let i = 0; i < steps; i += 1) sum += rateAt(((i + 0.5) / steps) * y, up, down);
+    return (sum / steps) * y;
   }
 
   function sync() {
@@ -1648,6 +1728,10 @@ export function init(container, settings = {}, options = {}) {
     u.uRay.value.set(params.amountX, amountUp(), params.perspective, params.focus);
     const layered = Boolean(params.jacketOn);
     jacket.visible = layered;
+    cable.visible = layered; // the back layer is without it
+    const cl = Number(params.cableLift) || 0;
+    cableUniforms.uLift.value.set(cl, cl, Math.max(cl, 0));
+    u.uEdgeRigid.value = Math.max(0, Number(params.edgeRigid) || 0);
     u.uLayer.value = layered ? 1 : 0;
     u.uPicture.value = layered ? back : picture;
     u.uDepth.value = layered ? depthBack : depth;
@@ -1733,6 +1817,7 @@ export function init(container, settings = {}, options = {}) {
       {
         const mode = params.rayShafts;
         const sa = mode === 'an angle' ? (r('rayShaftAngle') * Math.PI) / 180 : Math.PI / 2;
+        b.uRayFlow.value = params.rayFlowReverse ? -1 : 1;
         b.uRayShaft.value.set(Math.cos(sa), Math.sin(sa), mode === 'along the beam' ? 1 : 0);
       }
       const flick = 1 + r('rayFlicker') * (Math.sin(rayTime * r('rayFlickerSpeed') * 6.283) * 0.6
@@ -1752,11 +1837,16 @@ export function init(container, settings = {}, options = {}) {
     const place = options.placeRect?.();
     const cx = place ? place.cx : width / 2 + params.x * width;
     const cy = place ? place.cy : height / 2 - params.y * height;
-    const tall = place ? place.height : Math.max(params.height, 0.05) * height;
+    // Never past her own size (Jesse): the still's height in css px.
+    const natural = picture.image?.height || Infinity;
+    const tall = Math.min(natural, place ? place.height : Math.max(params.height, 0.05) * height);
     figure.scale.set(tall * aspect, tall, 1);
+    // The feather in the picture's uv: css px over her size on screen.
+    figureUniforms.uFeather.value.set(
+      (Number(params.edgeFeather) || 0) / Math.max(tall * aspect, 1), (Number(params.edgeFeather) || 0) / Math.max(tall, 1));
     figure.position.set(cx - width / 2 + lean.x * (Number(params.shiftX) || 0) * tall,
-      height / 2 - cy + Math.sign(lean.y) * Math.pow(Math.abs(lean.y), Math.max(0.2, Number(params.shiftYCurve) || 1))
-        * (Number(params.shiftY) || 0) * tall, 0);
+      height / 2 - cy + upDown(Math.sign(lean.y) * Math.pow(Math.abs(lean.y), Math.max(0.2, Number(params.shiftYCurve) || 1)),
+        Number(params.shiftY) || 0, Number(params.shiftDown ?? params.shiftY) || 0) * tall, 0);
 
     // Tilt: as amaterasu's camera moving with the cursor and looking back at her, done by turning
     // her plane about its centre by the same angles (so the camera can stay put for the lock).
@@ -1765,12 +1855,15 @@ export function init(container, settings = {}, options = {}) {
     jacket.position.copy(figure.position);
     jacket.scale.copy(figure.scale);
     jacket.rotation.copy(figure.rotation);
+    cable.position.copy(figure.position);
+    cable.scale.copy(figure.scale);
+    cable.rotation.copy(figure.rotation);
 
     // The lights, placed around her centre and moved by the cursor; they fade with the effect.
     const u = figureUniforms;
     // The perspective term zooms her by depth even at rest (1 + perspective x (depth below the
     // focus)), so it fades with the rest of the effect: at the lock she is the flat picture.
-    u.uRay.value.set(params.amountX * depthLean, amountUp() * depthLean, params.perspective * effect * depthLean, params.focus);
+    u.uRay.value.set(params.amountX * depthLean, amountUp(lean.y) * depthLean, params.perspective * effect * depthLean, params.focus);
     u.uL0.value.w = params.light0Strength * effect;
     u.uL1.value.w = params.light1Strength * effect;
     u.uAmbient.value = mix(params.ambient, 1, lock);
@@ -1803,11 +1896,15 @@ export function init(container, settings = {}, options = {}) {
         heroTexture.needsUpdate = true;
         heroUniforms.uHeroReady.value = 1;
       }
-      const w = tall * aspect;
-      const left = cx - w / 2;
-      const top = cy - tall / 2 - drop; // her top once landed
+      // Where she will be once landed: the place given for it (the hero grows her as she rises),
+      // else this one raised by the drop.
+      const landed = place?.landed;
+      const lTall = landed ? Math.min(natural, landed.height) : tall;
+      const w = lTall * aspect;
+      const left = (landed ? landed.cx : cx) - w / 2;
+      const top = landed ? landed.cy - lTall / 2 : cy - tall / 2 - drop; // her top once landed
       u.uHeroMap.value.set((left - rect.left) / rect.width, w / rect.width,
-        1 - (top + tall - rect.top) / rect.height, tall / rect.height);
+        1 - (top + lTall - rect.top) / rect.height, lTall / rect.height);
       const dpr = renderer.getPixelRatio();
       b.uHeroScreen.value.set(-rect.left / rect.width, 1 / (dpr * rect.width),
         1 - (height - drop - rect.top) / rect.height, 1 / (dpr * rect.height));
@@ -1831,7 +1928,7 @@ export function init(container, settings = {}, options = {}) {
       document.documentElement.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('resize', layout);
       heroTexture?.dispose();
-      for (const t of [picture, depth, normal, back, depthBack, depthJacket, masks]) t.dispose();
+      for (const t of [picture, depth, normal, back, depthBack, depthJacket, depthCable, masks]) t.dispose();
       ascii.dispose();
       renderer.dispose();
       renderer.domElement.remove();

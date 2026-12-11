@@ -11,7 +11,7 @@
   display: block; /* not base.css's centred flex section: the carousel fills its width */
   position: relative;
   z-index: 2;
-  background: #0b0b0b;
+  background: #dcf3fb;
 }
 
 .statement__line {

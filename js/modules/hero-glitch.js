@@ -323,6 +323,13 @@ export const params = {
   gradeWhite: 0.98, // Levels input white point
   gradeGamma: 0.55, // under 1 darkens the mid tones
   gradeOut: 0.38, // Levels output white: the brightest the picture gets
+  // Colour through the grade (2026-12-10, Jesse: no black and white during the awaken): 0 black
+  // and white, 1 the footage's colour. Key it on the Awaken tab (the timeline crossfades back to
+  // this base as the sequence ends). gradeColorTone: 0 the colour at the grade's brightness (hue and
+  // saturation only), 1 the footage's own brightness too.
+  gradeOn: false, // false: no black and white at all, the footage's own colour and brightness (the Black and white item's checkbox)
+  gradeColor: 0,
+  gradeColorTone: 0,
   // Background: everything outside her and the visor (not the subject matte, not the glass).
   // Applied after the black and white grade; Backdrop above is its brightness.
   renderScale: 1, // the most device px per css px the hero's canvases draw at (core/render-scale.js): 1 skips a 2x screen's extra pixels, which the footage can't fill; 2 the earlier
@@ -389,12 +396,12 @@ export const params = {
   bgReplaceEdgeClean: 1, // 0 to 1: how much of the old backdrop is taken out of her edges
   bgReplaceEdgeReach: 3, // how far out the old backdrop is read, % of the hero's height
   outDither: 1, // levels of dither on the hero's whole output (0 off): hides banding anywhere in the picture
-  bgDarkenColor: '#0c0c0c', // the page's darken overlay over the whole hero (.overlay.intro-video): its color
+  bgDarkenColor: '#0c0c0c00', // the page's darken overlay over the whole hero (.overlay.intro-video): its color
   bgDarkenOpacity: 0.2, // and opacity (of the whole layer)
-  bgDarkenBlend: 'normal', // one of DARKEN_BLENDS
+  bgDarkenBlend: 'soft-light', // one of DARKEN_BLENDS
   bgDarkenFill: 'solid', // one of DARKEN_FILLS; a gradient runs from Color to Color 2
-  bgDarkenColor2: '#0c0c0c', // the gradient's second color
-  bgDarkenAlpha1: 1, // the first color's own opacity, 0 to 1 (gradients)
+  bgDarkenColor2: '#0c0c0c00', // the gradient's second color
+  bgDarkenAlpha1: 0, // the first color's own opacity, 0 to 1 (gradients)
   bgDarkenAlpha2: 0, // the second color's own opacity
   bgDarkenStart: 0, // where the first color ends, % along the gradient
   bgDarkenEnd: 100, // where the second color begins
@@ -402,9 +409,9 @@ export const params = {
   bgDarkenX: 50, // radial: centre, % across
   bgDarkenY: 50, // radial: centre, % down
   bgDarkenSize: 'farthest-corner', // radial: one of DARKEN_SIZES
-  backdrop: 0.82, // brightness of everything outside the subject matte, against the graded value (1 unchanged)
+  backdrop: 0.98, // brightness of everything outside the subject matte, against the graded value (1 unchanged)
   visorView: 'composite', // one of VISOR_VIEWS; the others are for tuning
-  revealOn: true, // the footage's own color returns on the glass (the visor matte)
+  revealOn: false, // the footage's own color returns on the glass (the visor matte)
   revealAmount: 1, // 0 to 1; how much color returns there
   revealSaturation: 0.76, // 0 gray, 1 the footage's color, up to 2 for more
   revealMode: 'layer', // one of REVEAL_MODES
@@ -1167,6 +1174,7 @@ const fragmentSource = `
   uniform float uPaneEdge; // one texel of the frame's height, kept clear of the seam between panes
   ${STACK_GLSL}
   uniform vec4 uGrade; // Levels: input black, input white, gamma, output white
+  uniform vec2 uGradeColor; // colour amount (0 black and white), tone (0 at the grade's brightness)
   uniform float uBackdrop; // brightness outside the subject matte
   uniform vec4 uBg; // on, contrast, pivot, color return
   uniform vec4 uBgTint; // tint color, amount
@@ -1894,8 +1902,14 @@ const fragmentSource = `
     }
     float luma = lumaOf(color);
     float gray = levels(luma);
+    // Colour through the grade (gradeColor): the footage's hue at the graded brightness, or its own.
+    vec3 graded = vec3(gray);
+    if (uGradeColor.x > 0.0) {
+      vec3 natural = color * (gray / max(luma, 0.001));
+      graded = mix(graded, mix(natural, color, uGradeColor.y), uGradeColor.x);
+    }
     float bgW = replacing ? 1.0 - fgA : 1.0 - rawA;
-    vec3 base = background(backed(vec3(gray), m.subject, fgA, newBg), color, bgW);
+    vec3 base = background(backed(graded, m.subject, fgA, newBg), color, bgW);
     vec3 s;
     if (uRevealMode < 0.5) {
       // Layer: the glass's own color, graded on its own and blended over the picture.
@@ -3292,7 +3306,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
   const uniform = {};
   ['uCover', 'uResolution', 'uPixelRatio', 'uTime', 'uRgbAmount', 'uRgbMode', 'uRgbDir', 'uTearShift', 'uTearRows',
     'uTearRate', 'uTrackBand', 'uTrackBandHeight', 'uBandY', 'uRoll', 'uRollPos', 'uTearBend', 'uTearCursor',
-    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uBackdrop', 'uBg', 'uBgTint', 'uBgGradA', 'uBgGradB', 'uBgGrad', 'uBgGradLook', 'uBgReplace', 'uBgReplaceLook', 'uBgReplaceA', 'uBgReplaceB', 'uBgReplacePos', 'uOutDither', 'uLight', 'uReveal',
+    'uCursorY', 'uSplit', 'uInterlace', 'uInterlaceRows', 'uStack', 'uPaneEdge', 'uGrade', 'uGradeColor', 'uBackdrop', 'uBg', 'uBgTint', 'uBgGradA', 'uBgGradB', 'uBgGrad', 'uBgGradLook', 'uBgReplace', 'uBgReplaceLook', 'uBgReplaceA', 'uBgReplaceB', 'uBgReplacePos', 'uOutDither', 'uLight', 'uReveal',
     'uRevealSat', 'uRevealMode', 'uVisorView', 'uGlassGrade', 'uGlassBlend', 'uGlassUse', 'uGlassOwn',
     'uDarken', 'uGlassAbove', 'uGlassMaskA', 'uGlassMaskB', 'uFieldOn', 'uFieldSigma', 'uFieldToPct', 'uPctToField',
     'uMaskA', 'uMaskB', 'uMaskC', 'uLensMask', 'uPixGrid', 'uPixObj', 'uPixReach', 'uPixLook', 'uPixColor', 'uParallax', 'uDistort', 'uDistortLens', 'uDistortRipple', 'uDistortBlocks', 'uDistortRate', 'uDistortCursor', 'uDistortDrag', 'uDisplayGrid', 'uDisplayGeo', 'uDisplayWave', 'uDisplayDrift', 'uDisplayCurve', 'uDisplayCentre', 'uDisplayEdge', 'uDisplayLook', 'uDisplayGlow', 'uDisplayMaskA', 'uDisplayMaskB', 'uDisplayLow', 'uDisplayMid', 'uDisplayHigh', 'uDisplayKeep', 'uTouch', 'uTouchPush', 'uTouchSkin', 'uRigA', 'uRigB', 'uRigC', 'uRigD', 'uRigM', 'uRigN', 'uRigE', 'uRigOn', 'uTouchParts', 'uRigFeather', 'uRigTouch', 'uRigGrab', 'uMesh', 'uMeshGrid', 'uMeshLook', 'uMeshArea', 'uMeshTurn', 'uMeshSmooth', 'uMeshAvoid', 'uMeshClear', 'uTrailMap', 'uTrailOn', 'uTrailObj', 'uTrailColor', 'uRelight', 'uRelightPos', 'uRelightGeo', 'uRelightShadow', 'uRelightColor', 'uRelightSmooth', 'uRelightBaked', 'uRelightSize', 'uRelightMask', 'uHelmet', 'uHelmetPos', 'uReflect', 'uReflectPos', 'uReflectShape', 'uReflectLook', 'uReflectWarp', 'uReflectWave', 'uReflectGlitch', 'uReflectForm', 'uReflectBend', 'uReflectCentre', 'uReflectWrap', 'uFresnel', 'uFresnelLook', 'uRelightMaskColor', 'uRelightAim', 'uRelightBelow', 'uRelightMaskShape', 'uRelightBlur', 'uRelightBlurNoise', 'uGlassShape', 'uGlassNoise', 'uFaceShape', 'uFaceNoise', 'uFaceSigma', 'uMaskCast', 'uRimBand', 'uMatteLevels', 'uMaskSource', 'uFxAll', 'uFxMaskA', 'uFxMaskB', 'uLayerColor', 'uLayerMaskA', 'uLayerMaskB', 'uLayerOpt', 'uLayerTouch', 'uLayerReach', 'uLightAvoid', 'uLayerAvoid', 'uLayerAvoidLook', 'uLayerAvoidBlur', 'uLayerFar', 'uLayerFarSoft'].forEach((name) => {
@@ -5634,6 +5648,7 @@ function build({ container, video, canvas, gl, isWebGL2, link, liveSrc }) {
     gl.uniform1f(uniform.uPaneEdge, 1 / Math.max(video.videoHeight, 1));
     gl.uniform4f(uniform.uGrade, Number(params.gradeBlack), Number(params.gradeWhite), Number(params.gradeGamma),
       Number(params.gradeOut));
+    gl.uniform2f(uniform.uGradeColor, params.gradeOn === false ? 1 : Math.min(1, Math.max(0, Number(params.gradeColor) || 0)), params.gradeOn === false ? 1 : Math.min(1, Math.max(0, Number(params.gradeColorTone) || 0)));
     gl.uniform1f(uniform.uBackdrop, Number(params.backdrop));
     gl.uniform4f(uniform.uBg, params.bgOn === false ? 0 : 1, Math.max(0, Number(params.bgContrast) || 0),
       Number(params.bgPivot) || 0, Math.min(1, Math.max(0, Number(params.bgColor) || 0)));

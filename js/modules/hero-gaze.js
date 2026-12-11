@@ -60,12 +60,12 @@ export const params = {
   idleMax: 210, // idle: the latest frame it may look at; poses past it are skipped
   poseBias: 0.6, // idle: chance a look is one of the poses; otherwise a free time within the range
   minTravel: 0.9, // idle: the smallest move between looks, in seconds of video
-  down: 46, downX: 6.4, downY: 91.8, downOn: true, downClean: '',
-  straight: 73, straightX: 5.6, straightY: 43.9, straightOn: true, straightClean: '',
-  up: 128, upX: 2.1, upY: 8.5, upOn: true, upClean: '',
+  down: 46, downX: 16.2, downY: 91.2, downOn: true, downClean: '',
+  straight: 73, straightX: 6.9, straightY: 44, straightOn: true, straightClean: '',
+  up: 128, upX: 2.3, upY: 8.4, upOn: true, upClean: '',
   angle: 278, angleX: 80.8, angleY: 94.9, angleOn: true, angleClean: '',
   turn: 264, turnX: 80.9, turnY: 12.2, turnOn: true, turnClean: '',
-  pose6: 278, pose6X: 44, pose6Y: 95, pose6On: true, pose6Clean: '',
+  pose6: 278, pose6X: 50.2, pose6Y: 95.7, pose6On: true, pose6Clean: '',
 };
 
 /* Live readout for the tuning panel: cursor in window pixels, who is steering ('cursor',

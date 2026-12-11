@@ -202,6 +202,18 @@ export const params = {
   // page's speed along a smoothstep over this much scroll (viewport heights), reaching it exactly
   // where it meets its own place, so there is neither a jolt nor a catch-up after.
   holdRelease: 0.5,
+  // The release's speed curve (2026-12-10, Jesse: controls for the cover's timing and easing):
+  // how the speed climbs from the crawl to the page's over the release ('smooth' is the
+  // smoothstep it always was; any GSAP ease, e.g. power2.out climbs early, power3.in late). The
+  // picture, title and foreground release along the same curve, so they stay in step.
+  holdReleaseEase: 'smooth',
+  // The crawl's start: the cover waits still for this share of the hold before crawling
+  // (holdCrawlDelay), then eases up to the crawl's speed over this share (holdCrawlIn; 0 at once).
+  holdCrawlDelay: 0,
+  holdCrawlIn: 0,
+  // At rest the cover's edge sits this far above the picture's bottom (share of the hero's height;
+  // 0 on its bottom edge), easing back out over the release so it still meets its layout place.
+  coverOverlap: 0,
   // The foreground (title, tagline, indicator, side lines; its own layer above the cover): after
   // the release it moves at the picture's parallax speed (Jesse: so the cover rises beneath it and
   // it sits on the black), or, off, at frontSpeed of the page's speed.
@@ -1249,23 +1261,75 @@ export function init() {
     // then s - P, P the hold's length): k b + (1 - k) L / 2 = b - P gives b = P / (1 - k) + L / 2.
     // Its lift (how far above its layout place) is P - s + rise.
     let liftLength = 0;
+    // The release's speed curve (holdReleaseEase), integrated once per ease into a table: F(u) is
+    // the distance covered at u of the release (speed ramping 0 to 1 along the ease), I = F(1).
+    // The smoothstep gives F = u^3 - u^4 / 2, I = 1/2 (the original curve).
+    const releaseCurve = { name: null, F: null, I: 0.5, N: 128 };
+    const releaseTable = () => {
+      const name = params.holdReleaseEase || 'smooth';
+      if (releaseCurve.name === name) return releaseCurve;
+      const smooth = (u) => u * u * (3 - 2 * u);
+      let e = name === 'smooth' ? smooth : gsap.parseEase(name);
+      if (typeof e !== 'function') e = smooth;
+      const N = releaseCurve.N;
+      const F = new Float32Array(N + 1);
+      let acc = 0;
+      for (let i = 1; i <= N; i++) {
+        const u0 = (i - 1) / N;
+        const u1 = i / N;
+        acc += (e(u0) + 4 * e((u0 + u1) / 2) + e(u1)) / (6 * N); // Simpson
+        F[i] = acc;
+      }
+      releaseCurve.name = name;
+      releaseCurve.F = F;
+      releaseCurve.I = Math.max(0.02, acc);
+      return releaseCurve;
+    };
+    const releaseF = (u) => {
+      const { F, N } = releaseTable();
+      const x = Math.min(1, Math.max(0, u)) * N;
+      const i = Math.floor(x);
+      return i >= N ? F[N] : F[i] + (F[i + 1] - F[i]) * (x - i);
+    };
     const releaseSpan = () => {
       // The hold's length from the window's height now, not liftLength (set on the pin's updates):
       // after a resize the triggers measured with the old height (2026-12-01, Jesse: resizing
       // broke things; the section's lift ran 106 px long at 1600 x 900 to 1200 x 800).
       const P = pinTrigger ? Math.max(0, Number(params.scrollPin) || 0) * window.innerHeight : 0;
       const k = Math.min(0.5, Math.max(0, Number(params.holdCrawl) || 0));
+      const I = releaseTable().I;
+      // The crawl's late start (holdCrawlDelay d, then a smoothstep up to speed over w): it falls
+      // D = d + w / 2 behind a crawl from the top, which the release makes up.
+      let d = Math.min(1, Math.max(0, Number(params.holdCrawlDelay) || 0)) * P;
+      let w = Math.min(1, Math.max(0, Number(params.holdCrawlIn) || 0)) * P;
       let L = Math.max(0, Number(params.holdRelease) || 0) * window.innerHeight;
-      let b = P / (1 - k) + L / 2;
-      if (b - L < 0) { L = Math.max(0, 2 * P / (1 - k)); b = L; } // the ramp can't start before the top
-      return { P, k, L, a: b - L, b };
+      // Meeting its layout place at b: k (b - D) + (1 - k) L I = b - P.
+      const solve = () => (P - k * (d + w / 2)) / (1 - k) + L * I;
+      let b = solve();
+      if (b - L < 0) { L = Math.max(0, P / ((1 - k) * (1 - I))); d = 0; w = 0; b = Math.max(L, solve()); } // the ramp can't start before the top
+      // The crawl must be up to speed before the release begins.
+      if (d + w > b - L) {
+        const fit = Math.max(0, b - L) / Math.max(1e-6, d + w);
+        d *= fit; w *= fit;
+        b = solve();
+      }
+      return { P, k, L, a: b - L, b, d, w, I };
+    };
+    // The crawl's distance by s (speed 0 before d, smoothstep up to 1 over w, then 1).
+    const crawlDistance = (s, d, w) => {
+      if (s <= d) return 0;
+      if (w <= 0 || s >= d + w) return s - d - w / 2;
+      const u = (s - d) / w;
+      return w * (u * u * u - (u * u * u * u) / 2);
     };
     const coverRise = (s) => {
-      const { P, k, L, a, b } = releaseSpan();
+      const { P, k, L, a, b, d, w } = releaseSpan();
+      const overlap = Math.max(0, Number(params.coverOverlap) || 0) * (hero ? hero.offsetHeight : 0);
       if (s >= b) return s - P;
-      if (s <= a || L <= 0) return k * s;
+      if (s <= a || L <= 0) return k * crawlDistance(s, d, w) + overlap;
       const u = (s - a) / L;
-      return k * s + (1 - k) * L * (u * u * u - (u * u * u * u) / 2);
+      const F = releaseF(u);
+      return k * crawlDistance(s, d, w) + (1 - k) * L * F + overlap * (1 - F / releaseTable().I);
     };
     // Never while ScrollTrigger measures (refreshInit to refresh): a trigger refreshed after the
     // lift is put back (a pin created later, as the carousel's, or any onUpdate during the refresh)
@@ -1431,11 +1495,10 @@ export function init() {
       // page's: still before the release window (releaseSpan: a to b), speeding up along the
       // cover's smoothstep, then steady at v.
       const riseAt = (sc, v) => {
-        const { L, a, b } = releaseSpan();
+        const { L, a, b, I } = releaseSpan();
         if (sc <= a) return 0;
-        if (sc >= b || L <= 0) return v * (L / 2 + sc - b);
-        const u = (sc - a) / L;
-        return v * L * (u * u * u - (u * u * u * u) / 2);
+        if (sc >= b || L <= 0) return v * (L * I + sc - b);
+        return v * L * releaseF((sc - a) / L);
       };
       const titleEl = hero.querySelector('.title-container');
       const nameEl = hero.querySelector('.intro-title-container');
@@ -1502,7 +1565,12 @@ export function init() {
       if (!first) ScrollTrigger.refresh();
     };
     makeScrollTrigger();
+    // The cover's timing settings change where its triggers end (releaseSpan().b): re-measure.
+    let releaseKey = '';
     rebuild = () => {
+      const rk = `${params.holdCrawl}|${params.holdRelease}|${params.holdReleaseEase}|${params.holdCrawlDelay}|${params.holdCrawlIn}|${params.coverOverlap}`;
+      if (releaseKey && rk !== releaseKey) ScrollTrigger.refresh();
+      releaseKey = rk;
       makeScrollTrigger();
       if (started && mode === 'awaken') awaken();
     };
