@@ -17,6 +17,7 @@
 }
 
 .landing-container,
+.hero-title-layer,
 .hero-front {
   /* The hero is the picture (the video and every canvas fill it): its height comes from the
      window's size (--hero-cap above), so the whole frame shows and scales with the window. The side lines'
@@ -45,7 +46,8 @@
 .landing-container {
   position: relative;
   overflow: hidden;
-  background: #0a0a0a;
+  /* background: #0a0a0a; */
+  /* background: red; */
 }
 
 /* Above the statement (z-index 2), under the header; moved onto the hero each frame by
@@ -59,11 +61,26 @@
   pointer-events: none;
 }
 
+/* The title and tagline's layer: the hero's box, fixed to the window (hero-turn.js moves the title
+   and tagline with the scroll). Above the hero, under the cover (.statement, 2); while the still
+   is up (html.hero-is-dormant, until she lands) above the still (.hero-dormant, 3) too. */
+.hero-title-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+html.hero-is-dormant .hero-title-layer {
+  z-index: 3;
+}
+
 .intro-video-container {
   position: absolute;
   inset: 0;
   z-index: 0;
-  mix-blend-mode: lighten;
+  /* mix-blend-mode: lighten; */
   /* Pinned to the top and never taller than the picture's cap (heroMaxHeight() in
      hero-glitch.js, 1080), so on a tall window the picture starts at the top edge, not centred. */
   bottom: auto;
@@ -72,9 +89,32 @@
 
 
 .intro-video-container video {
+  /* Sized and placed by hero-turn.js (videoBox()) so its first frame lies under the dormant
+     still where she lands (2026-12-11: the simplified hero's video, 1024 x 896); the hero
+     crops what reaches past it. */
+  position: absolute;
+  max-width: none;
+  /* The file is the picture on top and her matte underneath; without WebGL only the top half
+     (the picture, with its own background) shows. */
+  object-fit: cover;
+  object-position: top;
+}
+
+/* With her cut out of the video (hero-turn.js matteOn), the intro's background keeps drawing
+   behind the video once she has landed (hero-dormant.js): the still's layer goes under the hero. */
+.hero-dormant.is-behind {
+  z-index: 0;
+}
+
+/* The video redrawn through WebGL across the whole picture box (hero-turn.js): the frame where
+   videoBox() puts it, its edge colours carried out to the sides. The <video> stays as the frame
+   source, hidden once the canvas draws. */
+.hero-turn-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  display: block;
 }
 
 .intro-title-container {
@@ -112,9 +152,12 @@ h1.intro-title {
 .overlay.intro-video{
   position: absolute;
   inset: 0;
-  background-color: #0c0c0c;
-  opacity: .2;
-  mix-blend-mode: darken;
+  /* background-color: #0c0c0c; */
+  /* opacity: .2; */
+  /* mix-blend-mode: darken; */
+  /* Off with the simplified hero (2026-12-11): it would darken the video against the still,
+     which lands on it unshaded. */
+  display: none;
 }
 
 .hero-line {

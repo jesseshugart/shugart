@@ -3,13 +3,13 @@
  * Page-load sequence: video fades up, title letters rise out of a mask,
  * then the tagline, side lines, scroll indicator and nav settle in.
  * Skipped under prefers-reduced-motion; elements simply stay in place.
- * With the dormant still (hero-dormant.js) the title and tagline wait for her to be woken and the
- * video needs no fade (the still gives way to it); the lines, indicator and nav come in as before.
+ * With the dormant still (hero-dormant.js) the video needs no fade (the still gives way to it).
+ * The title and tagline animate on page load with the rest (2026-12-12, Jesse), over the still.
  */
 
 import { gsap, SplitText, MOTION } from '../core/setup.js';
 import { whenPreloaded } from '../core/utils.js';
-import { dormant, whenWoken } from './hero-dormant.js';
+import { dormant } from './hero-dormant.js';
 
 export function init() {
   const title = document.querySelector('.intro-title');
@@ -37,14 +37,12 @@ export function init() {
         .from(scroll, { autoAlpha: 0, y: 12, duration: 0.8 }, 1.6);
       if (nav) tl.from(nav, { autoAlpha: 0, y: -12, duration: 0.8 }, 1.2);
 
-      // The title and tagline: with the rest, or when she is woken.
-      whenWoken().then(() => {
-        gsap.set([title, tagline], { autoAlpha: 1 });
-        split = SplitText.create(title, { type: 'chars', mask: 'chars' });
-        gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: () => split.revert() })
-          .from(split.chars, { yPercent: 110, duration: 1.2, stagger: 0.06, ease: 'hop2' }, 0.3)
-          .from(tagline, { autoAlpha: 0, y: 16, duration: 1 }, 1.1);
-      });
+      // The title and tagline, with the rest.
+      gsap.set([title, tagline], { autoAlpha: 1 });
+      split = SplitText.create(title, { type: 'chars', mask: 'chars' });
+      gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: () => split.revert() })
+        .from(split.chars, { yPercent: 110, duration: 1.2, stagger: 0.06, ease: 'hop2' }, 0.3)
+        .from(tagline, { autoAlpha: 0, y: 16, duration: 1 }, 1.1);
     });
 
     return () => split && split.revert();

@@ -302,20 +302,14 @@ const beginMove = (from, to) => {
    the hold there while the menu stays open, the awaken replayed after the menu closes, the
    scroll indicator hover and the play back from it, and following (the idle drift or the
    cursor) once a move hands over. */
+// 2026-12-11 (Jesse): only the simplified hero's tabs; the Awaken and the menu, hover, following
+// and scroll sequences went with the experiments to the branch archive/awaken-experiments.
 export const SEQUENCES = [
-  // The dormant still before the Awaken (hero-dormant.js, registered with registerSequence): its
-  // clock is her rise, 0 to 1, not seconds.
-  { value: 'intro', label: 'Intro (dormant still, clock: the rise 0 to 1)' },
-  { value: 'awaken', label: 'Awaken' },
-  { value: 'rewind', label: 'Menu rewind' },
-  { value: 'hold', label: 'Menu hold' },
-  { value: 'breathe', label: 'Menu breathe' },
-  { value: 'steer', label: 'Menu touch steer' },
-  { value: 'replay', label: 'Replay after the menu' },
-  { value: 'hover', label: 'Hover' },
-  { value: 'hoverBack', label: 'Hover back' },
-  { value: 'follow', label: 'Following' },
-  { value: 'scroll', label: 'Scroll' },
+  // The whole landing page (2026-12-12, Jesse: the timeline captures everything on it, not just
+  // the intro): always playing on the index, its clock the page's scroll in window heights from
+  // the top (the rise, her turn, the cover, the carousel, the projects); its preview scrolls the
+  // page. Replaces the Intro tab, whose clock was the rise alone.
+  { value: 'page', label: 'Landing page (clock: window heights of scroll)' },
   // Not the hero's: the Portfolio transition from a case study to the menu (page-exit.js), on
   // its own clock while it plays; registered with registerSequence.
   { value: 'portfolio', label: 'Portfolio (case study to menu)' },
@@ -357,15 +351,64 @@ export const previewMotion = { active: false, velocity: 0 };
 export function sequenceTime(now = gsap.ticker.time) {
   if (sequence.preview !== null && sequence.preview !== undefined) return sequence.preview;
   if (sequence.name === 'scroll') return scrollClock();
+  if (sequence.name === 'page') return pageClock();
   return now - sequence.start;
 }
 export function scrollClock() {
   return (window.scrollY - heroHold.start) / Math.max(1, window.innerHeight);
 }
+/* The Landing page tab's clock: window heights of scroll from the page's top. */
+export function pageClock() {
+  return window.scrollY / Math.max(1, window.innerHeight);
+}
+/* The page's whole scroll, in the same units (the tab's default length). */
+export function pageLength() {
+  return Math.max(0.5, (document.documentElement.scrollHeight - window.innerHeight) / Math.max(1, window.innerHeight));
+}
+/* Its preview scrolls the page itself, so everything on it plays as it does; the clock stays live. */
+registerSequence('page', {
+  start() {
+    sequence.name = 'page';
+    sequence.duration = pageLength();
+    sequence.preview = null;
+    return { duration: sequence.duration };
+  },
+  seek(time) {
+    const y = Math.max(0, time) * window.innerHeight;
+    if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
+    else window.scrollTo(0, y);
+  },
+  end() {},
+});
+/* Puts the timeline on the Landing page (main.js, on the index). */
+export function startPageSequence() {
+  sequence.name = 'page';
+  sequence.start = gsap.ticker.time;
+  sequence.duration = null;
+  sequence.preview = null;
+}
 export function startPreview(name) { return previewApi.start(name); }
 export function seekPreview(time) { previewApi.seek(time); }
 export function endPreview() { previewApi.end(); }
-let previewApi = { start: () => null, seek: () => {}, end: () => {} };
+// Before (or without) init (2026-12-12: the simplified hero never starts this module), previews
+// still reach the sequences other modules registered (the Intro and Portfolio tabs); else the
+// effects timeline couldn't scrub at all.
+const externalPreview = () => {
+  let external = null;
+  return {
+    start(name) {
+      if (external) { external.end(); external = null; }
+      const api = externalSequences[name];
+      const result = api ? api.start() : null;
+      if (!result) return null;
+      external = api;
+      return { duration: result.duration ?? null, video: false };
+    },
+    seek(time) { if (external) external.seek(time); },
+    end() { if (external) { external.end(); external = null; } },
+  };
+};
+let previewApi = externalPreview();
 
 /* Frame lock, for the tuning panel: holds her on one frame (counted from 0) until released, so
    effects can be edited against a still picture. While locked nothing else moves the playhead
@@ -1850,7 +1893,7 @@ export function init() {
       }
       rebuild = () => {};
       replaySequence = () => {};
-      previewApi = { start: () => null, seek: () => {}, end: () => {} };
+      previewApi = externalPreview();
       lockApi = { lock: () => {}, release: () => {} };
       frameLock.frame = null;
       previewMotion.active = false;

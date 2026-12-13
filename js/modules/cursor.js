@@ -79,8 +79,8 @@ export function init() {
   circle.className = 'cursor-circle';
   circle.setAttribute('aria-hidden', 'true');
   circle.innerHTML = '<span class="cursor-circle__dot"></span><span class="cursor-circle__label"></span>'
-    + '<svg class="cursor-circle__ring" viewBox="0 0 100 100"><circle class="cursor-circle__track" cx="50" cy="50" r="49.5"/>'
-    + '<circle class="cursor-circle__arc" cx="50" cy="50" r="49.5" pathLength="1"/></svg>'
+    + '<svg class="cursor-circle__ring" viewBox="0 0 100 100"><circle class="cursor-circle__track" cx="50" cy="50" r="49"/>'
+    + '<circle class="cursor-circle__arc" cx="50" cy="50" r="49" pathLength="1"/></svg>'
     + '<span class="cursor-circle__count"><span class="cursor-circle__number"></span></span>';
   document.body.appendChild(circle);
   document.documentElement.classList.add('has-cursor-circle'); // hides the system pointer (cursor.css)
@@ -259,6 +259,7 @@ export function init() {
     carousel.progress = progress || 0;
     if (index !== carousel.index) setNumber(index);
     arc.style.strokeDashoffset = String(1 - carousel.progress);
+    arc.style.visibility = carousel.progress > 0.002 ? "" : "hidden"; // a round end would show a dot at 0
     applyRing();
   });
   onSitePause(applyRing);

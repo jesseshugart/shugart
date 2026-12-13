@@ -40,3 +40,13 @@
   border: 1px dashed rgba(255, 255, 255, 0.15);
   border-radius: 0.2em;
 }
+
+
+section.about__jesse {
+  min-height: 600px;
+  background-color: #dcf3fb;
+}
+/* intro.html: the empty cover rising over the hero, a screen tall so the hero scrolls away. */
+.intro-only__cover {
+  min-height: 100vh;
+}

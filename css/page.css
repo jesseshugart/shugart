@@ -27,3 +27,11 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+
+.content-container {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    max-width: 1440px;
+}

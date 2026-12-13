@@ -131,22 +131,31 @@ html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) :is(input
   height: 100%;
   overflow: visible;
   transform: rotate(-90deg); /* the arc starts at the top */
+  /* A very slight blur on the lines only (2026-12-11, Jesse), softening the steps left on 1x screens;
+     the number isn't in the svg, so it stays sharp. */
+  filter: blur(0);
 }
 
+/* Smoothing (2026-12-11, Jesse: the lines stepped): a 1 px track and 1.5 px arc broke into
+   part-filled pixels on 1x screens, which the circle's exclusion blend made stand out; both are
+   now heavier, on one radius (r 49 keeps the 2 px arc inside the box), drawn with precise
+   antialiasing, the arc's ends rounded. */
 .cursor-circle__track,
 .cursor-circle__arc {
   fill: none;
-  stroke-width: 1px;
+  stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
+  shape-rendering: geometricPrecision;
 }
 
 .cursor-circle__track {
-  stroke: rgba(255, 255, 255, 0.28);
+  stroke: rgba(255, 255, 255, 0.3);
 }
 
 .cursor-circle__arc {
   stroke: #fff;
-  stroke-width: 1.5px;
+  stroke-width: 2px;
+  stroke-linecap: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
 }

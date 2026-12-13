@@ -27,6 +27,8 @@
  *     is the flat picture, exactly placed;
  *   - state.presence (0 to 1): the cursor's effect overall (it eases in after the preloader);
  *   - state.figure (0 to 1): her opacity over the background;
+ *   - state.backgroundOnly: draw the background alone, her (and her jacket and cable) hidden (the
+ *     hero keeps it behind the video, which has her cut out, once she has landed);
  *   - state.paused: skip drawing;
  *   - state.grade (0 to 1): her look moved to the hero's (see the grade below);
  *   - options.manual: no frame loop of its own; the caller calls render() (the hero's dormant
@@ -67,8 +69,8 @@ export const params = {
   // test page's size; in the hero she is drawn about 1.5 times larger, so 0.65 matches what the test
   // page showed)
   amountX: 0.05, // how far the ray leans across at the window's edge (amaterasu 0.05)
-  amountY: 0.05, // and up (the cursor in the top half)
-  amountDown: 0.05, // and down (the cursor in the bottom half; Jesse 2026-12-08)
+  amountY: 0.158, // and up (the cursor in the top half)
+  amountDown: 0.035, // and down (the cursor in the bottom half; Jesse 2026-12-08)
   amountYInvert: true, // flips the up and down lean: the cursor low acts as the cursor high
   perspective: 0.15, // the shift grows away from the centre by this much (0 a plain slide)
   focus: 0.35, // the depth that stays put, 0 the front, 1 the back
@@ -196,10 +198,10 @@ export const params = {
   raySway: 0.4, // the direction swings, degrees
   raySwaySpeed: 0.1, // how fast it swings
   rayFollow: -0.06, // the source moves with the cursor, window heights at the edge (0 still)
-  rayDust: 0.61, // floating specks lit inside the beams (0 none)
+  rayDust: 0, // floating specks lit inside the beams (0 none)
   rayDustSize: 1.6, // their size, css px
-  rayDustDensity: 0.26, // how many (0 to 1)
-  rayDustSpeed: 0.03, // their drift along the light, window heights a second
+  rayDustDensity: 0.05, // how many (0 to 1)
+  rayDustSpeed: -0.214, // their drift along the light, window heights a second
   // Heat haze (Arc's Jet Exhaust Heat, after Lucas Bebber for Codrops, rebuilt; Jesse, 2026-12-08:
   // on the dream still, shaped by a plume): the picture itself shimmers where the heat is, shifted
   // by two fast sine waves (across and down), as the air behind a jet engine.
@@ -1512,7 +1514,7 @@ function createAsciiPass(renderer, scene, camera, { figure, jacket, cable, backg
 
 export function init(container, settings = {}, options = {}) {
   Object.assign(params, settings);
-  const state = { lock: 0, presence: 1, figure: 1, paused: false, grade: 0 };
+  const state = { lock: 0, presence: 1, figure: 1, paused: false, grade: 0, backgroundOnly: false };
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // colours pass through as they are
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -1827,6 +1829,8 @@ export function init(container, settings = {}, options = {}) {
     }
 
     sync();
+    if (state.backgroundOnly) { figure.visible = false; jacket.visible = false; cable.visible = false; }
+    else figure.visible = true; // (the jacket and cable are set by sync())
     if (camera.fov !== params.fov) layout();
     const lock = Math.min(Math.max(state.lock, 0), 1);
     const effect = Math.min(Math.max(state.presence, 0), 1) * (1 - lock);

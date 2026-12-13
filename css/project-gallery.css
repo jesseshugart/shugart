@@ -150,7 +150,7 @@
 
 .project-gallery__tags {
   padding-top: 6px;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgb(58 58 58 / 45%);
 }
 
 .project-gallery [data-text-animation] {

@@ -1,4 +1,8 @@
 <!DOCTYPE html>
+<!-- The intro alone (2026-12-12, Jesse): the preloader with its logo animation, then the hero as
+     on index.html (the rise still, her turn scrubbed by the scroll, the cover rising over her).
+     Same modules as the index (js/main.js); the statement carousel and project gallery are left
+     out, and the section beneath is an empty cover. -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -9,16 +13,13 @@
         window.addEventListener('beforeunload', function () { window.scrollTo(0, 0); });
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Jesse Shugart</title>
+    <title>Jesse Shugart: intro</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
     <link rel="stylesheet" href="./css/fonts.css">
     <link rel="stylesheet" href="./css/token.css">
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/hero.css">
     <link rel="stylesheet" href="./css/statement.css">
-    <link rel="stylesheet" href="./css/statement-carousel.css">
-    <link rel="stylesheet" href="./css/project-gallery.css">
-    <link rel="stylesheet" href="./css/next-project.css"> <!-- the gallery click's cover (.next-project-cover) -->
     <link rel="stylesheet" href="./css/nav.css">
     <link rel="stylesheet" href="./css/preloader.css">
     <link rel="stylesheet" href="./css/cursor.css">
@@ -84,6 +85,14 @@
     </header>
 
     <div class="landing-container">
+        <div class="intro-video-container">
+            <div class="overlay intro-video"></div>
+            <video id="myVideo" src="./assets/video/visor-new/circuitface-turns-matte.mp4" preload="auto" playsinline muted></video>
+        </div>
+    </div>
+    <!-- The title and tagline, on a layer of their own (css/hero.css .hero-title-layer): above the
+         still during the intro, under the cover once she has landed. -->
+    <div class="hero-title-layer">
         <div class="title-container">
             <div class="intro-title-container">
                 <h1 class="intro-title">
@@ -93,11 +102,6 @@
             <div class="secondary-title">
                 Creative UX UI AI Design
             </div>
-        </div>
-
-        <div class="intro-video-container">
-            <div class="overlay intro-video"></div>
-            <video id="myVideo" src="./assets/video/Futuristic-Gaze-1600-scrub.mp4" preload="auto" playsinline muted></video>
         </div>
     </div>
     <!-- The hero's scroll indicator and side lines, on a layer of their own that follows the hero
@@ -111,118 +115,15 @@
         <span class="hero-line hero-line--left" aria-hidden="true"></span>
         <span class="hero-line hero-line--right" aria-hidden="true"></span>
     </div>
-    <!-- Introduction content about me -->
-    <section class="about__Jesse">
-        <div>
 
-        </div>
-    </section>
+        <!-- The section beneath: an empty cover rising over the hero (hero-turn.js's slower cover). -->
+    <section class="statement intro-only__cover">
 
-    <!-- The statement section: the cover that rises over the hero (hero-video.js's hold crawl,
-         release and covered check, cover-dissolve.js's band on its top edge, the glide back to the
-         top). It holds the field carousel (the statement as a pinned carousel), then the project
-         gallery (2026-12-02, in place of the project menu, which was the carousel's fifth slide). -->
-    <section class="statement">
-    <div class="statement-carousel" aria-label="Statement">
-        <!-- The field (FIELD-BRIEF.md, js/field-scene.js): one layer behind all four slides -->
-        <div class="statement-carousel__field" aria-hidden="true"></div>
-        <!-- Slides 1 to 4 carry the statement's text between them (the layer after the slides). -->
-        <div class="statement-carousel__slide">
-            <!-- <span class="statement-carousel__label">Slide 1</span> -->
-        </div>
-        <div class="statement-carousel__slide">
-            <!-- <span class="statement-carousel__label">Slide 2</span> -->
-        </div>
-        <div class="statement-carousel__slide">
-            <!-- <span class="statement-carousel__label">Slide 3</span> -->
-        </div>
-        <div class="statement-carousel__slide">
-            <!-- <span class="statement-carousel__label">Slide 4</span> -->
-        </div>
-        <!-- The statement's text (carousel-statement.js): one layer over slides 1 to 4, so the lines
-             build up; each line fills with its slide's bar. -->
-        <div class="statement-carousel__text-layer">
-            <h2 class="statement-carousel__text" aria-label="Make the complex feel simple, the functional feel intuitive, and the ordinary feel exceptional. AI-Ready Design.">
-                <span aria-hidden="true">
-                    <span class="statement__mask"><span class="statement__line">Make the complex feel simple,</span></span>
-                    <span class="statement__mask"><span class="statement__line">the functional feel intuitive,</span></span>
-                    <span class="statement__mask"><span class="statement__line">and the ordinary feel exceptional.</span></span>
-                    <span class="statement__line statement__line--final">
-                        <span class="statement__line-text">AI-Ready Design</span>
-                        <span class="statement__line-art"></span>
-                    </span>
-                </span>
-            </h2>
-        </div>
-        <div class="statement-carousel__progress" aria-hidden="true"></div>
-    </div>
-    <!-- The project gallery: a section of its own under the carousel (2026-12-04, Jesse), the
-         projects as a horizontal strip: the section pins and the scroll moves the row sideways
-         (project-gallery.js, data-layout="strip"). For the vertical grid, drop data-layout and
-         the --strip class. -->
-    <section class="project-gallery project-gallery--strip" data-project-gallery data-layout="strip" aria-label="Projects">
-        <div class="project-gallery__grid">
-            <h2 class="project-gallery__title" data-text-animation data-text-animation-split data-text-animation-in-duration="0.5" data-text-animation-in-delay="0.4">Featured Projects</h2>
-            <a class="project-gallery__item" href="./ohio-ds.html">
-                <img src="./assets/images/projects/ohio-design-system/bg.webp" alt="">
-                <p class="project-gallery__caption">
-                    <span class="project-gallery__index">01</span>
-                    <span class="project-gallery__name">State of Ohio Design System</span>
-                </p>
-                <p class="project-gallery__tags">Design system, Storybook, WCAG 2.2</p>
-            </a>
-            <div class="project-gallery__item" data-soon>
-                <img alt="">
-                <p class="project-gallery__caption">
-                    <span class="project-gallery__index">02</span>
-                    <span class="project-gallery__name">OHID</span>
-                    <span class="project-gallery__soon">Coming soon</span>
-                </p>
-                <p class="project-gallery__tags">Product redesign, Accessibility, Section 508</p>
-            </div>
-            <a class="project-gallery__item" href="./spoek.html">
-                <img src="./assets/images/projects/spoek/bg.webp" alt="">
-                <p class="project-gallery__caption">
-                    <span class="project-gallery__index">03</span>
-                    <span class="project-gallery__name">Spoek</span>
-                </p>
-                <p class="project-gallery__tags">Component library, Front-end, AI-assisted workflow</p>
-            </a>
-            <div class="project-gallery__item" data-soon>
-                <img alt="">
-                <p class="project-gallery__caption">
-                    <span class="project-gallery__index">04</span>
-                    <span class="project-gallery__name">Arc</span>
-                    <span class="project-gallery__soon">Coming soon</span>
-                </p>
-                <p class="project-gallery__tags">To come</p>
-            </div>
-            <a class="project-gallery__item" href="./xstreamsoft.html">
-                <img src="./assets/images/projects/xstreamsoft/bg.webp" alt="">
-                <p class="project-gallery__caption">
-                    <span class="project-gallery__index">05</span>
-                    <span class="project-gallery__name">xStreamSoft</span>
-                </p>
-                <p class="project-gallery__tags">Branding, Logo design, Style guide</p>
-            </a>
-            <a class="project-gallery__item" href="./nationwide.html">
-                <img src="./assets/images/projects/nationwide/bg.webp" alt="">
-                <p class="project-gallery__caption">
-                    <span class="project-gallery__index">06</span>
-                    <span class="project-gallery__name">Nationwide Financial</span>
-                </p>
-                <p class="project-gallery__tags">Visual design, Illustration, Web design</p>
-            </a>
-            <a class="project-gallery__item" href="./national-vision.html">
-                <img src="./assets/images/projects/ac-lens/bg.webp" alt="">
-                <p class="project-gallery__caption">
-                    <span class="project-gallery__index">07</span>
-                    <span class="project-gallery__name">National Vision</span>
-                </p>
-                <p class="project-gallery__tags">eCommerce, UX research, Front-end</p>
-            </a>
-        </div>
     </section>
+    <section class="statement intro-only__cover">
+        <div class="content-container">
+            <h1>Work</h1>
+        </div>
     </section>
 </div>
 
@@ -233,12 +134,11 @@
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
 
-    <!-- three.js for the field, as an ES module -->
+    <!-- three.js for the still (depth-still.js), as an ES module -->
     <script type="importmap">
         { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
     </script>
 
     <script type="module" src="./js/main.js"></script>
-    <script type="module" src="./js/field-scene.js"></script>
 </body>
 </html>
