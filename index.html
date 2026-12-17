@@ -52,11 +52,63 @@
 <div class="page-wrapper">
     <!-- Blends with the video under the nav pill; outside the header so it can (nav.css) -->
     <div class="navbar-backdrop" aria-hidden="true"></div>
+    <!-- The menu, docked at the bottom centre (js/modules/menu-dock.js; nav.css, "Menu dock").
+         The bar's button opens the panel above it. The chip names this page. -->
+    <!-- The page dimming and receding behind the open menu: the dim and the black side bars, under
+         the menu and over everything else (nav.css, "The page receding"). Outside the dock: the
+         intro leaves a transform on the dock, which would make it the frame for anything fixed in it. -->
+    <div class="menu-recede" aria-hidden="true">
+        <span class="menu-recede__bar menu-recede__bar--left"></span>
+        <span class="menu-recede__bar menu-recede__bar--right"></span>
+        <span class="menu-recede__bar menu-recede__bar--top"></span>
+        <span class="menu-recede__bar menu-recede__bar--bottom"></span>
+    </div>
+    <div class="navbar-container navbar-container--dock" data-cursor="hidden">
+        <!-- The whole bar is the button that opens and closes the menu. -->
+        <button class="menu-bar" type="button" aria-expanded="false" aria-controls="menu-panel" aria-label="Open menu">
+            <span class="menu-bar__logo" aria-hidden="true">
+                <!-- <img src="./assets/images/logo.svg" alt=""> -->
+                 Menu
+            </span>
+            <span class="menu-bar__toggle">
+                <!-- <span class="menu-bar__dots" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </span> -->
+                <span class="menu-bar__chip" aria-hidden="true">
+                    <span class="menu-bar__word menu-bar__word--rest">Homepage</span>
+                    <span class="menu-bar__word menu-bar__word--active">Close</span>
+                </span>
+            </span>
+        </button>
+
+        <nav class="menu-panel" id="menu-panel" aria-label="Menu" inert>
+            <!-- The glass, grown from the bar's shape to the panel's (nav.css, "The glass"). -->
+            <div class="menu-panel__glass" aria-hidden="true"></div>
+            <div class="menu-panel__content">
+                <p class="menu-panel__label menu-panel__mask"><span class="menu-panel__rise">Menu</span></p>
+                <ul class="menu-panel__links">
+                    <li class="menu-panel__mask"><span class="menu-panel__rise"><a href="./index.html" aria-current="page">Homepage</a></span></li>
+                    <li class="menu-panel__mask"><span class="menu-panel__rise"><a href="#">Works</a></span></li>
+                    <li class="menu-panel__mask"><span class="menu-panel__rise"><a href="#">Services</a></span></li>
+                    <li class="menu-panel__mask"><span class="menu-panel__rise"><a href="#">About</a></span></li>
+                    <li class="menu-panel__mask"><span class="menu-panel__rise"><a href="#">Contact</a></span></li>
+                </ul>
+                <div class="menu-panel__rule"></div>
+                <p class="menu-panel__label menu-panel__mask"><span class="menu-panel__rise">Social</span></p>
+                <ul class="menu-panel__socials">
+                    <li class="menu-panel__mask"><span class="menu-panel__rise"><a href="https://www.linkedin.com/in/jesse-shugart-43aab749" target="_blank" rel="noopener">LinkedIn</a></span></li>
+                </ul>
+            </div>
+        </nav>
+    </div>
     <header>
         <div class="nav-element">
-            <a class="nav-text nav-portfolio" href="./index.html#menu">Portfolio</a>
+            <!-- <a class="nav-text nav-portfolio" href="./index.html#menu">Portfolio</a> -->
         </div>
-        <div class="navbar-container" data-cursor="hidden">
+        <!-- <div class="navbar-container" data-cursor="hidden">
             <nav>        
                 <div class="nav-logo">
                     <a href="./index.html" aria-label="Jesse Shugart, home">
@@ -73,9 +125,9 @@
                     </button>
                 </div>
             </nav>
-        </div>
+        </div> -->
         <div class="right-button-group">
-            <a class="resume-button nav-text nav-resume" href="./resume.html">2026 resume</a>
+            <a class="resume-button nav-text nav-resume" href="./resume.html">Book a call</a>
             <div class="sound-toggle">
                 <svg class="sound-wave" viewBox="0 0 32 20" aria-hidden="true" focusable="false">
                     <path d="M0 10H32"/>

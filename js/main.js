@@ -13,8 +13,7 @@ import { startPageSequence } from './modules/hero-video.js';
 import { init as initHeroTurn } from './modules/hero-turn.js';
 import { init as initCursor } from './modules/cursor.js';
 import { init as initScrollbar } from './modules/scrollbar.js';
-import { init as initMenuToggle } from './modules/menu-toggle.js';
-import { init as initNavExpand } from './modules/nav-expand.js';
+import { init as initMenuDock } from './modules/menu-dock.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initHeroIntro } from './modules/hero-intro.js';
@@ -39,8 +38,7 @@ initHeroDormant(); // the still she waits as: the first stretch of scroll raises
 initHeroTurn(); // the video and its scroll scrub, starting where the rise ends (reads riseRange())
 initCursor();
 initScrollbar();
-initMenuToggle();
-initNavExpand();
+initMenuDock(); // the menu docked at the bottom (replaces menu-toggle.js and nav-expand.js on this page)
 initNavBackdrop();
 initSoundWave();
 initHeroIntro();

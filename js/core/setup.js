@@ -20,6 +20,8 @@ CustomEase.create('hop2', 'M0,0 C0.078,0.617 0.114,0.716 0.255,0.828 0.373,0.922
 CustomEase.create('settle', '.16,1,.3,1'); // launches fast, then spends over half the time gliding into the last few percent
 CustomEase.create('unfurl', '.05,.85,.1,1'); // a more extreme settle: covers most of the distance at once, then a long, slow glide home
 CustomEase.create('handoff', '.64,0,.12,1'); // the next project's picture leaving (camillemormal.com's page transition curve)
+CustomEase.create('dockIn', '.32,.72,0,1'); // the menu dock opening and the page receding (unanim.studio's curve)
+CustomEase.create('dockOut', '.65,0,.35,1'); // the page coming back as the menu dock closes
 
 /* Reduced motion
    TESTING: while false, the visitor's OS/browser reduced-motion setting is ignored
