@@ -7,11 +7,13 @@
 /* The statement section: the cover rising over the hero (hero-video.js, cover-dissolve.js), above
    the hero, under the side lines and scroll indicator (.hero-front, z-index 3). Its black is the
    carousel's background (the carousel itself is transparent). */
-.statement {
-  display: block; /* not base.css's centred flex section: the carousel fills its width */
-  position: relative;
-  z-index: 2;
-  background: #dcf3fb;
+section.statement {
+   /* not base.css's centred flex section: the carousel fills its width */
+   display: flex;
+   align-items: center;
+   position: relative;
+   z-index: 2;
+   background: #e7f6fb;
 }
 
 .statement__line {
@@ -46,7 +48,36 @@ section.about__jesse {
   min-height: 600px;
   background-color: #dcf3fb;
 }
-/* intro.html: the empty cover rising over the hero, a screen tall so the hero scrolls away. */
+
 .intro-only__cover {
   min-height: 100vh;
+}
+
+h2 {
+  font-family: "Aspekta";
+  font-size: 95px;
+  font-weight: 300;
+  letter-spacing: -4px;
+}
+
+h3.hero-statement {
+  font-family: "Aspekta";
+  font-size: 45px;
+  font-weight: 400;
+  max-width: 535px;
+  height: auto;
+}
+
+.statement-container{
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.statement-container p{
+  max-width: 410px;
+  padding-top: 24px;
+  font-family:'Aspekta';
+  font-weight: 400;
+  font-size: 16px;
 }

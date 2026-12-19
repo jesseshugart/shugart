@@ -7,12 +7,14 @@
  * gsap, ScrollTrigger, SplitText, CustomEase, Lenis
  */
 
-const { gsap, ScrollTrigger, SplitText, CustomEase, Lenis } = window;
+const { gsap, ScrollTrigger, SplitText, CustomEase, Lenis, Observer } = window;
 
 /* Plugins
    Add a plugin here only when a ported module needs it (SplitText, Draggable, etc.),
    and add its CDN script to the page at the same version. */
 gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
+// Observer only where the page loads it (index.html: the Selected Works row)
+if (Observer) gsap.registerPlugin(Observer);
 
 /* Motion tokens: custom eases carried over from the old build */
 CustomEase.create('hop', '.87,0,.13,1');
@@ -103,4 +105,4 @@ function useScroller(scroller) {
   document.dispatchEvent(new CustomEvent('site:scroller'));
 }
 
-export { gsap, ScrollTrigger, SplitText, lenis, reducedMotion, MOTION, activeScroller, createScroller, useScroller };
+export { gsap, ScrollTrigger, SplitText, Observer, lenis, reducedMotion, MOTION, activeScroller, createScroller, useScroller };

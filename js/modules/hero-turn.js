@@ -41,6 +41,14 @@ export const params = {
   coverStart: 0, // the cover (the section beneath) starts rising from the hero's bottom edge
   coverLength: 1.2, // scroll it takes the cover to reach the top of the window
   coverEase: 'none', // the cover's rise along that scroll ('none': steady)
+  // The cover's content (its .content-container) waits at zero opacity and fades in once the cover
+  // has risen `coverTextAt` of the way to the window's top (2026-12-16, Jesse: the text rode up at the
+  // cover's slower speed, so it hides until the cover is nearly there). Played, not scrubbed; it fades
+  // back out if the cover drops below that point again. Off: the content always shows.
+  coverTextOn: true,
+  coverTextAt: 0.66, // share of the cover's rise (0 the hero's bottom edge, 1 the window's top)
+  coverTextTime: 0.8, // seconds the fade takes
+  coverTextEase: 'power2.out',
 
   // ---- Parallax. How fast each layer moves up: 1 = with the page, 0 = held still. ----
   parallaxOn: true,
@@ -109,8 +117,10 @@ export const STILL_IN_VIDEO = {
   width: (2400 * 0.59296) / VIDEO.width,
 };
 
-/* 
 
+
+
+/* 
   The video's frame on screen, in css px ({ left, top, width, height, scale }, scale being css px
    per video px): sized and placed so its first frame lies exactly under the dormant still where
    she lands, which keeps her own size and place (2026-12-11, Jesse: the still must not change).
@@ -315,6 +325,9 @@ function coverAndParallax(hero) {
     ...[...document.querySelectorAll('.hero-line')].map((element) => ({ element, speed: 'linesSpeed', inHero: false, starts: 'cover' })),
   ].filter((layer) => layer.element);
 
+  const coverText = cover?.querySelector('.content-container');
+  let textShown = null; // null until the first tick, which sets it without a fade
+
   let measuring = false;
   let coverPlace = 0; // the cover's top on the page, without the transform (read on each refresh)
   const readCover = () => { if (cover) coverPlace = cover.getBoundingClientRect().top + window.scrollY; };
@@ -335,6 +348,22 @@ function coverAndParallax(hero) {
     if (cover) {
       const offset = wanted - (coverPlace - y);
       cover.style.transform = Math.abs(offset) > 0.01 ? `translate3d(0, ${offset.toFixed(2)}px, 0)` : '';
+    }
+
+    // The cover's content: hidden until the cover is coverTextAt of the way up.
+    if (coverText) {
+      const show = !params.coverTextOn || coverP >= (Number(params.coverTextAt) || 0);
+      if (show !== textShown) {
+        gsap.to(coverText, {
+          opacity: show ? 1 : 0,
+          duration: textShown === null ? 0 : Math.max(0, Number(params.coverTextTime) || 0),
+          ease: params.coverTextEase || 'power2.out',
+          overwrite: true,
+        });
+        // hero-statement.js plays the statement's lines in (or back out) from this
+        document.dispatchEvent(new CustomEvent('hero:cover-text', { detail: { show, instant: textShown === null } }));
+        textShown = show;
+      }
     }
 
     // The layers.

@@ -1,0 +1,284 @@
+/* ==========================================================================
+   Selected Works (2026-12-17, Jesse's reference): the section's header row.
+   A rule across the top, then the title with its years on the left and the
+   filters, view switch and counter on the right, all on one baseline.
+   js/modules/works-header.js handles the filters and the switch.
+   ========================================================================== */
+
+section.works {
+  --works-ink: #1b1e20;
+  --works-rule: rgb(27 30 32 / 0.28);
+  --works-pill: rgb(16 48 60 / 0.07);      /* a pill at rest: a shade darker than the page */
+  --works-pill-hover: rgb(16 48 60 / 0.13);
+
+  display: flex;                          /* a column: the header, then the row filling the rest */
+  flex-direction: column;
+  min-height: 100vh;
+  position: relative;
+  z-index: 2;
+  background: #e7f6fb;                    /* the statement's */
+  color: var(--works-ink);
+}
+
+.works__inner {
+  padding: 100px var(--page-gutter);
+  padding-top: 0;
+}
+
+/* ---------- The header row ---------- */
+
+.works-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;                  /* title, years, pills and counter share a baseline */
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding-top: 128px;
+  border-top: 1px solid var(--works-rule);
+}
+
+.works-head__title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.works-head__title h2 {
+  font-family: 'Aspekta';
+  font-size: clamp(56px, 5.9vw, 95px);
+  font-weight: 300;
+  letter-spacing: -0.042em;
+  line-height: 1;
+}
+
+.works-head__years,
+.works-head__count {
+  display: flex;
+  align-items: baseline;
+  font-family: 'Aspekta';
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.works-head__years {
+  gap: 14px;
+}
+
+/* The dotted leader between the years */
+.works-head__leader {
+  width: 42px;
+  border-bottom: 1.5px dotted currentColor;
+}
+
+.works-head__controls {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.works-head__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ---------- Filter pills ----------
+   The active state is one registered number (--on, 0 to 1) that the background and text
+   colours are mixed from: a registered property is animated by the page itself, not the
+   compositor, so it never shows a stale frame (the menu bar's hover flicker). */
+
+@property --on {
+  syntax: '<number>';
+  inherits: true;   /* the switch's knob and line read it */
+  initial-value: 0;
+}
+
+@property --hover {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.works-pill {
+  --on: 0;
+  --hover: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 12px 8px;
+  border: 0;
+  border-radius: 999px;
+  font-family: 'Aspekta';
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  cursor: pointer;
+  background: color-mix(in srgb,
+    var(--works-ink) calc(var(--on) * 100%),
+    color-mix(in srgb, var(--works-pill-hover) calc(var(--hover) * 100%), var(--works-pill)));
+  color: color-mix(in srgb, #fff calc(var(--on) * 100%), var(--works-ink));
+  transition: --on 0.3s ease, --hover 0.2s ease;
+}
+
+.works-pill:hover { --hover: 1; }
+.works-pill[aria-pressed="true"] { --on: 1; }
+
+.works-pill:focus-visible,
+.works-switch:focus-visible {
+  outline: 1.5px solid var(--works-ink);
+  outline-offset: 2px;
+}
+
+/* ---------- View switch ---------- */
+
+.works-switch {
+  --on: 0;
+
+  position: relative;
+  align-self: center;
+  width: 56px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--works-pill);
+  cursor: pointer;
+  transition: --on 0.35s cubic-bezier(.16, 1, .3, 1);   /* settle */
+}
+
+.works-switch[aria-checked="true"] { --on: 1; }
+
+/* The knob slides from the left end to the right; the line swaps sides with it. */
+.works-switch__knob {
+  position: absolute;
+  top: 7px;
+  left: calc(8px + var(--on) * 24px);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  /* border: 1px solid #ffffff; */
+  /* box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); */
+}
+
+.works-switch__line {
+  position: absolute;
+  top: 14.5px;
+  left: calc(27px - var(--on) * 18px);
+  width: 20px;
+  height: 1px;
+  background: rgb(27 30 32 / 0.25);
+}
+
+.works-head__count {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The row (js/modules/works-row.js) ----------
+   brandonyasin.com's home gallery, its values unchanged (that site's 1rem is 10px).
+   Item widths are shares of the row, which runs the window's full width. */
+
+.works-row {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  -webkit-user-drag: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 8px;
+  flex: 1;                                /* whatever is left of the screen below the header */
+  padding: 0 8px 8px;
+  overflow: hidden;
+  color: #111;
+  font: 400 12px/1 'Helvetica Now Variable', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.works-row__item {
+  will-change: transform;
+  transform-origin: bottom;
+  flex-shrink: 0;
+  width: 83%;
+  position: relative;
+}
+
+.works-row__item:nth-child(1) { z-index: 10; }
+.works-row__item:nth-child(2) { z-index: 9; }
+.works-row__item:nth-child(3) { z-index: 8; }
+.works-row__item:nth-child(4) { z-index: 7; }
+.works-row__item:nth-child(5) { z-index: 6; }
+.works-row__item:nth-child(6) { z-index: 5; }
+
+.works-row__wrapper,
+.works-row__stage,
+.works-row__fill {
+  transform-origin: 50%;
+}
+
+.works-row__name-wrap {
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+.works-row__name {
+  line-height: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.works-row__name span { display: block; }
+
+.works-row__name > span:nth-child(2) {
+  position: absolute;
+  top: 100%;
+  left: 0;
+}
+
+.works-row__picture {
+  aspect-ratio: 396 / 496;
+  overflow: hidden;
+}
+
+/* The placeholder, in the picture's place (the site's pictures are scaled 1.15) */
+.works-row__fill {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform: scale(1.15);
+  background: #c8c8c8;
+}
+
+@media only screen and (min-width: 768px) {
+  .works-row { padding: 0 16px 16px; }
+
+  .works-row__item { width: 36.6%; }
+}
+
+@media only screen and (min-width: 1025px) {
+  .works-row__item { width: calc(28.74% - 8px); }
+  .works-row__name-wrap { margin-bottom: 16px; }
+}
+
+@media screen and (min-width: 1920px) {
+  .works-row__item { width: calc(28.7% - 8px); }
+}
+
+/* ---------- Narrow windows ---------- */
+
+@media (max-width: 900px) {
+  .works-head__controls {
+    flex-wrap: wrap;
+    gap: 16px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .works-pill,
+  .works-switch { transition: none; }
+}

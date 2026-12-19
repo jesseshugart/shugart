@@ -17,5 +17,5 @@
 
   /* Layout: the page's side margin, where the header's items start and end. Anything that lines
      up with the header (the hero's side lines, the statement text, the project gallery) uses it. */
-  --page-gutter: 64px;
+  --page-gutter: 40px;
 }

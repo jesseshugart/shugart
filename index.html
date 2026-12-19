@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/hero.css">
     <link rel="stylesheet" href="./css/statement.css">
+    <link rel="stylesheet" href="./css/works.css">
     <link rel="stylesheet" href="./css/nav.css">
     <link rel="stylesheet" href="./css/preloader.css">
     <link rel="stylesheet" href="./css/cursor.css">
@@ -156,13 +157,11 @@
             </div>
         </div>
     </div>
-    <!-- The hero's scroll indicator and side lines, on a layer of their own that follows the hero
-         (modules/hero-lines.js) above the section that rises over it, so that section never covers
-         them. The title and tagline stay in the hero, under it. -->
+
     <div class="hero-front">
-        <div class="scroll-indicator" aria-hidden="true">
+        <!-- <div class="scroll-indicator" aria-hidden="true">
             <span class="scroll-indicator__dot"></span>
-        </div>
+        </div> -->
 
         <span class="hero-line hero-line--left" aria-hidden="true"></span>
         <span class="hero-line hero-line--right" aria-hidden="true"></span>
@@ -170,11 +169,123 @@
 
         <!-- The section beneath: an empty cover rising over the hero (hero-turn.js's slower cover). -->
     <section class="statement intro-only__cover">
-
-    </section>
-    <section class="statement intro-only__cover">
         <div class="content-container">
-            <h1>Work</h1>
+            <!-- <div class="scroll-indicator" aria-hidden="true">
+                <span class="scroll-indicator__dot"></span> -->
+                <div class="container"></div>
+                <div class="container statement-container">
+                    <h3 class="hero-statement">
+                        Make the complex feel 
+                        simple, the functional feel 
+                        intuitive, and the ordinary 
+                        feel exceptional.
+                    </h3>
+                    <!-- <p>
+                        For 20 years I've done that for government agencies, financial firms and software teams, often as the only designer in the room. The result is work that holds together from the first wireframe to the last line of code. 
+                    </p> -->
+                    <p>
+                        Good design is mostly invisible: clear structure, consistent components, and interfaces that behave the way people expect. 
+                        I design those systems and build them, so nothing is lost between the idea and the product. 
+                    </p>
+                </div>
+            <!-- <h1>Work</h1> -->
+        </div>
+    </section>
+    <section class="works" aria-labelledby="works-title">
+        <div class="works__inner">
+            <div class="works-head" data-works-head>
+                <div class="works-head__title">
+                    <h2 id="works-title">Selected Works</h2>
+                    <p class="works-head__years" aria-label="2026 to 2015">
+                        <span>2026</span>
+                        <span class="works-head__leader" aria-hidden="true"></span>
+                        <span>2015</span>
+                    </p>
+                </div>
+
+                <div class="works-head__controls">
+                    <!-- Placeholder categories and counts, from the reference -->
+                    <div class="works-head__filters" role="group" aria-label="Filter projects">
+                        <button type="button" class="works-pill" data-filter="all" aria-pressed="true">All <span class="works-pill__count">12</span></button>
+                        <button type="button" class="works-pill" data-filter="branding" aria-pressed="false">Branding <span class="works-pill__count">2</span></button>
+                        <button type="button" class="works-pill" data-filter="website" aria-pressed="false">Website <span class="works-pill__count">4</span></button>
+                        <button type="button" class="works-pill" data-filter="application" aria-pressed="false">Application <span class="works-pill__count">3</span></button>
+                        <button type="button" class="works-pill" data-filter="e-commerce" aria-pressed="false">E-commerce <span class="works-pill__count">2</span></button>
+                    </div>
+
+                    <button type="button" class="works-switch" role="switch" aria-checked="false" aria-label="List view">
+                        <span class="works-switch__knob" aria-hidden="true"></span>
+                        <span class="works-switch__line" aria-hidden="true"></span>
+                    </button>
+
+                    <p class="works-head__count" aria-live="polite"><span data-works-index>01</span> / <span data-works-total>12</span></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- The row: built like brandonyasin.com's home gallery, grey placeholders
+             (js/modules/works-row.js; css/works.css) -->
+        <div class="works-row" data-works-row>
+                <div class="works-row__item">
+                    <div class="works-row__wrapper">
+                        <div class="works-row__stage">
+                            <div class="works-row__name-wrap">
+                                <div class="works-row__name"><span>Project 01</span><span aria-hidden="true">Project 01</span></div>
+                            </div>
+                            <div class="works-row__picture"><div class="works-row__fill"></div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="works-row__item">
+                    <div class="works-row__wrapper">
+                        <div class="works-row__stage">
+                            <div class="works-row__name-wrap">
+                                <div class="works-row__name"><span>Project 02</span><span aria-hidden="true">Project 02</span></div>
+                            </div>
+                            <div class="works-row__picture"><div class="works-row__fill"></div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="works-row__item">
+                    <div class="works-row__wrapper">
+                        <div class="works-row__stage">
+                            <div class="works-row__name-wrap">
+                                <div class="works-row__name"><span>Project 03</span><span aria-hidden="true">Project 03</span></div>
+                            </div>
+                            <div class="works-row__picture"><div class="works-row__fill"></div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="works-row__item">
+                    <div class="works-row__wrapper">
+                        <div class="works-row__stage">
+                            <div class="works-row__name-wrap">
+                                <div class="works-row__name"><span>Project 04</span><span aria-hidden="true">Project 04</span></div>
+                            </div>
+                            <div class="works-row__picture"><div class="works-row__fill"></div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="works-row__item">
+                    <div class="works-row__wrapper">
+                        <div class="works-row__stage">
+                            <div class="works-row__name-wrap">
+                                <div class="works-row__name"><span>Project 05</span><span aria-hidden="true">Project 05</span></div>
+                            </div>
+                            <div class="works-row__picture"><div class="works-row__fill"></div></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="works-row__item">
+                    <div class="works-row__wrapper">
+                        <div class="works-row__stage">
+                            <div class="works-row__name-wrap">
+                                <div class="works-row__name"><span>Project 06</span><span aria-hidden="true">Project 06</span></div>
+                            </div>
+                            <div class="works-row__picture"><div class="works-row__fill"></div></div>
+                        </div>
+                    </div>
+                </div>
         </div>
     </section>
 </div>
@@ -184,6 +295,7 @@
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Observer.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
 
     <!-- three.js for the still (depth-still.js), as an ES module -->

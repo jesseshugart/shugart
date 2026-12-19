@@ -33,5 +33,15 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    max-width: 1440px;
+    width: 100%;
+    padding: 0;
+    margin-inline: auto;
+}
+
+section.statement {}
+
+.content-container h1 {
+    font-size: 7rem;
+    font-family: 'Aspekta';
+    letter-spacing: -2px;
 }

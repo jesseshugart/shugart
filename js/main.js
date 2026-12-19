@@ -14,6 +14,9 @@ import { init as initHeroTurn } from './modules/hero-turn.js';
 import { init as initCursor } from './modules/cursor.js';
 import { init as initScrollbar } from './modules/scrollbar.js';
 import { init as initMenuDock } from './modules/menu-dock.js';
+import { init as initHeroStatement } from './modules/hero-statement.js';
+import { init as initWorksHeader } from './modules/works-header.js';
+import { init as initWorksRow } from './modules/works-row.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initHeroIntro } from './modules/hero-intro.js';
@@ -35,10 +38,13 @@ if (document.readyState !== 'complete') window.addEventListener('load', toTop, {
 initParamTimeline(); // the effects timeline's keys are applied first in each frame
 startPageSequence(); // its Landing page tab: keys along the whole page's scroll
 initHeroDormant(); // the still she waits as: the first stretch of scroll raises her onto the video; holds the title
+initHeroStatement(); // the cover's statement, line by line (before hero-turn.js, which announces when)
 initHeroTurn(); // the video and its scroll scrub, starting where the rise ends (reads riseRange())
 initCursor();
 initScrollbar();
 initMenuDock(); // the menu docked at the bottom (replaces menu-toggle.js and nav-expand.js on this page)
+initWorksHeader(); // Selected Works: filter pills and view switch
+initWorksRow(); // Selected Works: the looping row (after brandonyasin.com)
 initNavBackdrop();
 initSoundWave();
 initHeroIntro();
