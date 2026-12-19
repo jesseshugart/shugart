@@ -24,6 +24,8 @@ CustomEase.create('unfurl', '.05,.85,.1,1'); // a more extreme settle: covers mo
 CustomEase.create('handoff', '.64,0,.12,1'); // the next project's picture leaving (camillemormal.com's page transition curve)
 CustomEase.create('dockIn', '.32,.72,0,1'); // the menu dock opening and the page receding (unanim.studio's curve)
 CustomEase.create('dockOut', '.65,0,.35,1'); // the page coming back as the menu dock closes
+CustomEase.create('h2wSlowStart', '0.9, 0, 0.58, 1'); // brandonyasin.com's home to case study: the other items going out (works-row.js)
+CustomEase.create('h2wMorph', '0.46, 0, 0.09, 1'); // and the clicked picture flying into the case study's cover
 
 /* Reduced motion
    TESTING: while false, the visitor's OS/browser reduced-motion setting is ignored

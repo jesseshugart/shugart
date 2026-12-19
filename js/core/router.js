@@ -54,6 +54,8 @@ const PAGES = {
   'national-vision': () => import('../pages/gallery-case.js'),
   'ohio-ds-test': () => import('../pages/gallery-case.js'), // an experiment: Ohio on the gallery template
   'case-template': () => import('../pages/case-template.js'), // after brandonyasin.com's case studies
+  'case-spoek': () => import('../pages/case-template.js'), // Spoek, on the case study template
+  'case-ohio': () => import('../pages/case-template.js'), // State of Ohio Design System, on the case study template
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');

@@ -11,8 +11,11 @@ section.works {
   --works-pill: rgb(16 48 60 / 0.07);      /* a pill at rest: a shade darker than the page */
   --works-pill-hover: rgb(16 48 60 / 0.13);
 
-  display: flex;                          /* a column: the header, then the row filling the rest */
-  flex-direction: column;
+  display: grid;                          /* two rows: the header, then the row filling the rest */
+  grid-template-rows: auto 1fr;           /* (a grid, not a flex column: the row's height must be */
+                                          /* known before its cards read it, for their height cap) */
+  grid-template-columns: minmax(0, 1fr);  /* one full-width column (base.css centres sections, */
+                                          /* which would shrink an auto column to its content) */
   min-height: 100vh;
   position: relative;
   z-index: 2;
@@ -191,7 +194,6 @@ section.works {
   flex-wrap: nowrap;
   align-items: flex-end;
   gap: 8px;
-  flex: 1;                                /* whatever is left of the screen below the header */
   padding: 0 8px 8px;
   overflow: hidden;
   color: #111;
@@ -250,6 +252,7 @@ section.works {
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: cover;                      /* an image fills the card, cropped to its shape */
   transform: scale(1.15);
   background: #c8c8c8;
 }
@@ -260,14 +263,29 @@ section.works {
   .works-row__item { width: 36.6%; }
 }
 
+/* From 1025 px: the site's widths. The height cap (2026-12-19, Jesse): the row is a size
+   container (100cqw its width, 100cqh its height), and the picture is 396 / 496 of the card's
+   width, but never taller than the row allows with the title (28 px: 12 px line plus 16 px gap)
+   and the hover's 8 px lift, so a card never gets cut off. On short windows it is shorter than
+   396 / 496; images fill it (object-fit: cover). */
 @media only screen and (min-width: 1025px) {
+  .works-row { container-type: size; }
   .works-row__item { width: calc(28.74% - 8px); }
+  .works-row__picture {
+    aspect-ratio: auto;
+    height: min(calc((28.74cqw - 8px) * 496 / 396), calc(100cqh - 36px));
+  }
   .works-row__name-wrap { margin-bottom: 16px; }
 }
 
 @media screen and (min-width: 1920px) {
   .works-row__item { width: calc(28.7% - 8px); }
+  .works-row__picture { height: min(calc((28.7cqw - 8px) * 496 / 396), calc(100cqh - 36px)); }
 }
+
+/* The click into a case study (works-row.js): the page layer stays hidden while the clicked
+   picture flies into the case study's cover, so the index shows until it lands. */
+.works-flight .page-layer { visibility: hidden; }
 
 /* ---------- Narrow windows ---------- */
 

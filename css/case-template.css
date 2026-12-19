@@ -74,11 +74,19 @@
   position: relative;
 }
 
+.cst__image.cst__img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+}
+
 /* The grey placeholder fills its picture as the site's img or video does (object-fit: cover). */
 .cst__fill {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover; /* when it is an image (the next case's picture), it fills its frame */
   background: var(--cst-placeholder);
 }
 
