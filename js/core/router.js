@@ -53,6 +53,7 @@ const PAGES = {
   resume: () => import('../pages/resume.js'),
   'national-vision': () => import('../pages/gallery-case.js'),
   'ohio-ds-test': () => import('../pages/gallery-case.js'), // an experiment: Ohio on the gallery template
+  'case-template': () => import('../pages/case-template.js'), // after brandonyasin.com's case studies
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');

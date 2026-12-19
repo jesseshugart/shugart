@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Case study template, Jesse Shugart</title>
+    <!-- Case study template, built like brandonyasin.com/cases/copenhagen-fashion-week
+         (css/case-template.css, js/pages/case-template.js). PLACEHOLDERS: every picture is grey and
+         every text is a stand-in of the same length; the next case goes nowhere (#) for now.
+         Opened over the index, or loaded directly. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
+    <link rel="stylesheet" href="./css/fonts.css">
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/cursor.css">
+    <link rel="stylesheet" href="./css/scrollbar.css">
+    <link rel="stylesheet" href="./css/page.css">
+    <link rel="stylesheet" href="./css/case-template.css">
+</head>
+<body>
+
+<div class="page-wrapper">
+    <div class="navbar-backdrop" aria-hidden="true"></div>
+    <header>
+        <div class="nav-element">
+            <a class="nav-text nav-portfolio" href="./index.html#menu">Back</a>
+        </div>
+        <div class="navbar-container" data-cursor="hidden">
+            <nav>
+                <div class="nav-logo">
+                    <a href="./index.html" aria-label="Jesse Shugart, home">
+                        <img src="./assets/images/logo.svg" alt="">
+                    </a>
+                </div>
+
+                <div class="menu-toggle-container">
+                    <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                </div>
+            </nav>
+        </div>
+        <div class="right-button-group">
+            <a class="resume-button nav-text nav-resume" href="./resume.html">2026 resume</a>
+            <div class="sound-toggle">
+                <svg class="sound-wave" viewBox="0 0 32 20" aria-hidden="true" focusable="false">
+                    <path d="M0 10H32"/>
+                </svg>
+            </div>
+        </div>
+    </header>
+
+    <main class="cst" data-page="case-template">
+        <div class="cst__container">
+
+            <!-- The opening screen: the title and details on the left (sticky, from 1025 px), the
+                 cover picture and the description on the right. -->
+            <section class="cst__hero">
+                <div class="cst__left">
+                    <h1 class="cst__title cst-headline">Project title here</h1>
+                    <div class="cst__content">
+                        <div class="cst__meta cst-small">
+                            <span class="cst__meta-item">Client</span>
+                            <span class="cst__meta-item">2024</span>
+                        </div>
+                        <div class="cst__cats cst-small">
+                            <div class="cst__cat"><span>Category</span></div>
+                            <div class="cst__tags">
+                                <div class="cst__tags-inner"><span class="cst__tag">Discipline, Discipline &amp; Discipline</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="cst__right">
+                    <div class="cst__image-wrapper">
+                        <div class="cst__image cst__img-wrap"><div class="cst__fill"></div></div>
+                    </div>
+                    <!-- The title and details under the picture, below 1025 px -->
+                    <div class="cst__mob">
+                        <h1 class="cst__title cst-headline">Project title here</h1>
+                        <div class="cst__content">
+                            <div class="cst__meta cst-small">
+                                <span class="cst__meta-item">Client</span>
+                                <span class="cst__meta-item">2024</span>
+                            </div>
+                            <div class="cst__cats cst-small">
+                                <div class="cst__cat"><span>Category</span></div>
+                                <div class="cst__tags">
+                                    <div class="cst__tags-inner"><span class="cst__tag">Discipline, Discipline &amp; Discipline</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="cst__desc">
+                        <p class="cst__desc-text cst-body-40">Placeholder description of the project, the work and the outcome. It runs as long as the original so the layout breaks in the same places: the direction, the hands-on execution across digital, print and spatial design, the partners involved, and every touchpoint built from the ground up for the event and the people at it.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- The gallery: 14 items, each placed by its own grid rule in the stylesheet. -->
+            <section class="cst__gallery cst-small">
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>01.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>02.</span>Caption</div>
+                </div>
+                <div class="cst__item cst__item--group cst__item--group-3">
+                    <div class="cst__group">
+                        <div class="cst__holder"><div class="cst__img-wrap"><div class="cst__fill"></div></div></div>
+                        <div class="cst__holder"><div class="cst__img-wrap"><div class="cst__fill"></div></div></div>
+                        <div class="cst__holder"><div class="cst__img-wrap"><div class="cst__fill"></div></div></div>
+                    </div>
+                    <div class="cst__item-name"><span>03.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>04.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>05.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>06.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>07.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>08.</span>Caption</div>
+                </div>
+                <div class="cst__item cst__item--group">
+                    <div class="cst__group">
+                        <div class="cst__holder"><div class="cst__img-wrap"><div class="cst__fill"></div></div></div>
+                        <div class="cst__holder"><div class="cst__img-wrap"><div class="cst__fill"></div></div></div>
+                        <div class="cst__holder"><div class="cst__img-wrap"><div class="cst__fill"></div></div></div>
+                        <div class="cst__holder"><div class="cst__img-wrap"><div class="cst__fill"></div></div></div>
+                    </div>
+                    <div class="cst__item-name"><span>09.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>10.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>11.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>12.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>13.</span>Caption</div>
+                </div>
+                <div class="cst__item">
+                    <div class="cst__img-wrap"><div class="cst__fill"></div></div>
+                    <div class="cst__item-name"><span>14.</span>Caption</div>
+                </div>
+            </section>
+
+            <!-- The next case -->
+            <section class="cst__next">
+                <a href="#" class="cst__next-link">
+                    <div class="cst__next-left">
+                        <h2 class="cst__next-title cst-headline">
+                            <div class="cst__next-line"><span>next case</span><span aria-hidden="true">next case</span></div>
+                            <div class="cst__next-name cst-headline">project</div>
+                        </h2>
+                        <div class="cst__content">
+                            <div class="cst__meta cst-small">
+                                <span class="cst__meta-item">Client</span>
+                                <span class="cst__meta-item">2024</span>
+                            </div>
+                            <div class="cst__cats cst-small">
+                                <div class="cst__cat"><span>Category</span></div>
+                                <div class="cst__tags">
+                                    <div class="cst__tags-inner"><span class="cst__tag">Discipline &amp; Discipline</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="cst__next-image">
+                        <div class="cst__next-img cst__img-wrap"><div class="cst__fill"></div></div>
+                    </div>
+                </a>
+            </section>
+
+        </div>
+    </main>
+</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+    <script type="module" src="./js/case-entry.js"></script>
+</body>
+</html>
