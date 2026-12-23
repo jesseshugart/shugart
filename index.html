@@ -12,6 +12,28 @@
         if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
         window.addEventListener('beforeunload', function () { window.scrollTo(0, 0); });
     </script>
+    <!-- Arriving on Selected Works (#menu) from a page loaded on its own (2026-12-23, Jesse: it
+         flashed): the browser keeps the last page's picture, the menu's grown Works card, on
+         screen until Selected Works is in place under it (preloader:complete, then a few frames
+         for it to draw). The styles are in css/site-head.css, .from-page; the rule that turns the
+         browser's page transitions on is repeated here, since it has to be known by the first frame. -->
+    <style>@view-transition { navigation: auto; }</style>
+    <script>
+        if (location.hash === '#menu') {
+            var root = document.documentElement;
+            root.classList.add('from-page');
+            var held = null;
+            window.addEventListener('pagereveal', function (event) { held = event.viewTransition; });
+            document.addEventListener('preloader:complete', function () {
+                var frames = 4;
+                requestAnimationFrame(function wait() {
+                    if (frames--) { requestAnimationFrame(wait); return; }
+                    if (held) held.skipTransition();
+                    root.classList.remove('from-page');
+                });
+            });
+        }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jesse Shugart: intro</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
