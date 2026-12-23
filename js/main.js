@@ -15,11 +15,9 @@ import { init as initSiteHead } from './modules/site-head.js';
 import { init as initMenuPages } from './modules/menu-pages.js';
 import { init as initCursor } from './modules/cursor.js';
 import { init as initScrollbar } from './modules/scrollbar.js';
-import { init as initMenuDock } from './modules/menu-dock.js';
 import { init as initHeroStatement } from './modules/hero-statement.js';
 import { init as initWorksHeader } from './modules/works-header.js';
 import { init as initWorksRow } from './modules/works-row.js';
-import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initHeroIntro } from './modules/hero-intro.js';
 import { init as initHeroDormant } from './modules/hero-dormant.js';
@@ -45,10 +43,8 @@ initHeroTurn(); // the video and its scroll scrub, starting where the rise ends 
 initSiteHead(); // the header riding up with the light blue section (after hero-turn.js, which lifts it)
 initCursor();
 initScrollbar();
-initMenuDock(); // the menu docked at the bottom (replaces menu-toggle.js and nav-expand.js on this page)
 initWorksHeader(); // Selected Works: filter pills and view switch
 initWorksRow(); // Selected Works: the looping row (after brandonyasin.com)
-initNavBackdrop();
 initSoundWave();
 initHeroIntro();
 initPreloader();

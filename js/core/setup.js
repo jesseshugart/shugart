@@ -22,8 +22,6 @@ CustomEase.create('hop2', 'M0,0 C0.078,0.617 0.114,0.716 0.255,0.828 0.373,0.922
 CustomEase.create('settle', '.16,1,.3,1'); // launches fast, then spends over half the time gliding into the last few percent
 CustomEase.create('unfurl', '.05,.85,.1,1'); // a more extreme settle: covers most of the distance at once, then a long, slow glide home
 CustomEase.create('handoff', '.64,0,.12,1'); // the next project's picture leaving (camillemormal.com's page transition curve)
-CustomEase.create('dockIn', '.32,.72,0,1'); // the menu dock opening and the page receding (unanim.studio's curve)
-CustomEase.create('dockOut', '.65,0,.35,1'); // the page coming back as the menu dock closes
 CustomEase.create('h2wSlowStart', '0.9, 0, 0.58, 1'); // brandonyasin.com's home to case study: the other items going out (works-row.js)
 CustomEase.create('h2wMorph', '0.46, 0, 0.09, 1'); // and the clicked picture flying into the case study's cover
 CustomEase.create('pageSpread', '0.46, 0, 0.09, 0.99'); // the archive's picture growing on a click

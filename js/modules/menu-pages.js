@@ -18,7 +18,7 @@
  * 2026-12-22).
  *
  * Changed from the site: the page showing shrinks layer by layer (each of its layers scaled around
- * the screen's middle and clipped, CSS scale, translate and clip-path, as menu-dock.js does), since
+ * the screen's middle and clipped, CSS scale, translate and clip-path, as the parked menu dock did, Build/parked/menu-dock), since
  * the index holds fixed layers that a single scaled page would trap; modules that place their
  * layers from boxes on screen hold still meanwhile (core/site.js freezeSite). A picked card is
  * the copy growing; the real page is put in under it once it covers the screen (Works from a case
@@ -104,7 +104,7 @@ function context() {
 
 /* ---- The page showing, shrunk layer by layer ---- */
 
-// A layer's transform-origin for shrinking around the screen point (x, y): see menu-dock.js
+// A layer's transform-origin for shrinking around the screen point (x, y): from the parked menu dock's
 // originFor (a translation in its `transform` is taken back out, since `scale` applies before it).
 function originFor(el, x, y) {
   const box = el.getBoundingClientRect();
@@ -115,7 +115,7 @@ function originFor(el, x, y) {
 
 // The page's own layers: each of .page-wrapper's children, walking into a section that holds a
 // ScrollTrigger pin (the pinned element is fixed to the window: shrinking around it would make it
-// jump), as menu-dock.js pageLayers.
+// jump), as the parked menu dock's pageLayers did.
 function wrapperLayers(skip = []) {
   const found = [];
   const visit = (el) => {
@@ -124,7 +124,7 @@ function wrapperLayers(skip = []) {
   };
   const wrapper = document.querySelector('.page-wrapper');
   [...(wrapper?.children ?? [])].forEach((child) => {
-    if (child.matches('script, .menu-recede, .navbar-backdrop') || skip.includes(child)) return;
+    if (child.matches('script, .navbar-backdrop') || skip.includes(child)) return;
     visit(child);
   });
   return found;
