@@ -514,7 +514,7 @@ async function arrive(card) {
   await openPage(card.entry.url, {
     handoff: ({ enter }) => {
       finish({ keepScroll: true });
-      enter();
+      enter({ titleShown: true }); // the card already showed the title: the page doesn't rise it again
     },
   });
   if (state !== 'closed') finish();

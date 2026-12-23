@@ -21,7 +21,8 @@
  * or the window); while the layer is open it is also ScrollTrigger's default scroller.
  *
  * A page's mount also gets `entered`, a promise that resolves when its entrance should play: at
- * once, or when a transition says so (its leave() calls `enter()`).
+ * once, or when a transition says so (its leave() calls `enter()`). It resolves with whatever
+ * enter() is given: the menu passes { titleShown: true }, its card having shown the title already.
  *
  * A page's mount may return { unmount, leave } instead of just its unmount: leave() plays its
  * content out (a promise) and is handed to a transition's back() as `exit`.

@@ -4,6 +4,8 @@
  *
  * - Opening: the title's lines rise from masks (1.1 s, power2.out, 0.2 s apart), then the line's
  *   (0.1 s apart, from 0.5 s before the title ends). leave() plays it backward at 2.5x.
+ *   Opened from the menu, whose card already shows the title, the title is simply there and only
+ *   the line rises, at once (2026-12-23, Jesse).
  * - Below 1025 px: once the pictures scroll up to the line's bottom, its lines drop out of view
  *   (1.1 s, power2.inOut, 0.05 s apart, from the last), and come back scrolling up.
  * - From 1025 px, the row: the wheel moves it twice its distance, a drag one to one, a release
@@ -225,14 +227,17 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
   }
 
   // ---- The opening ----
-  function open() {
+  function open(titleShown) {
     gsap.set([title, desc], { autoAlpha: 1 });
-    const titleSplit = SplitText.create(title, { type: 'lines', mask: 'lines' });
-    const descSplit = SplitText.create(desc, { type: 'lines', mask: 'lines' });
-    splits.push(titleSplit, descSplit);
     opening = gsap.timeline({ onComplete: dropOnScroll });
-    opening.from(titleSplit.lines, { yPercent: 100, duration: RISE_TIME, ease: RISE_EASE, stagger: TITLE_STAGGER });
-    opening.from(descSplit.lines, { yPercent: 100, duration: RISE_TIME, ease: RISE_EASE, stagger: DESC_STAGGER }, `>-${DESC_OVERLAP}`);
+    if (!titleShown) {
+      const titleSplit = SplitText.create(title, { type: 'lines', mask: 'lines' });
+      splits.push(titleSplit);
+      opening.from(titleSplit.lines, { yPercent: 100, duration: RISE_TIME, ease: RISE_EASE, stagger: TITLE_STAGGER });
+    }
+    const descSplit = SplitText.create(desc, { type: 'lines', mask: 'lines' });
+    splits.push(descSplit);
+    opening.from(descSplit.lines, { yPercent: 100, duration: RISE_TIME, ease: RISE_EASE, stagger: DESC_STAGGER }, titleShown ? 0 : `>-${DESC_OVERLAP}`);
 
     // Below 1025 px: the line's lines drop away once the pictures reach its bottom.
     function dropOnScroll() {
@@ -264,9 +269,13 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
   mm.add(DESKTOP, () => row());
 
   const fonts = document.fonts?.ready ?? Promise.resolve();
-  Promise.all([entered, fonts]).then(() => {
+  entered.then(async (how) => {
     if (gone) return;
-    open();
+    const titleShown = Boolean(how?.titleShown);
+    if (titleShown) gsap.set(title, { autoAlpha: 1 }); // at once, as the card goes
+    await fonts;
+    if (gone) return;
+    open(titleShown);
     ScrollTrigger.refresh();
   });
 
