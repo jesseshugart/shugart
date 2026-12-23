@@ -16,6 +16,21 @@ section.statement {
    background: #e7f6fb;
 }
 
+/* hero-turn.js lifts this section ahead of its place while it rises, which opens a gap above the
+   next section; this strip of its background fills it. The next section (z-index 2, later in the
+   page) paints over the strip wherever it is, so it only shows in the gap. Only when a section
+   follows, so it never adds scroll at the end of a page. */
+section.statement:has(+ section)::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 1px); /* 1 px over the section, so no hairline where its edge lands between pixels */
+  left: 0;
+  right: 0;
+  height: 100vh;
+  background: inherit;
+  pointer-events: none;
+}
+
 .statement__line {
   display: block;
 }
@@ -50,7 +65,7 @@ section.about__jesse {
 }
 
 .intro-only__cover {
-  min-height: 100vh;
+  min-height: calc(80vh + 100px); /* 100 px added (Jesse, 2026-12-22) */
 }
 
 h2 {

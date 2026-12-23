@@ -14,11 +14,21 @@
  * the other items shrink to 0.7 around 50% 40% (0.864 on phones) while their pictures zoom to
  * 1.4 (1.3), their pictures close from the bottom up and their names drop, starting 0, 0.33,
  * 0.56 s, then 0.23 s apart (at most 1.07 s), all ending at 1.27 s (ease 0.9, 0, 0.58, 1); the
- * clicked item's name drops over the same 1.27 s. A copy of its picture, lifted over the page,
+ * clicked item's name drops over the same 1.27 s, and the section's header (.works__inner) fades
+ * out over it too, while the section's background changes to the case page's (2026-12-22, Jesse;
+ * neither is on the site). A copy of its picture, lifted over the page,
  * then flies into the case study's cover (.cst__image; 1.26 s, ease 0.46, 0, 0.09, 1), its image
  * settling to the cover image's scale. Then the case study shows and the copy goes. Here the
  * case study opens in the page layer over the index (core/router.js, a hand-off), hidden until
  * the copy lands; the row is put back as it was under it, for the way back (plain Back).
+ *
+ * The way back (2026-12-21, Jesse: the way in reversed): Back, or the browser's Back, with a case
+ * study open over the index. The item of the case study showing (which may be a later one, opened
+ * by next case) is brought to the middle of the row if it isn't wholly on screen; the case study
+ * goes at once; a copy of the item's picture flies from the cover back into the item (the flight
+ * reversed), then the other items come back (their going out reversed). A case study loaded on
+ * its own goes back to index.html#menu: once the preloader is done the page is put on the gallery
+ * section and the #menu taken off the address.
  *
  * Not ported: the site's page-load intro and its videos.
  * One addition the site doesn't need: while the wheel moves the row, the row is marked
@@ -28,8 +38,9 @@
  * wheel with the pointer outside the row.
  */
 
-import { gsap, Observer } from '../core/setup.js';
+import { gsap, Observer, ScrollTrigger, lenis } from '../core/setup.js';
 import { openPage, prefetch } from '../core/router.js';
+import { whenPreloaded } from '../core/utils.js';
 
 // The site's values
 const EASE = 0.06;              // how far the row moves toward its target each frame
@@ -325,29 +336,16 @@ export function init() {
 
   // The click into a case study (see the header)
   let flying = false;
-  function open(item, url) {
-    flying = true;
-    hovered = null;
-    const phone = window.matchMedia(PHONE).matches;
-    const picture = item.querySelector('.works-row__picture');
+  const section = row.closest('section');
+  const header = section?.querySelector('.works__inner');
+
+  // The other items going out and the item's name dropping, on one timeline (the way in plays
+  // it, the way back plays it reversed). With bg, the section's background also changes to bg
+  // (the way back; on the way in the colour is only known once the page arrives, see open()).
+  function goingOut(item, phone, bg) {
     const name = item.querySelector('.works-row__name');
     const others = items.filter((el) => el !== item);
-    const from = picture.getBoundingClientRect();
-
-    // The copy of its picture, lifted over the page; the picture itself hidden
-    const copy = picture.cloneNode(true);
-    gsap.set(copy, {
-      position: 'fixed', top: from.top, left: from.left, width: from.width, height: from.height,
-      zIndex: 100, margin: 0,
-    });
-    document.body.appendChild(copy);
-    gsap.set(picture, { visibility: 'hidden' });
-    row.style.pointerEvents = 'none';
-    document.documentElement.classList.add('works-flight'); // keeps the page layer hidden (works.css)
-
-    // The clicked item settles; the others go out; its name drops
-    gsap.to(item, { y: 0, duration: OUT_TIME, ease: OUT_EASE, overwrite: 'auto' });
-    const out = gsap.timeline();
+    const out = gsap.timeline({ paused: true });
     others.forEach((el, i) => {
       const pic = el.querySelector('.works-row__picture');
       const image = el.querySelector('.works-row__picture > *');
@@ -367,41 +365,157 @@ export function init() {
       gsap.killTweensOf(name);
       out.to(name, { yPercent: 100, duration: OUT_TIME, ease: OUT_EASE, overwrite: 'auto' }, 0);
     }
-    const outDone = new Promise((resolve) => out.call(resolve, null, OUT_TIME));
+    // The section's header (title, years, filters, switch) fades out with them
+    if (header) {
+      gsap.killTweensOf(header);
+      out.to(header, { opacity: 0, duration: OUT_TIME, ease: OUT_EASE, overwrite: 'auto' }, 0);
+    }
+    if (bg && section) {
+      gsap.killTweensOf(section);
+      out.fromTo(section, { backgroundColor: getComputedStyle(section).backgroundColor },
+        { backgroundColor: bg, duration: OUT_TIME, ease: OUT_EASE }, 0);
+    }
+    return out;
+  }
 
-    // Puts the row back as it was, under the case study, for the way back
-    const restore = () => {
-      out.kill();
-      gsap.set(items, { scale: 1, y: 0 });
-      items.forEach((el) => {
-        const pic = el.querySelector('.works-row__picture');
-        gsap.set(pic, { clearProps: 'clipPath,visibility' });
-        gsap.set(el.querySelectorAll('.works-row__picture > *, .works-row__name'), { clearProps: 'transform' });
-      });
-      row.style.pointerEvents = '';
-      flying = false;
-    };
+  // The flight of the copy from the item's picture into the cover
+  function flightTo(copy, cover) {
+    const to = cover.getBoundingClientRect();
+    const coverImage = cover.querySelector('img, .cst__fill');
+    const flight = gsap.timeline({ paused: true });
+    flight.to(copy, { top: to.top, left: to.left, width: to.width, height: to.height, duration: FLIGHT_TIME, ease: FLIGHT_EASE }, 0);
+    const copyImage = copy.querySelector('img, .works-row__fill');
+    if (copyImage) {
+      const scale = coverImage ? gsap.getProperty(coverImage, 'scale') : 1;
+      flight.to(copyImage, { scale, y: 0, duration: FLIGHT_TIME, ease: FLIGHT_EASE }, 0);
+    }
+    return flight;
+  }
+
+  // A copy of the item's picture, lifted over the page where the picture is
+  function liftCopy(picture) {
+    const from = picture.getBoundingClientRect();
+    const copy = picture.cloneNode(true);
+    gsap.set(copy, {
+      position: 'fixed', top: from.top, left: from.left, width: from.width, height: from.height,
+      zIndex: 100, margin: 0,
+    });
+    document.body.appendChild(copy);
+    return copy;
+  }
+
+  // Puts the row back as it was
+  function restore(out) {
+    out?.kill();
+    gsap.set(items, { scale: 1, y: 0 });
+    items.forEach((el) => {
+      const pic = el.querySelector('.works-row__picture');
+      gsap.set(pic, { clearProps: 'clipPath,visibility' });
+      gsap.set(el.querySelectorAll('.works-row__picture > *, .works-row__name'), { clearProps: 'transform' });
+    });
+    if (header) gsap.set(header, { clearProps: 'opacity' });
+    if (section) { gsap.killTweensOf(section); gsap.set(section, { clearProps: 'backgroundColor' }); }
+    row.style.pointerEvents = '';
+    flying = false;
+  }
+
+  // The item linking to a page (by its address, without hash or query)
+  const pathOf = (url) => new URL(url, location.href).pathname;
+  const itemFor = (url) => items.find((el) => el.tagName === 'A' && el.href && pathOf(el.href) === pathOf(url));
+
+  // Moves the row at once so the item is in its middle, if it isn't wholly on screen
+  function bringIntoView(item) {
+    const i = items.indexOf(item);
+    const left = padLeft + wrap(i * step - current);
+    if (left >= 0 && left + itemW <= rowW) return;
+    current = target = i * step - ((rowW - itemW) / 2 - padLeft);
+    last = current;
+    place('jump');
+  }
+
+  // The way back (see the header)
+  async function back({ main, layer, url }) {
+    const item = itemFor(url);
+    const cover = main?.querySelector('.cst__image');
+    const picture = item?.querySelector('.works-row__picture');
+    if (!item || !cover || !picture) return;
+    flying = true;
+    hovered = null;
+    row.style.pointerEvents = 'none';
+    bringIntoView(item);
+    gsap.killTweensOf([item, picture.firstElementChild].filter(Boolean));
+    gsap.set(item, { y: 0 });
+    gsap.set(picture.firstElementChild, { y: 0 });
+
+    // The items as they were when the flight began: the others gone, the item's name down
+    const out = goingOut(item, window.matchMedia(PHONE).matches, main && getComputedStyle(main).backgroundColor);
+    out.progress(1);
+
+    // The copy, at the cover; the case study gone, the item's own picture hidden
+    const copy = liftCopy(picture);
+    const flight = flightTo(copy, cover);
+    flight.progress(1);
+    layer.style.visibility = 'hidden';
+    gsap.set(picture, { visibility: 'hidden' });
+
+    await flight.reverse();
+    gsap.set(picture, { clearProps: 'visibility' });
+    copy.remove();
+    await out.reverse();
+    restore(out);
+  }
+
+  function open(item, url) {
+    const ownBg = section && getComputedStyle(section).backgroundColor;
+    flying = true;
+    hovered = null;
+    const phone = window.matchMedia(PHONE).matches;
+    const picture = item.querySelector('.works-row__picture');
+
+    // The copy of its picture, lifted over the page; the picture itself hidden
+    const copy = liftCopy(picture);
+    gsap.set(picture, { visibility: 'hidden' });
+    row.style.pointerEvents = 'none';
+    document.documentElement.classList.add('works-flight'); // keeps the page layer hidden (works.css)
+
+    // The clicked item settles; the others go out; its name drops
+    gsap.to(item, { y: 0, duration: OUT_TIME, ease: OUT_EASE, overwrite: 'auto' });
+    const out = goingOut(item, phone);
+    const outDone = new Promise((resolve) => out.call(resolve, null, OUT_TIME));
+    out.play();
 
     openPage(url, {
+      back,
       handoff: async ({ main }) => {
+        // The section's background changes to the case page's, on the same timeline from 0, so it
+        // keeps in step with the header however late the page arrives
+        if (section) {
+          out.fromTo(section, { backgroundColor: ownBg },
+            { backgroundColor: getComputedStyle(main).backgroundColor, duration: OUT_TIME, ease: OUT_EASE }, 0);
+        }
         await outDone;
         const cover = main.querySelector('.cst__image');
-        const coverImage = cover?.querySelector('img, .cst__fill');
-        if (cover) {
-          const to = cover.getBoundingClientRect();
-          const flight = gsap.timeline();
-          flight.to(copy, { top: to.top, left: to.left, width: to.width, height: to.height, duration: FLIGHT_TIME, ease: FLIGHT_EASE }, 0);
-          const copyImage = copy.querySelector('img, .works-row__fill');
-          if (copyImage) {
-            const scale = coverImage ? gsap.getProperty(coverImage, 'scale') : 1;
-            flight.to(copyImage, { scale, y: 0, duration: FLIGHT_TIME, ease: FLIGHT_EASE }, 0);
-          }
-          await flight;
-        }
+        if (cover) await flightTo(copy, cover).play();
         document.documentElement.classList.remove('works-flight');
         copy.remove();
-        restore();
+        restore(out); // the row put back under the case study, for the way back
       },
+    });
+  }
+
+  // From a case study loaded on its own (index.html#menu): onto the gallery once the preloader
+  // is done, the #menu taken off the address so a reload starts at the top
+  if (location.hash === '#menu') {
+    whenPreloaded().then(() => {
+      const section = row.closest('section') || row;
+      ScrollTrigger.refresh();
+      const y = section.getBoundingClientRect().top + window.scrollY;
+      // Lenis's own measure of the page can still predate the pins (arriving with no preloader,
+      // it caps the scroll short of the section): measured again first
+      lenis?.resize();
+      if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
+      else window.scrollTo(0, y);
+      history.replaceState(history.state, '', location.pathname + location.search);
     });
   }
 

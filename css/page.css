@@ -21,6 +21,8 @@
 /* Announces the page's title to screen readers after each change. */
 .router-announcer {
   position: absolute;
+  top: 0; /* at the page's top: left where it falls, below the page, it added 1 px of scroll */
+  left: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;

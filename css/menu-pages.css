@@ -1,0 +1,124 @@
+/* ==========================================================================
+   The menu (js/modules/menu-pages.js; 2026-12-22, Jesse; after brandonyasin.com's menu)
+   The page showing shrinks into a card on the backdrop and the site's other pages come in as
+   cards beside it. The cards are the overlay's; the page showing is shrunk by the script.
+   ========================================================================== */
+
+:root {
+  --menu-backdrop: rgb(117 113 95); /* close to the site's paper texture, plain */
+}
+
+/* While it is open the window's own background is the backdrop: wherever the page's layers no
+   longer reach (around the cards) it shows. */
+html.menu-on body {
+  background: var(--menu-backdrop);
+}
+
+/* (the page wrapper's own background, the index's light blue, is drawn by .menu-back instead) */
+html.menu-on .page-wrapper {
+  background: transparent;
+}
+
+/* The page's colour behind its layers, shrunk with them: gaps between them inside the card
+   show the page, not the backdrop */
+.menu-back {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* The menu dock's blended twin copies the dock's box on screen each frame (nav-backdrop.js),
+   which the shrink would size twice */
+html.menu-on .navbar-backdrop {
+  visibility: hidden;
+}
+
+.menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;              /* above the page layer (40), the header (45) and the dock (60) */
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.menu-overlay.is-active {
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.menu-overlay:focus,
+.menu-overlay:focus-visible {
+  outline: none;
+}
+
+.menu-cards {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* A card: a whole window's page, shrunk and cut by the script (--cut: the share of its width
+   left showing, from the left) */
+.menu-card {
+  --cut: 100%;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  cursor: pointer;
+  pointer-events: auto;
+  clip-path: polygon(0 0, var(--cut) 0, var(--cut) 100%, 0 100%);
+  will-change: transform;
+}
+
+.menu-card:focus-visible {
+  outline: none;
+}
+
+.menu-card:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--cut);
+  border: 4px solid #111;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.menu-card__page {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--card-bg, #f8f6f2);
+  pointer-events: none;
+}
+
+.menu-card__page * {
+  pointer-events: none;
+}
+
+/* The header copied into each card: at its top, as on that page */
+.menu-card .site-head {
+  position: absolute;
+  transform: none !important;
+  z-index: 3;
+}
+
+/* A card's name (held still). Aspekta 300 on every menu name (Jesse, 2026-12-22), the archive's
+   and about's titles in their cards included */
+.menu-mask {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-titles);
+  font-weight: 300;
+}
+
+.menu-rise {
+  display: block;
+}

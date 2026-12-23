@@ -1,0 +1,198 @@
+/* ==========================================================================
+   Archive (archive.html, js/pages/archive.js)
+   Built like brandonyasin.com/archive: every size, gap, column and breakpoint is the site's
+   (its 1rem is 10px, written here in px). Breakpoints: 768, 1025, 1438.
+   Changed from the site: Jesse's font (Aspekta, --font-titles) in place of Neue Haas Unica Pro
+   and Helvetica Now; grey placeholders for every picture and video.
+   ========================================================================== */
+
+.arc {
+  --arc-main: #111;
+  --arc-bg: #f8f6f2;
+  --arc-placeholder: #c8c8c8;
+
+  position: relative;
+  z-index: 2;
+  min-height: 100vh;
+  color: var(--arc-main);
+  background-color: var(--arc-bg);
+  /* The site's header sits in the page's flow (40, 56, 84 px tall); this site's header is fixed,
+     so the same space is kept here. */
+  padding-top: 40px;
+}
+
+@media (min-width: 768px) { .arc { padding-top: 56px; } }
+@media (min-width: 1025px) { .arc { padding-top: 84px; } }
+
+.arc .arc__container {
+  display: block;
+  position: relative;
+  width: calc(100% - 16px);
+  margin: 0 auto;
+}
+
+@media (min-width: 768px) { .arc .arc__container { width: calc(100% - 32px); } }
+
+/* From 1025 px the page is one screen: the row of pictures sits at its bottom. */
+@media (min-width: 1025px) {
+  .arc .arc__container {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: calc(100vh - 84px);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   The title and the line
+   -------------------------------------------------------------------------- */
+
+.arc .arc__header {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 60px 0 0;
+  z-index: 1;
+}
+
+.arc .arc__header > * { grid-column: span 6 / span 6; }
+
+@media (max-width: 1024px) {
+  .arc .arc__header { position: sticky; top: 40px; }
+}
+
+@media (min-width: 768px) {
+  .arc .arc__header { align-items: last baseline; padding-top: 44px; top: 56px; }
+}
+
+@media (min-width: 1025px) {
+  .arc .arc__header {
+    grid-template-columns: repeat(14, 1fr);
+    padding-top: 46px;
+    position: absolute;
+    top: 0;
+  }
+  .arc .arc__header > * { grid-column: span 14 / span 14; }
+}
+
+/* Hidden until the script splits them into lines */
+.arc .arc__title,
+.arc .arc__desc {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.arc .arc__title {
+  grid-column: span 5 / span 5;
+  margin: 0;
+  font: 300 54px/1.24 var(--font-titles);
+  letter-spacing: -0.04em;
+}
+
+.arc .arc__title > div:not(:first-child) { margin-top: -16px; }
+
+@media (min-width: 768px) { .arc .arc__title { font-size: 48px; } }
+@media (min-width: 1025px) {
+  .arc .arc__title { grid-column: span 8 / span 8; font-size: 90px; }
+  .arc .arc__title > div:not(:first-child) { margin-top: -32px; }
+}
+@media (min-width: 1438px) {
+  .arc .arc__title { font-size: 6.26vw; }
+  .arc .arc__title > div:not(:first-child) { margin-top: -2.23vw; }
+}
+
+.arc .arc__desc {
+  grid-column: span 3 / span 3;
+  max-width: 172px;
+  font: 400 12px/1 var(--font-titles);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+@media (max-width: 1024px) {
+  .arc .arc__desc { margin-top: 30px; line-height: 1.19; }
+}
+
+@media (min-width: 1025px) {
+  .arc .arc__desc { grid-column: 9 / span 3; }
+  .arc .arc__desc > div:nth-child(2) { margin-top: 2px; }
+}
+
+@media (max-width: 767px) {
+  .arc .arc__desc > div:nth-child(2) { margin-top: -1.8px; }
+}
+
+/* --------------------------------------------------------------------------
+   The pictures
+   -------------------------------------------------------------------------- */
+
+.arc .arc__gallery {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-gap: 8px;
+  padding: 0;
+  z-index: 2;
+}
+
+@media (max-width: 1024px) {
+  .arc .arc__gallery > * { grid-column: span 6 / span 6; }
+  .arc .arc__motion { grid-column: 4 / span 3; }
+  .arc .arc__item:first-child .arc__wrap { aspect-ratio: 295 / 370; }
+  .arc .arc__item:first-child .arc__ph { height: 100%; aspect-ratio: auto; }
+}
+
+@media (max-width: 767px) {
+  .arc .arc__motion { grid-column: 3 / span 4; }
+}
+
+@media (min-width: 1025px) {
+  .arc .arc__gallery { padding-top: 200px; padding-bottom: 16px; }
+}
+
+@media (min-width: 1438px) {
+  .arc .arc__gallery { padding-top: 13.91vw; }
+}
+
+.arc .arc__track {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 100px;
+  padding-bottom: 90px;
+  will-change: transform;
+}
+
+@media (min-width: 768px) { .arc .arc__track { gap: 22px; } }
+
+.arc .arc__item {
+  flex-shrink: 0;
+  transform-origin: 50%;
+}
+
+/* A placeholder stands where the site's img or video is: full width in the column, 270 px tall
+   in the row (its width from its shape). */
+.arc .arc__ph {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--ar);
+  background-color: var(--arc-placeholder);
+  pointer-events: none;
+}
+
+@media (min-width: 1025px) {
+  .arc .arc__track {
+    flex-flow: row;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 0;
+  }
+  .arc .arc__item { cursor: pointer; }
+  .arc .arc__ph { width: auto; height: 270px; }
+}
+
+@media (min-width: 1438px) {
+  .arc .arc__ph { height: 18.78vw; }
+}

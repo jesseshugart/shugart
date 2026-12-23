@@ -46,7 +46,7 @@ export const params = {
   // cover's slower speed, so it hides until the cover is nearly there). Played, not scrubbed; it fades
   // back out if the cover drops below that point again. Off: the content always shows.
   coverTextOn: true,
-  coverTextAt: 0.66, // share of the cover's rise (0 the hero's bottom edge, 1 the window's top)
+  coverTextAt: 0.4, // share of the cover's rise (0 the hero's bottom edge, 1 the window's top)
   coverTextTime: 0.8, // seconds the fade takes
   coverTextEase: 'power2.out',
 
@@ -246,6 +246,7 @@ export function init() {
   };
   const gl = createVideoCanvas(container, video);
   gsap.ticker.add(() => {
+    if (site.frozen) return; // the menu has shrunk the page: the last frame stays
     place();
     gl?.draw(container.getBoundingClientRect());
     const from = Number(params.turnFrom) || 0;
@@ -336,7 +337,7 @@ function coverAndParallax(hero) {
   readCover();
 
   gsap.ticker.add(() => {
-    if (measuring) return;
+    if (measuring || site.frozen) return;
     const y = window.scrollY;
     const t = timing();
 

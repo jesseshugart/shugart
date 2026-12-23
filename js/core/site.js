@@ -8,7 +8,13 @@
 // `shifting`: the page's scroll was just moved by code in one frame to continue a loop (the project
 // gallery's strip), not by the reader: modules that react to the scroll's direction or to
 // crossings ignore that scroll event.
-export const site = { paused: false, shifting: false };
+// `frozen`: the menu (menu-pages.js) has shrunk the page into a card; modules that place their
+// layers each frame from boxes on screen (which the shrink changes) hold still until it closes.
+export const site = { paused: false, shifting: false, frozen: false };
+
+export function freezeSite(on) {
+  site.frozen = on;
+}
 
 export function pauseSite(on) {
   if (on === site.paused) return;

@@ -11,6 +11,8 @@ import { lenis } from './core/setup.js';
 import { init as initParamTimeline } from './modules/param-timeline.js';
 import { startPageSequence } from './modules/hero-video.js';
 import { init as initHeroTurn } from './modules/hero-turn.js';
+import { init as initSiteHead } from './modules/site-head.js';
+import { init as initMenuPages } from './modules/menu-pages.js';
 import { init as initCursor } from './modules/cursor.js';
 import { init as initScrollbar } from './modules/scrollbar.js';
 import { init as initMenuDock } from './modules/menu-dock.js';
@@ -40,6 +42,7 @@ startPageSequence(); // its Landing page tab: keys along the whole page's scroll
 initHeroDormant(); // the still she waits as: the first stretch of scroll raises her onto the video; holds the title
 initHeroStatement(); // the cover's statement, line by line (before hero-turn.js, which announces when)
 initHeroTurn(); // the video and its scroll scrub, starting where the rise ends (reads riseRange())
+initSiteHead(); // the header riding up with the light blue section (after hero-turn.js, which lifts it)
 initCursor();
 initScrollbar();
 initMenuDock(); // the menu docked at the bottom (replaces menu-toggle.js and nav-expand.js on this page)
@@ -50,7 +53,9 @@ initSoundWave();
 initHeroIntro();
 initPreloader();
 initRouter(); // case study links open over the index (PAGE-TRANSITION-BRIEF.md)
+initMenuPages(); // the header's Menu: the pages as cards (after the router, which it asks where it is)
 
 /* Local-only tuning panel (gitignored). Where the file doesn't exist, the failed
    import is ignored; errors thrown inside the panel itself still surface. */
-import('./modules/hero-debug.js').then(({ init }) => init(), () => {});
+// Hidden (2026-12-22, Jesse); uncomment to bring the panel back.
+// import('./modules/hero-debug.js').then(({ init }) => init(), () => {});

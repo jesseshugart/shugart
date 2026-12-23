@@ -6,13 +6,15 @@
     <title>Case study template, Jesse Shugart</title>
     <!-- Case study template, built like brandonyasin.com/cases/copenhagen-fashion-week
          (css/case-template.css, js/pages/case-template.js). PLACEHOLDERS: every picture is grey and
-         every text is a stand-in of the same length; the next case goes nowhere (#) for now.
+         every text is a stand-in of the same length. Its next case is State of Ohio Design System (case-ohio.html).
          Opened over the index, or loaded directly. -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
     <link rel="stylesheet" href="./css/fonts.css">
     <link rel="stylesheet" href="./css/token.css">
     <link rel="stylesheet" href="./css/base.css">
     <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/site-head.css">
+    <link rel="stylesheet" href="./css/menu-pages.css">
     <link rel="stylesheet" href="./css/cursor.css">
     <link rel="stylesheet" href="./css/scrollbar.css">
     <link rel="stylesheet" href="./css/page.css">
@@ -22,37 +24,18 @@
 
 <div class="page-wrapper">
     <div class="navbar-backdrop" aria-hidden="true"></div>
-    <header>
-        <div class="nav-element">
-            <a class="nav-text nav-portfolio" href="./index.html#menu">Back</a>
+    <!-- The site header (2026-12-22, Jesse): at the window's top. The logo goes back to Selected
+         Works; the name (an about page), Menu and Contact are # for now. -->
+    <div class="site-head site-head--pinned" data-site-head>
+        <a class="site-head__logo" href="./index.html#menu" aria-label="Back to Selected Works">
+            <svg viewBox="0 0 287.43 272.9" aria-hidden="true" focusable="false"><path d="M26.74,0C11.97,0,0,11.97,0,26.74v93.77c0,10.2,5.8,19.51,14.96,24l128.76,63.17v-70L.18,65.17h287.25V0H26.74Z"/><path d="M272.89,128.59l-128.76-63.17v72.09l142.03,70.22H0v65.17h260.69c14.77,0,26.74-11.97,26.74-26.74v-93.57c0-10.2-5.39-19.51-14.54-24Z"/></svg>
+        </a>
+        <a class="site-head__name" href="#"><span>Jesse</span><span>Shugart</span></a>
+        <div class="site-head__links">
+            <a class="site-head__menu" href="#">Menu</a>
+            <a class="site-head__contact" href="#">Contact</a>
         </div>
-        <div class="navbar-container" data-cursor="hidden">
-            <nav>
-                <div class="nav-logo">
-                    <a href="./index.html" aria-label="Jesse Shugart, home">
-                        <img src="./assets/images/logo.svg" alt="">
-                    </a>
-                </div>
-
-                <div class="menu-toggle-container">
-                    <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false">
-                        <span></span>
-                        <span></span>
-                        <span></span>
-                        <span></span>
-                    </button>
-                </div>
-            </nav>
-        </div>
-        <div class="right-button-group">
-            <a class="resume-button nav-text nav-resume" href="./resume.html">2026 resume</a>
-            <div class="sound-toggle">
-                <svg class="sound-wave" viewBox="0 0 32 20" aria-hidden="true" focusable="false">
-                    <path d="M0 10H32"/>
-                </svg>
-            </div>
-        </div>
-    </header>
+    </div>
 
     <main class="cst" data-page="case-template">
         <div class="cst__container">
@@ -61,10 +44,10 @@
                  cover picture and the description on the right. -->
             <section class="cst__hero">
                 <div class="cst__left">
-                    <h1 class="cst__title cst-headline">Project title here</h1>
+                    <h1 class="cst__title cst-headline">Spoek</h1>
                     <div class="cst__content">
                         <div class="cst__meta cst-small">
-                            <span class="cst__meta-item">Client</span>
+                            <span class="cst__meta-item">Perspective Design Group</span>
                             <span class="cst__meta-item">2024</span>
                         </div>
                         <div class="cst__cats cst-small">
@@ -78,7 +61,7 @@
 
                 <div class="cst__right">
                     <div class="cst__image-wrapper">
-                        <div class="cst__image cst__img-wrap"><div class="cst__fill"></div></div>
+                        <div class="cst__image cst__img-wrap"><img src="/assets/images/projects/cover/spoek-cover-img2.png" alt=""></div>
                     </div>
                     <!-- The title and details under the picture, below 1025 px -->
                     <div class="cst__mob">
@@ -173,11 +156,11 @@
 
             <!-- The next case -->
             <section class="cst__next">
-                <a href="#" class="cst__next-link">
+                <a href="./case-ohio.html" class="cst__next-link">
                     <div class="cst__next-left">
                         <h2 class="cst__next-title cst-headline">
                             <div class="cst__next-line"><span>next case</span><span aria-hidden="true">next case</span></div>
-                            <div class="cst__next-name cst-headline">project</div>
+                            <div class="cst__next-name cst-headline">state of ohio design system</div>
                         </h2>
                         <div class="cst__content">
                             <div class="cst__meta cst-small">
@@ -193,7 +176,7 @@
                         </div>
                     </div>
                     <div class="cst__next-image">
-                        <div class="cst__next-img cst__img-wrap"><div class="cst__fill"></div></div>
+                        <div class="cst__next-img cst__img-wrap"><img class="cst__fill" src="./assets/images/projects/cover/ds-cover-img.png" alt=""></div>
                     </div>
                 </a>
             </section>

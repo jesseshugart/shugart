@@ -24,6 +24,16 @@
  *   scale. Then the new page shows at its top; from 1025 px its title and details are already in
  *   place, so they skip their rise.
  *
+ * - Picture rows (case-template-2.html, after the site's Mall of the Emirates page): from 1025 px
+ *   the section stays on screen while the scroll slides each row to the left until its last
+ *   picture reaches the right edge (scrubbed; each row speeds up over the first 12.3% and slows
+ *   down over the last 12.3%, the site's curve). The scroll runs from the section's top less its
+ *   sticky top and 7% of the section's extra height to its bottom, the same either side. On
+ *   mouse devices the rows also dip a quarter of that 7% and back at the start and rise and back
+ *   at the end. Below 1025 px they swipe sideways (CSS only).
+ * - A page can set its own gallery timing on its <main>: data-longer-items and data-late-items,
+ *   item numbers separated by commas (empty for none). Without them, Copenhagen's: 1 and 5, 12.
+ *
  * Runs over the index (core/router.js) or loaded directly: mount(main, { scroller, entered })
  * returns its unmount. Added for this site: it waits for the fonts before splitting lines.
  */
@@ -37,8 +47,8 @@ const DESKTOP = '(min-width: 1025px)';
 
 const PICTURE_TIME = 1.3; // a gallery picture's opening
 const FIRST_LONGER = 1.5; // the first picture's opening, times PICTURE_TIME
-const LONGER_ITEMS = [1];
-const LATE_ITEMS = [5, 12]; // items that start LATE later
+const LONGER_ITEMS = [1]; // unless the page's <main> has data-longer-items
+const LATE_ITEMS = [5, 12]; // items that start LATE later, unless it has data-late-items
 const LATE = 0.15;
 const GROUP_STAGGER = 0.15; // between a group's pictures
 const NAME_AT = 0.7; // the caption, after the item's start
@@ -56,6 +66,26 @@ const IMAGE_DROP = 4;
 const CLICK_TIME = 1.2;
 
 const isDesktop = () => window.matchMedia(DESKTOP).matches;
+
+// Item numbers from a data attribute ('4' or '5, 12'; empty for none), else the defaults
+function itemList(value, defaults) {
+  if (value === undefined) return defaults;
+  return value.split(',').map((n) => parseInt(n, 10)).filter((n) => n > 0);
+}
+
+// Picture rows (the site's values)
+const ROWS_K = 0.07; // share of the section's extra height taken off each end of the scroll
+const ROWS_ACCEL = 1.14; // the rows' top speed, against an even slide
+const ROWS_RAMP = (2 * ROWS_K) / ROWS_ACCEL; // share of the scroll spent speeding up (and slowing down)
+const ROWS_SLOW_FROM = 1 - ROWS_RAMP;
+// Even acceleration, steady speed, even deceleration
+const rowsEase = (p) => {
+  if (p < ROWS_RAMP) return (ROWS_ACCEL * p * p) / (2 * ROWS_RAMP);
+  if (p > ROWS_SLOW_FROM) return 1 - (ROWS_ACCEL * (1 - p) * (1 - p)) / (2 * ROWS_RAMP);
+  return ROWS_ACCEL * (p - ROWS_RAMP / 2);
+};
+// Mouse devices only: a hover and no touch
+const rowsHover = () => window.matchMedia('(hover: hover)').matches && !window.matchMedia('(any-pointer: coarse)').matches;
 
 // The click into the next case (the site's values)
 const FLIGHT_EASE = 'h2wMorph';  // the site's workSingleFlight: the same curve
@@ -106,10 +136,12 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
   // Gallery: each picture opens by clip-path, then its caption rises.
   function gallery() {
     const desktop = isDesktop();
+    const longer = itemList(main.dataset.longerItems, LONGER_ITEMS);
+    const late = itemList(main.dataset.lateItems, LATE_ITEMS);
     main.querySelectorAll('.cst__item').forEach((item, i) => {
       const n = i + 1;
-      const delay = LATE_ITEMS.includes(n) ? LATE : 0;
-      const time = LONGER_ITEMS.includes(n) ? PICTURE_TIME * FIRST_LONGER : PICTURE_TIME;
+      const delay = late.includes(n) ? LATE : 0;
+      const time = longer.includes(n) ? PICTURE_TIME * FIRST_LONGER : PICTURE_TIME;
       const pictures = item.querySelectorAll('.cst__img-wrap');
       const name = item.querySelector('.cst__item-name');
 
@@ -126,6 +158,58 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
         tl.to(p, { clipPath: OPEN, duration: time, ease: EASE }, delay + j * GROUP_STAGGER);
       });
       tl.to(s.lines, { yPercent: 0, duration: NAME_TIME, ease: EASE, stagger: 0.05 }, delay + NAME_AT);
+    });
+  }
+
+  // Picture rows: from 1025 px the scroll slides each row sideways (see the header).
+  let rowsMedia = null;
+  function rows() {
+    const section = main.querySelector('.cst__rows');
+    if (!section) return;
+    const sticky = section.querySelector('.cst__rows-sticky');
+    const rowEls = section.querySelectorAll('.cst__rows-row');
+    rowsMedia = gsap.matchMedia();
+    rowsMedia.add(DESKTOP, () => {
+      const top = () => parseFloat(getComputedStyle(sticky).top) || 0;
+      const inset = () => ROWS_K * (section.offsetHeight - sticky.offsetHeight);
+      const trigger = () => ({
+        trigger: section,
+        scroller,
+        start: () => `top top+=${top() + inset()}`,
+        end: () => `bottom bottom+=${top() - inset()}`,
+        scrub: true,
+        invalidateOnRefresh: true,
+      });
+      rowEls.forEach((row) => {
+        gsap.to(row, {
+          // Until the row's last picture reaches the row's right edge
+          x: () => {
+            const last = row.lastElementChild;
+            if (!last) return 0;
+            const box = row.getBoundingClientRect();
+            const right = last.getBoundingClientRect().right - box.left;
+            return Math.min(0, box.width - right);
+          },
+          ease: rowsEase,
+          scrollTrigger: trigger(),
+        });
+      });
+      if (rowsHover()) {
+        const dip = () => inset() / 4;
+        const half = ROWS_RAMP / 2;
+        gsap.timeline({ defaults: { force3D: true }, scrollTrigger: trigger() })
+          .to(sticky, { y: dip, ease: (p) => p * p, duration: half }, 0)
+          .to(sticky, { y: 0, ease: (p) => 1 - (1 - p) * (1 - p), duration: half }, half)
+          .to(sticky, { y: () => -dip(), ease: (p) => p * p, duration: half }, ROWS_SLOW_FROM)
+          .to(sticky, { y: 0, ease: (p) => 1 - (1 - p) * (1 - p), duration: half }, ROWS_SLOW_FROM + half);
+      }
+    });
+    // Measure again as each picture loads
+    section.querySelectorAll('img').forEach((img) => {
+      if (img.complete) return;
+      const refresh = () => ScrollTrigger.refresh();
+      img.addEventListener('load', refresh, { once: true });
+      listeners.push([img, 'load', refresh]);
     });
   }
 
@@ -357,6 +441,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     if (gone) return;
     ctx = gsap.context(() => {
       description();
+      rows();
       gallery();
       hero();
       next();
@@ -367,6 +452,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
   return () => {
     gone = true;
     for (const [el, type, fn] of listeners) el.removeEventListener(type, fn);
+    rowsMedia?.revert();
     ctx?.revert();
     splits.forEach((s) => s.revert());
   };

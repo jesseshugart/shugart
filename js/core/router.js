@@ -54,8 +54,15 @@ const PAGES = {
   'national-vision': () => import('../pages/gallery-case.js'),
   'ohio-ds-test': () => import('../pages/gallery-case.js'), // an experiment: Ohio on the gallery template
   'case-template': () => import('../pages/case-template.js'), // after brandonyasin.com's case studies
+  'case-template-2': () => import('../pages/case-template.js'), // after brandonyasin.com's Mall of the Emirates page
   'case-spoek': () => import('../pages/case-template.js'), // Spoek, on the case study template
   'case-ohio': () => import('../pages/case-template.js'), // State of Ohio Design System, on the case study template
+  'case-xstreamsoft': () => import('../pages/case-template.js'), // xStreamSoft, on the case study template
+  'case-pdg': () => import('../pages/case-template.js'), // Perspective Design Group, on the case study template
+  'case-yanmar': () => import('../pages/case-template.js'), // Yanmar, on the case study template
+  'case-ohid': () => import('../pages/case-template.js'), // OHID, on the case study template
+  archive: () => import('../pages/archive.js'), // after brandonyasin.com/archive
+  about: () => import('../pages/about.js'), // a placeholder about page (the menu's third card)
 };
 
 const pageOf = (doc) => doc.querySelector('main[data-page]');
@@ -80,11 +87,10 @@ let baseTitle = document.title;
 let navigation = 0; // the latest request; an older one that resolves later is dropped
 let transition = null; // { accepts(link), leave(), back() }, from setTransition
 
-/* The header's Portfolio reads "Back" while a case study shows (2026-11-30, Jesse); it still takes
-   you to the menu. Case study pages carry "Back" in their own markup. */
+/* While a case study shows, html has .in-page (2026-12-22, Jesse): the site header (css/site-head.css)
+   sits at the top, above the page layer; its logo goes back to Selected Works. */
 function labelPortfolio(inPage) {
-  const link = document.querySelector('.nav-portfolio');
-  if (link) link.textContent = inPage ? 'Back' : 'Portfolio';
+  document.documentElement.classList.toggle('in-page', inPage);
 }
 let busy = false; // a transition is playing
 let missedPop = false; // Back or Forward pressed while it played
@@ -121,6 +127,22 @@ function fetchPage(url) {
 // Starts fetching a page before it's clicked (the project menu's hover calls this).
 export function prefetch(url) {
   if (url) fetchPage(url);
+}
+
+// A page's <main data-page> (in its fetched document: import or clone it before use), title and
+// stylesheets, with the stylesheets added to this document; null if it can't be had. The menu
+// (menu-pages.js) draws its cards from it.
+export async function loadPage(url) {
+  const page = await fetchPage(url);
+  if (!page) return null;
+  await addStyles(page.styles);
+  return page;
+}
+
+// Where the router stands: whether pages open over the index here, whether one is open, and the
+// address of the page showing.
+export function routeState() {
+  return { home: Boolean(home), layer: Boolean(layer), url: current?.url ?? location.href };
 }
 
 // Adds the stylesheets a page needs that this document doesn't have yet, and waits for them.
@@ -166,7 +188,7 @@ function focusPage(main) {
 }
 
 // The layer over the index: the index stops scrolling and drawing, and is made inert (all but
-// the header, which stays the site's shell over the layer).
+// the site header, which stays the site's shell over the layer).
 function openLayer({ hidden = false } = {}) {
   const element = document.createElement('div');
   element.className = 'page-layer';
@@ -177,7 +199,8 @@ function openLayer({ hidden = false } = {}) {
   document.body.appendChild(element);
 
   const wrapper = document.querySelector('.page-wrapper');
-  const inert = [...(wrapper?.children ?? [])].filter((el) => el.tagName !== 'HEADER' && !el.inert);
+  const inert = [...(wrapper?.children ?? [])]
+    .filter((el) => el.tagName !== 'HEADER' && !el.classList.contains('site-head') && !el.inert);
   inert.forEach((el) => { el.inert = true; });
 
   lenis?.stop();
@@ -288,17 +311,24 @@ function takeMissedPop() {
 // place of a registered transition's; it gets { main, layer, exit, link, url } (url: the page
 // showing then, which may be a later one, opened by Next project inside the layer).
 export function openPage(url, { handoff = null, back = null } = {}) {
-  if (busy) return;
-  open(new URL(url, location.href).href, { handoff, back });
+  if (busy) return Promise.resolve();
+  return open(new URL(url, location.href).href, { handoff, back });
+}
+
+// Closes the page open over the index from code. `plain`: at once, without the layer's way back
+// (the menu's Works card has already covered the screen with Selected Works).
+export function closePage({ plain = false } = {}) {
+  if (busy || !layer) return Promise.resolve();
+  return close({ plain });
 }
 
 // Back to the index under the layer.
-async function close({ push = true, link = null } = {}) {
+async function close({ push = true, link = null, plain = false } = {}) {
   navigation++;
   if (!layer) return;
   if (push) history.pushState({ route: 'home' }, '', home);
   document.title = baseTitle;
-  const back = layer.back ?? (layer.animated ? transition?.back : null);
+  const back = plain ? null : (layer.back ?? (layer.animated ? transition?.back : null));
   if (back && current) {
     busy = true;
     layer.scroller.lenis?.stop();

@@ -12,7 +12,8 @@ import { init as initNavExpand } from './modules/nav-expand.js';
 import { init as initNavBackdrop } from './modules/nav-backdrop.js';
 import { init as initSoundWave } from './modules/sound-wave.js';
 import { init as initRouter } from './core/router.js';
-import { init as initPageExit } from './modules/page-exit-direct.js';
+import { init as initSiteHead } from './modules/site-head.js';
+import { init as initMenuPages } from './modules/menu-pages.js';
 
 initCursor();
 initScrollbar();
@@ -21,4 +22,5 @@ initNavExpand();
 initNavBackdrop();
 initSoundWave();
 initRouter();
-initPageExit(); // Portfolio plays the transition here too, then loads the index onto the menu
+initSiteHead(); // the site header's links still to come (#) do nothing
+initMenuPages(); // the header's Menu: the pages as cards

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About, Jesse Shugart</title>
+    <!-- About (2026-12-22, Jesse): a PLACEHOLDER until the real page, so the menu (js/modules/menu-pages.js)
+         has its third card. Laid out like brandonyasin.com/about's first screen: the title at the top
+         left, a grey portrait at the bottom left (css/about.css, js/pages/about.js).
+         Opened over the index, or loaded directly. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
+    <link rel="stylesheet" href="./css/fonts.css">
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/site-head.css">
+    <link rel="stylesheet" href="./css/menu-pages.css">
+    <link rel="stylesheet" href="./css/cursor.css">
+    <link rel="stylesheet" href="./css/scrollbar.css">
+    <link rel="stylesheet" href="./css/page.css">
+    <link rel="stylesheet" href="./css/about.css">
+</head>
+<body>
+
+<div class="page-wrapper">
+    <div class="navbar-backdrop" aria-hidden="true"></div>
+    <!-- The site header: at the window's top. The logo goes back to Selected Works; the name (this
+         page, later), Menu (js/modules/menu-pages.js) and Contact (# for now). -->
+    <div class="site-head site-head--pinned" data-site-head>
+        <a class="site-head__logo" href="./index.html#menu" aria-label="Back to Selected Works">
+            <svg viewBox="0 0 287.43 272.9" aria-hidden="true" focusable="false"><path d="M26.74,0C11.97,0,0,11.97,0,26.74v93.77c0,10.2,5.8,19.51,14.96,24l128.76,63.17v-70L.18,65.17h287.25V0H26.74Z"/><path d="M272.89,128.59l-128.76-63.17v72.09l142.03,70.22H0v65.17h260.69c14.77,0,26.74-11.97,26.74-26.74v-93.57c0-10.2-5.39-19.51-14.54-24Z"/></svg>
+        </a>
+        <a class="site-head__name" href="#"><span>Jesse</span><span>Shugart</span></a>
+        <div class="site-head__links">
+            <a class="site-head__menu" href="#">Menu</a>
+            <a class="site-head__contact" href="#">Contact</a>
+        </div>
+    </div>
+
+    <main class="abt" data-page="about">
+        <section class="abt__container">
+            <h1 class="abt__title">about</h1>
+            <!-- PLACEHOLDER: the portrait -->
+            <div class="abt__portrait" aria-hidden="true"></div>
+        </section>
+    </main>
+</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+    <script type="module" src="./js/case-entry.js"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+/* ==========================================================================
+   About (about.html, js/pages/about.js): a PLACEHOLDER page (2026-12-22, Jesse) for the menu's
+   third card. Laid out like brandonyasin.com/about's first screen, on the archive's measures
+   (css/archive.css): the title where the archive's is, a grey portrait at the bottom left, three
+   of the 14 columns wide.
+   ========================================================================== */
+
+.abt {
+  --abt-main: #111;
+  --abt-bg: #f8f6f2;
+  --abt-placeholder: #c8c8c8;
+
+  position: relative;
+  z-index: 2;
+  min-height: 100vh;
+  color: var(--abt-main);
+  background-color: var(--abt-bg);
+  padding-top: 40px;
+}
+
+@media (min-width: 768px) { .abt { padding-top: 56px; } }
+@media (min-width: 1025px) { .abt { padding-top: 84px; } }
+
+.abt .abt__container {
+  display: block;
+  position: relative;
+  width: calc(100% - 16px);
+  height: calc(100vh - 40px);
+  margin: 0 auto;
+}
+
+@media (min-width: 768px) { .abt .abt__container { width: calc(100% - 32px); height: calc(100vh - 56px); } }
+@media (min-width: 1025px) { .abt .abt__container { height: calc(100vh - 84px); } }
+
+/* The title: the archive's (size, place) */
+.abt .abt__title {
+  margin: 0;
+  padding-top: 60px;
+  font: 300 54px/1.24 var(--font-titles);
+  letter-spacing: -0.04em;
+}
+
+@media (min-width: 768px) { .abt .abt__title { font-size: 48px; padding-top: 44px; } }
+@media (min-width: 1025px) { .abt .abt__title { font-size: 90px; padding-top: 46px; } }
+@media (min-width: 1438px) { .abt .abt__title { font-size: 6.26vw; } }
+
+/* The portrait: 3 of 14 columns (8 px gaps), 4:5, 16 px above the window's bottom */
+.abt .abt__portrait {
+  position: absolute;
+  left: 0;
+  bottom: 16px;
+  width: calc((100% - 13 * 8px) / 14 * 3 + 2 * 8px);
+  aspect-ratio: 4 / 5;
+  background-color: var(--abt-placeholder);
+}
+
+@media (max-width: 1024px) {
+  .abt .abt__portrait { width: calc((100% - 5 * 8px) / 6 * 3 + 2 * 8px); }
+}

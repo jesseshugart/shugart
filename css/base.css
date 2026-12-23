@@ -216,3 +216,25 @@ section{
 }
 
 /* The statement scene's styles are in statement.css. */
+
+
+/* ////////////////////////////
+  IMG OBJ UTILITIES
+/////////////////////////////*/
+
+.obj_fit_none {
+  object-fit: none !important;
+}
+.obj_pos_center {
+  object-position: center !important;
+}
+.obj_pos_top {
+  object-position: top !important;
+}
+.obj_pos_bottom {
+  object-position: bottom !important;
+}
+.obj_pos_left {
+  object-position: left !important;
+}
+

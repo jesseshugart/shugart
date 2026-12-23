@@ -72,6 +72,24 @@ export function init() {
   const useMark = variant === 'mark';
   preloader.querySelector(useMark ? '.preloader__logo--halves' : '.preloader__logo--mark').remove();
 
+  // Arriving on #menu (the way back to Selected Works from a page loaded on its own: the logo, or
+  // the menu's Works card; 2026-12-22, Jesse): no intro. The panel takes Selected Works's colour,
+  // its logo and bar hidden, until the page has loaded and works-row.js has put it on Selected
+  // Works (on preloader:complete); then it goes at once.
+  if (location.hash === '#menu') {
+    const works = document.querySelector('section.works');
+    if (works) preloader.style.background = getComputedStyle(works).backgroundColor;
+    preloader.querySelectorAll('.preloader__logo, .preloader__bar').forEach((el) => { el.style.visibility = 'hidden'; });
+    const loaded = document.readyState === 'complete'
+      ? Promise.resolve()
+      : new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+    Promise.all([loaded, document.fonts.ready]).then(() => {
+      announce(preloader);
+      requestAnimationFrame(() => requestAnimationFrame(() => preloader.remove()));
+    });
+    return;
+  }
+
   const load = trackLoad();
 
   if (reducedMotion) {

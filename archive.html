@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Archive, Jesse Shugart</title>
+    <!-- Archive, built like brandonyasin.com/archive (css/archive.css, js/pages/archive.js).
+         PLACEHOLDERS: every picture is grey, in the shape of the site's own picture at that place.
+         Opened over the index, or loaded directly. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.css">
+    <link rel="stylesheet" href="./css/fonts.css">
+    <link rel="stylesheet" href="./css/token.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/nav.css">
+    <link rel="stylesheet" href="./css/cursor.css">
+    <link rel="stylesheet" href="./css/scrollbar.css">
+    <link rel="stylesheet" href="./css/page.css">
+    <link rel="stylesheet" href="./css/archive.css">
+</head>
+<body>
+
+<div class="page-wrapper">
+    <div class="navbar-backdrop" aria-hidden="true"></div>
+    <header>
+        <div class="nav-element">
+            <a class="nav-text nav-portfolio" href="./index.html#menu">Back</a>
+        </div>
+    </header>
+
+    <main class="arc" data-page="archive">
+        <section class="arc__container">
+
+            <!-- The title and the line: at the top of the screen from 1025 px; below it, held in place
+                 while the pictures scroll. -->
+            <div class="arc__header">
+                <h1 class="arc__title">archive</h1>
+                <div class="arc__desc">
+                    a curated selection<br> of work &amp; explorations <br><br> 2015—2026
+                </div>
+            </div>
+
+            <!-- The pictures: a row at the bottom of the screen from 1025 px (wheel or drag to move it,
+                 click a picture to grow it); below it, a column. Each placeholder has the shape of the
+                 site's picture at that place (--ar). -->
+            <div class="arc__gallery">
+                <div class="arc__motion">
+                    <div class="arc__track">
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 864 / 1080"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 1080 / 1350"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 1296 / 1620"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 2000 / 1332"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 1110 / 1620"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 740 / 1080"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 864 / 1080"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 1200 / 1500"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 864 / 1080"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 864 / 1080"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 924 / 1352"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 1344 / 1080"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 864 / 1080"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 720 / 900"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 2628 / 1620"></div></div></div>
+                        <div class="arc__item"><div class="arc__wrap"><div class="arc__ph" style="--ar: 2826 / 1620"></div></div></div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/Observer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+    <script type="module" src="./js/case-entry.js"></script>
+</body>
+</html>

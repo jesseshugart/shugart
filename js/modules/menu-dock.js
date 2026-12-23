@@ -68,6 +68,7 @@ const PAGE_SKIP = [
   '.navbar-container',
   '.navbar-backdrop',
   'header',
+  '.site-head',
   'script',
   '.hero-dormant',
   '.hero-title-layer',

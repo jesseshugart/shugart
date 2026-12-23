@@ -9,8 +9,8 @@
 .cst {
   --cst-main: #111;
   --cst-bg: #f8f6f2;
+  /* --cst-bg: #a39f9a; */
   --cst-placeholder: #c8c8c8;
-
   position: relative;
   z-index: 2;
   min-height: 100vh;
@@ -81,6 +81,7 @@
     object-position: center;
 }
 
+
 /* The grey placeholder fills its picture as the site's img or video does (object-fit: cover). */
 .cst__fill {
   display: block;
@@ -88,6 +89,14 @@
   height: 100%;
   object-fit: cover; /* when it is an image (the next case's picture), it fills its frame */
   background: var(--cst-placeholder);
+}
+
+/* A gallery picture fills its frame, as the placeholder does. */
+.cst__img-wrap img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* --------------------------------------------------------------------------
@@ -218,6 +227,80 @@
 .cst .cst__desc-text + .cst__desc-text { margin-top: 1em; }
 
 /* --------------------------------------------------------------------------
+   Picture rows (case-template-2.html; the site's Mall of the Emirates page)
+   From 1025 px the section is 250% of the screen tall and its contents stay on screen while
+   js/pages/case-template.js slides each row sideways; below it the rows swipe sideways, the
+   shorter row trailing so both reach their end together (where the browser supports
+   scroll-driven animations).
+   -------------------------------------------------------------------------- */
+
+.cst .cst__rows { display: block; position: relative; margin-top: 75px; } /* block: base.css centres sections with flex */
+@media (min-width: 1025px) { .cst .cst__rows { height: 250vh; margin-top: 230px; } }
+@media (min-width: 1438px) { .cst .cst__rows { margin-top: 15.99vw; } }
+
+.cst .cst__rows-sticky { display: flex; flex-direction: column-reverse; gap: 16px; }
+@media (min-width: 1025px) {
+  .cst .cst__rows-sticky {
+    flex-direction: column;
+    justify-content: center;
+    height: 100vh;
+    position: sticky;
+    top: calc(10.55vh - 36px);
+  }
+}
+
+.cst .cst__rows-holder {
+  --rows-tile-h: 199px;
+  --rows-gap: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  margin-inline: -8px;
+  overflow-x: scroll;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 8px;
+  scrollbar-width: none;
+}
+.cst .cst__rows-holder::-webkit-scrollbar { display: none; }
+@media (min-width: 768px) {
+  .cst .cst__rows-holder { --rows-tile-h: 284px; gap: 8px; margin-inline: -16px; scroll-padding-inline: 16px; }
+}
+
+.cst .cst__rows-row { display: flex; flex-shrink: 0; gap: 4px; width: max-content; padding-inline: 8px; }
+@media (min-width: 768px) { .cst .cst__rows-row { gap: var(--rows-gap); padding-inline: 16px; } }
+
+@media (min-width: 1025px) {
+  .cst .cst__rows-holder { align-items: stretch; margin-inline: 0; overflow-x: visible; scroll-snap-type: none; }
+  .cst .cst__rows-row { width: auto; padding-inline: 0; will-change: transform; }
+}
+
+@supports (animation-timeline: scroll()) {
+  .cst .cst__rows-row--trail { animation: 1ms linear both cst-rows-trail; animation-timeline: scroll(inline); }
+  .cst .cst__rows-row--trail .cst__rows-img { scroll-snap-align: none; }
+  @media (min-width: 1025px) { .cst .cst__rows-row--trail { animation: none; } }
+}
+@keyframes cst-rows-trail {
+  to { translate: calc(var(--rows-short) * (var(--rows-tile-h) * 97 / 146 + var(--rows-gap))); }
+}
+
+.cst .cst__rows-name { display: flex; align-items: center; overflow: hidden; }
+.cst .cst__rows-name span { margin-right: 12px; }
+@media (min-width: 1025px) { .cst .cst__rows-name span { margin-right: 24px; } }
+
+.cst .cst__rows-img { flex-shrink: 0; width: 26vw; aspect-ratio: 194 / 292; scroll-snap-align: start; }
+@media (min-width: 768px) { .cst .cst__rows-img { width: auto; height: var(--rows-tile-h); } }
+@media (min-width: 1025px) { .cst .cst__rows-img { height: 100%; max-height: 39.45vh; } }
+.cst .cst__rows-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* From 1025 px a row picture is as tall as its file (the site's are 388 x 584), up to 39.45vh.
+   A grey placeholder has no size of its own, so it takes that height and its width from it. */
+@media (min-width: 1025px) {
+  .cst .cst__rows-img > .cst__fill { width: auto; height: min(584px, 39.45vh); aspect-ratio: 194 / 292; }
+}
+
+
+/* --------------------------------------------------------------------------
    Gallery
    -------------------------------------------------------------------------- */
 
@@ -346,6 +429,19 @@
 .cst .cst__item:nth-child(13) > .cst__img-wrap { aspect-ratio: 793 / 1188; }
 .cst .cst__item:nth-child(14) > .cst__img-wrap { aspect-ratio: 1620 / 1080; }
 
+/* case-template-2.html (.cst--rows): the site's Mall of the Emirates layout, four items in place
+   of Copenhagen's, and its pictures' shapes (from its files: 2004 x 1148 and 2812 x 1876). */
+.cst.cst--rows .cst__item:nth-child(-n+3) { aspect-ratio: 1002 / 564; grid-column: span 6 / span 6; }
+.cst.cst--rows .cst__item:nth-child(4) { aspect-ratio: 1406 / 791; grid-column: span 6 / span 6; }
+@media (min-width: 1025px) {
+  .cst.cst--rows .cst__item:nth-child(1) { grid-column: 3 / span 10; }
+  .cst.cst--rows .cst__item:nth-child(2) { grid-column: span 10 / span 10; }
+  .cst.cst--rows .cst__item:nth-child(3) { grid-column: 5 / span 10; }
+  .cst.cst--rows .cst__item:nth-child(4) { grid-column: span 14 / span 14; }
+}
+.cst.cst--rows .cst__item:nth-child(-n+3) > .cst__img-wrap { aspect-ratio: 2004 / 1148; }
+.cst.cst--rows .cst__item:nth-child(4) > .cst__img-wrap { aspect-ratio: 2812 / 1876; }
+
 .cst .cst__item-name {
   display: flex;
   align-items: center;
@@ -432,3 +528,9 @@
   }
 }
 @media (min-width: 1438px) { .cst .cst__next .cst__content { padding-top: 2.5vw; } }
+
+
+
+.cst .cst__item:nth-child(1) > .cst__img-wrap.img-lrg { 
+  aspect-ratio: 2804 / 1928; 
+}

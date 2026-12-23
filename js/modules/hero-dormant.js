@@ -264,7 +264,7 @@ export function init() {
   // Each frame: the rise from the scroll, her place, the crop and the cursor's effect. Past the
   // landing the still fades over `fadeScroll` px of scroll as the turn begins, and stops drawing.
   const tick = () => {
-    if (site.paused) return;
+    if (site.paused || site.frozen) return;
     const now = performance.now();
     const y = scrollNow();
     p = Math.min(Math.max(y / range(), 0), 1);
