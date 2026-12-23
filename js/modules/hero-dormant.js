@@ -179,7 +179,7 @@ export function init() {
   const hero = document.querySelector('.landing-container');
   const picture = document.querySelector('.intro-video-container');
   const cover = document.querySelector('.statement'); // the section that rises over the hero
-  const skip = !params.dormantOn || !hero || !picture || window.location.hash === '#menu';
+  const skip = !params.dormantOn || !hero || !picture;
   if (skip) {
     whenPreloaded().then(() => {
       dormant.woken = true;
