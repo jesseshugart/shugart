@@ -6,6 +6,7 @@
 
 :root {
   --menu-backdrop: rgb(117 113 95); /* close to the site's paper texture, plain */
+  --menu-backdrop: rgb(179 184 189);
 }
 
 /* While it is open the window's own background is the backdrop: wherever the page's layers no
