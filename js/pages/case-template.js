@@ -319,12 +319,13 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     const desktop = isDesktop();
 
     // This page held still: a copy of it over the screen, where it is scrolled to, while the
-    // router replaces it with the next page underneath.
+    // router replaces it with the next page underneath. Over the page layer (40), under the
+    // site header (45), which stays in view.
     const scrolled = scroller === window ? window.scrollY : scroller.scrollTop;
     const still = document.createElement('div');
     still.setAttribute('aria-hidden', 'true');
     still.inert = true;
-    Object.assign(still.style, { position: 'fixed', inset: '0', overflow: 'hidden', zIndex: '45', pointerEvents: 'none' });
+    Object.assign(still.style, { position: 'fixed', inset: '0', overflow: 'hidden', zIndex: '44', pointerEvents: 'none' });
     const old = main.cloneNode(true);
     old.removeAttribute('data-page');
     Object.assign(old.style, { position: 'absolute', top: `${-scrolled}px`, left: '0', width: '100%' });
