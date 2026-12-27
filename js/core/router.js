@@ -140,10 +140,10 @@ export async function loadPage(url) {
   return page;
 }
 
-// Where the router stands: whether pages open over the index here, whether one is open, and the
-// address of the page showing.
+// Where the router stands: whether pages open over the index here, whether one is open, whether it
+// came with its own way back (the works row's), and the address of the page showing.
 export function routeState() {
-  return { home: Boolean(home), layer: Boolean(layer), url: current?.url ?? location.href };
+  return { home: Boolean(home), layer: Boolean(layer), back: Boolean(layer?.back), url: current?.url ?? location.href };
 }
 
 // Adds the stylesheets a page needs that this document doesn't have yet, and waits for them.

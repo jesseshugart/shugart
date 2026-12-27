@@ -27,7 +27,8 @@
  * The header's logo (2026-12-22, Jesse; the site's logo transition): from any page but the index
  * itself, the same shrink and grow with only the Works card, which comes in from the left, holds
  * beside the page showing, and grows into Selected Works (backToWorks). The browser's Back keeps
- * the works row's own way back.
+ * the works row's own way back, and so does the logo on a case page opened from the row while it is
+ * at its top (2026-12-26, Jesse).
  */
 
 import { gsap, lenis, activeScroller } from '../core/setup.js';
@@ -421,6 +422,16 @@ async function backToWorks() {
   timeline.to(card.el, { xPercent: 0, scale: 1, '--cut': '100%', duration: DURATION, ease: EASE }, grow);
 }
 
+// Whether the works row's own way back fits: a case page opened from the row, at its top (its cover,
+// which flies back into the row, in view), with its item in the row
+function rowWayBack() {
+  const { layer, back: ownBack, url } = routeState();
+  if (state !== 'closed' || !layer || !ownBack) return false;
+  if (document.querySelector('.page-layer').scrollTop > 1) return false;
+  const path = new URL(url, location.href).pathname;
+  return [...document.querySelectorAll('[data-works-row] a[href]')].some((a) => a.pathname === path);
+}
+
 /* ---- Closing ---- */
 
 function close() {
@@ -553,6 +564,7 @@ export function init() {
     const logo = event.target.closest?.('[data-site-head] .site-head__logo');
     if (!logo || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (context().current === 'works') return;
+    if (rowWayBack()) return; // the router takes the click and plays it, as the browser's Back does
     event.preventDefault();
     backToWorks();
   }, true);
