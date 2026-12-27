@@ -225,11 +225,22 @@ section{
 .obj_fit_none {
   object-fit: none !important;
 }
+.obj_fit_contain {
+  object-fit: contain !important;
+}
+.obj_fit_cover {
+  object-fit: cover !important;
+}
+
+
 .obj_pos_center {
   object-position: center !important;
 }
 .obj_pos_top {
   object-position: top !important;
+}
+.obj_pos_right {
+  object-position: right !important;
 }
 .obj_pos_bottom {
   object-position: bottom !important;
