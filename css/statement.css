@@ -13,7 +13,7 @@ section.statement {
    align-items: center;
    position: relative;
    z-index: 2;
-   background: #e7f6fb;
+   background: #ecedf3;
 }
 
 /* hero-turn.js lifts this section ahead of its place while it rises, which opens a gap above the

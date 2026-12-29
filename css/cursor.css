@@ -51,7 +51,7 @@ html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) :is(input
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
-  mix-blend-mode: exclusion;
+  /* mix-blend-mode: exclusion; */
   will-change: transform, opacity;
   transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), height 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -62,7 +62,7 @@ html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) :is(input
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #fff;
+  background: #0f0f0f;
 }
 
 .cursor-circle__label {
@@ -95,6 +95,12 @@ html.has-cursor-circle :is([data-cursor="hidden"], [data-hero-ignore]) :is(input
 
 .cursor-circle[data-mode="scroll"] .cursor-circle__label {
   opacity: 1;
+}
+
+/* Over a link in the header (cursor.js sets this mode): 80% smaller than the 50px circle. */
+.cursor-circle[data-mode="link"] {
+  width: 10px;
+  height: 10px;
 }
 
 /* Touch: while the menu breathes and the pointer is on her face (hero-glitch.js fires

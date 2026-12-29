@@ -11,7 +11,8 @@
  *   1025 px it starts 75% down the screen; below it, 85% down and at twice the speed.
  * - Next case: "next case" and the name's lines rise and the picture opens, 85% down the screen;
  *   from 1025 px, hovering lifts the picture 8 px and moves its image 4 px down (0.6 s); a click
- *   settles both (1.2 s power2.inOut).
+ *   settles both (1.2 s power2.inOut). Its picture is not in the page's markup: it is the gallery
+ *   picture of the case the link points to, read from the works row in index.html (galleryPicture).
  * - The click into the next case (2026-12-19, Jesse; the site's "work to work" transition, its
  *   values unchanged, ease 0.46, 0, 0.09, 1 unless named): this page is held still as it is (a
  *   copy of it over the screen) while the next page opens under it, hidden. The opening screen
@@ -21,7 +22,8 @@
  *   1.38 s); the details fly to its details (0.89 s, from 1.61 s). Below 1025 px "next case" and
  *   the name's lines slide up out of view instead (1.2 s, 0.06 s apart, from 0). The picture
  *   flies into the new page's cover (1.3 s, from 1.2 s), its image settling to the cover image's
- *   scale. Then the new page shows at its top; from 1025 px its title and details are already in
+ *   scale. With it, the background changes to the new page's colour (2026-12-28, Jesse; not the
+ *   site's). Then the new page shows at its top; from 1025 px its title and details are already in
  *   place, so they skip their rise.
  *
  * - Picture rows (case-template-2.html, after the site's Mall of the Emirates page): from 1025 px
@@ -34,12 +36,16 @@
  * - A page can set its own gallery timing on its <main>: data-longer-items and data-late-items,
  *   item numbers separated by commas (empty for none). Without them, Copenhagen's: 1 and 5, 12.
  *
+ * - Videos (2026-12-28, Jesse): every video on the page plays only while part of it is on screen,
+ *   and pauses where it is once it is off (playOnScreen).
+ *
  * Runs over the index (core/router.js) or loaded directly: mount(main, { scroller, entered })
  * returns its unmount. Added for this site: it waits for the fonts before splitting lines.
  */
 
 import { gsap, ScrollTrigger, SplitText } from '../core/setup.js';
 import { openPage, prefetch } from '../core/router.js';
+import { headColour } from '../modules/site-head.js';
 
 const DURATION = 1;
 const EASE = 'power2.out';
@@ -96,6 +102,8 @@ const LABEL_TIME = 1.2;
 const LINES_STAGGER = 0.06;      // s: below 1025 px, between "next case" and the name's lines
 const PICTURE_AT = 1.2;          // s: the picture's flight
 const PICTURE_FLIGHT = 1.3;
+const COLOUR_AT = 1.2;           // s: the background's change to the next page's colour, with the picture
+const COLOUR_TIME = 1.3;
 const NAME_AT_FLIGHT = 1.38;     // s: the name's flight (from 1025 px)
 const NAME_FLIGHT = 1.18;
 const DETAILS_AT = 1.61;         // s: the details' flight (from 1025 px)
@@ -104,6 +112,27 @@ const DETAILS_FLIGHT = 0.89;
 // Set by the click into the next case, read by the next page's mount: its title and details
 // are already in place, so they skip their rise.
 let arriving = false;
+
+// The next case's picture: the one its item has in the gallery (index.html, [data-works-row]),
+// found by the link's address. A case page opened over the index reads the row on the page; one
+// loaded on its own fetches index.html for it. Null while that item has no picture.
+let gallery = null;
+async function galleryPicture(href) {
+  gallery ??= document.querySelector('[data-works-row]')
+    ?? fetch('./index.html')
+      .then((response) => response.text())
+      .then((html) => new DOMParser().parseFromString(html, 'text/html').querySelector('[data-works-row]'));
+  const row = await gallery;
+  const path = new URL(href, location.href).pathname;
+  const item = [...row.querySelectorAll('a[href]')]
+    .find((a) => new URL(a.getAttribute('href'), location.href).pathname === path);
+  const picture = item?.querySelector('img.works-row__fill, video.works-row__fill');
+  if (!picture) return null;
+  const copy = picture.cloneNode(true);
+  copy.classList.replace('works-row__fill', 'cst__fill');
+  copy.removeAttribute('style');
+  return copy;
+}
 
 export function mount(main, { scroller = window, entered = Promise.resolve() } = {}) {
   const splits = [];
@@ -259,6 +288,31 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     }
   }
 
+  // Videos: each plays while any part of it is on screen and pauses off it.
+  const onScreen = new IntersectionObserver((entries) => {
+    entries.forEach(({ target, isIntersecting }) => {
+      if (isIntersecting) target.play().catch(() => {}); // refused if the video isn't muted
+      else target.pause();
+    });
+  });
+  const playOnScreen = (video) => {
+    video.pause(); // stops its autoplay; the observer starts it
+    onScreen.observe(video);
+  };
+  main.querySelectorAll('video').forEach(playOnScreen);
+
+  // Next case: its picture, from the gallery. The grey placeholder stays if there is none.
+  async function nextPicture() {
+    const link = main.querySelector('.cst__next-link');
+    const fill = main.querySelector('.cst__next-img .cst__fill');
+    if (!link || !fill || link.getAttribute('href') === '#') return;
+    const picture = await galleryPicture(link.href).catch(() => null);
+    if (!picture || gone) return;
+    fill.replaceWith(picture);
+    if (picture.matches('video')) playOnScreen(picture);
+  }
+  nextPicture();
+
   // Next case: rises as it comes into view; hover and click on its link.
   function next() {
     const section = main.querySelector('.cst__next');
@@ -268,7 +322,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     const first = section.querySelector('.cst__next-line > span:first-child');
     const name = section.querySelector('.cst__next-name');
     const frame = section.querySelector('.cst__next-img');
-    const image = frame?.querySelector('.cst__fill');
+    const image = () => frame.querySelector('.cst__fill'); // looked up each time: nextPicture() replaces it
 
     gsap.set(title, { autoAlpha: 1 });
     gsap.set(first, { yPercent: 100 });
@@ -287,17 +341,17 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     const enter = () => {
       if (!isDesktop() || frame.dataset.clicked === '1') return;
       gsap.to(frame, { y: LIFT, duration: HOVER_TIME, ease: EASE, overwrite: 'auto' });
-      if (image) gsap.to(image, { y: IMAGE_DROP, duration: HOVER_TIME, ease: EASE, overwrite: 'auto' });
+      gsap.to(image(), { y: IMAGE_DROP, duration: HOVER_TIME, ease: EASE, overwrite: 'auto' });
     };
     const leave = () => {
       if (frame.dataset.clicked === '1') return;
       gsap.to(frame, { y: 0, duration: HOVER_TIME, ease: EASE, overwrite: 'auto' });
-      if (image) gsap.to(image, { y: 0, duration: HOVER_TIME, ease: EASE, overwrite: 'auto' });
+      gsap.to(image(), { y: 0, duration: HOVER_TIME, ease: EASE, overwrite: 'auto' });
     };
     const click = (e) => {
       frame.dataset.clicked = '1';
       gsap.to(frame, { y: 0, duration: CLICK_TIME, ease: 'power2.inOut', overwrite: 'auto' });
-      if (image) gsap.to(image, { y: 0, duration: CLICK_TIME, ease: 'power2.inOut', overwrite: 'auto' });
+      gsap.to(image(), { y: 0, duration: CLICK_TIME, ease: 'power2.inOut', overwrite: 'auto' });
       // The click into the next case (plain clicks on a real link)
       const href = link.getAttribute('href');
       if (!href || href === '#' || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -328,6 +382,7 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
     Object.assign(still.style, { position: 'fixed', inset: '0', overflow: 'hidden', zIndex: '44', pointerEvents: 'none' });
     const old = main.cloneNode(true);
     old.removeAttribute('data-page');
+    old.style.backgroundColor = getComputedStyle(main).backgroundColor; // a page's own colour hangs on data-page
     Object.assign(old.style, { position: 'absolute', top: `${-scrolled}px`, left: '0', width: '100%' });
     still.appendChild(old);
     document.body.appendChild(still);
@@ -364,6 +419,11 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
         const tl = gsap.timeline();
         // The opening screen fades
         tl.to(old.querySelectorAll('.cst__hero'), { autoAlpha: 0, duration: FADE_TIME }, 0);
+
+        // The background changes to the new page's colour
+        tl.to(old, { backgroundColor: getComputedStyle(next).backgroundColor, duration: COLOUR_TIME, ease: FLIGHT_EASE }, COLOUR_AT);
+        // and the site header's colour with it
+        tl.call(() => headColour(next, { duration: COLOUR_TIME, ease: FLIGHT_EASE }), null, COLOUR_AT);
 
         // The last two gallery items close, their captions drop
         const lastTwo = [...old.querySelectorAll('.cst__item')].slice(-2);
@@ -452,6 +512,8 @@ export function mount(main, { scroller = window, entered = Promise.resolve() } =
 
   return () => {
     gone = true;
+    onScreen.disconnect();
+    main.querySelectorAll('video').forEach((video) => video.pause());
     for (const [el, type, fn] of listeners) el.removeEventListener(type, fn);
     rowsMedia?.revert();
     ctx?.revert();

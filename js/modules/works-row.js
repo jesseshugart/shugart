@@ -41,6 +41,7 @@
 import { gsap, Observer, ScrollTrigger, lenis } from '../core/setup.js';
 import { openPage, prefetch } from '../core/router.js';
 import { whenPreloaded } from '../core/utils.js';
+import { headColour } from './site-head.js';
 
 // The site's values
 const EASE = 0.06;              // how far the row moves toward its target each frame
@@ -461,6 +462,8 @@ export function init() {
     await flight.reverse();
     gsap.set(picture, { clearProps: 'visibility' });
     copy.remove();
+    const outEase = gsap.parseEase(OUT_EASE);
+    headColour(null, { duration: OUT_TIME, ease: (p) => 1 - outEase(1 - p) }); // with the background
     await out.reverse();
     restore(out);
   }
@@ -493,6 +496,8 @@ export function init() {
           out.fromTo(section, { backgroundColor: ownBg },
             { backgroundColor: getComputedStyle(main).backgroundColor, duration: OUT_TIME, ease: OUT_EASE }, 0);
         }
+        // The site header's colour with it
+        headColour(main, { duration: Math.max(0, OUT_TIME - out.time()), ease: OUT_EASE });
         await outDone;
         const cover = main.querySelector('.cst__image');
         if (cover) await flightTo(copy, cover).play();

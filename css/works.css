@@ -10,7 +10,6 @@ section.works {
   --works-rule: rgb(27 30 32 / 0.28);
   --works-pill: rgb(16 48 60 / 0.07);      /* a pill at rest: a shade darker than the page */
   --works-pill-hover: rgb(16 48 60 / 0.13);
-
   display: grid;                          /* two rows: the header, then the row filling the rest */
   grid-template-rows: auto 1fr;           /* (a grid, not a flex column: the row's height must be */
                                           /* known before its cards read it, for their height cap) */
@@ -19,7 +18,9 @@ section.works {
   min-height: 100vh;
   position: relative;
   z-index: 2;
-  background: #e7f6fb;                    /* the statement's */
+  /* background: #e7f6fb; */                    /* the statement's */
+  /* background: #ebebeb; */
+  background: #ecedf3;
   color: var(--works-ink);
 }
 

@@ -7,6 +7,8 @@
  * data-cursor="fill" (2026-11-30, Jesse: the resume's Download PDF) makes the circle fill that
  * element: it takes the element's size and corner rounding and holds on its centre (through any
  * scroll) until the pointer leaves, then eases back to the circle and follows again (FILL).
+ * Over a link in the header (HEADER_LINKS) the circle shrinks to 20% of its size (2026-12-28, Jesse;
+ * data-mode="link" in cursor.css).
  * Carousel (2026-12-07, Jesse: in place of the statement carousel's progress bars): while the
  * carousel is pinned (`carousel:progress` from statement-carousel.js) the circle opens into a ring
  * (RING): a faint track, a white arc filling clockwise from the top with the slide's progress, and
@@ -25,6 +27,7 @@ import { site, onSitePause } from '../core/site.js';
 const FOLLOW = { duration: 0.3, ease: 'power3.out' }; // old build: 20% of the gap per frame
 // data-cursor="fill": the circle taking an element's shape, and giving it back.
 const FILL = { duration: 0.45, ease: 'power3.out' };
+const HEADER_LINKS = ':is(header, .site-head) a[href]'; // the links the circle shrinks over
 const MIN_SCALE = 0.4; // how small the dot gets when the circle is far behind the pointer
 const SCALE_FALLOFF = 200; // pixels of lag at which the dot would reach zero (before the floor)
 const TOUCH_EASE = 'power3.out';
@@ -314,6 +317,9 @@ export function init() {
     if (target) {
       circle.dataset.mode = target.dataset.cursor;
       label.textContent = target.dataset.cursorLabel || '';
+    } else if (event.target.closest(HEADER_LINKS)) {
+      circle.dataset.mode = 'link';
+      label.textContent = '';
     } else {
       delete circle.dataset.mode;
       label.textContent = '';

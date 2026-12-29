@@ -89,6 +89,17 @@ html.from-page .preloader > * { visibility: hidden; }
   align-items: flex-start;
 }
 
+/* Menu and Contact: on hover or keyboard focus a line draws in from the left, and leaves to the
+   right (2026-12-28, Jesse). It is a background, so its width animates without extra elements. */
+.site-head__links a {
+  background: linear-gradient(currentColor, currentColor) no-repeat right bottom / 0 1px;
+  transition: background-size 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.site-head__links a:is(:hover, :focus-visible) {
+  background-position: left bottom;
+  background-size: 100% 1px;
+}
+
 /* At the top: on a case page, and over a case page open over the index (core/router.js sets
    .in-page), above the page layer */
 .site-head--pinned,

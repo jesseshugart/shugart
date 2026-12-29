@@ -390,10 +390,10 @@
 .cst .cst__item:nth-child(11) { grid-column: span 3 / span 3; }
 .cst .cst__item:nth-child(12) { grid-column: 4 / span 3; }
 .cst .cst__item:nth-child(13) { aspect-ratio: 396 / 594; grid-column: span 3 / span 3; }
-.cst .cst__item:nth-child(14) { aspect-ratio: 800 / 534; grid-column: 2 / span 5; }
+.cst .cst__item:nth-child(14) {aspect-ratio: 800 / 534;grid-column: 2 / span 5;}
 
 @media (min-width: 1025px) {
-  .cst .cst__item:nth-child(1) { grid-column: span 14 / span 14; }
+  .cst .cst__item:nth-child(1) {grid-column: span 14 / span 14;}
   .cst .cst__item:nth-child(2) { grid-column: 3 / span 10; }
   .cst .cst__item:nth-child(4) { grid-column: 7 / span 4; }
   .cst .cst__item:nth-child(5) { grid-column: 11 / span 4; }
@@ -548,4 +548,50 @@
 
 .cst .cst__item:has(.cst__img-wrap.sml-screen) {
   grid-column: span 14 / span 14;
+}
+
+/* A video or picture at 70% of its frame's width, centred on a background colour. */
+.cst .cst__img-wrap--inset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #34425c;
+  background: #65666b;
+}
+.cst .cst__img-wrap--inset > :is(video, img) {
+  width: 70%;
+  height: auto;
+}
+
+.cst[data-page="case-pdg"] {
+  background: #a39f9a;
+}
+
+.cst[data-page="case-xstreamsoft"] {
+  background: #121212;
+}
+
+.cst[data-page="case-xstreamsoft"] .cst__container > .cst__gallery.cst-small .xss-01{
+  max-height: 500px;
+}
+
+
+
+.cst[data-page="case-xstreamsoft"] > .cst__item.img-lrg{
+  grid-column: span 4 / span 4;
+  background-color: white;
+}
+
+.cst[data-page="case-xstreamsoft"] .cst__item:nth-child(13) {
+  display: none;
+}
+
+.cst[data-page="case-xstreamsoft"] .cst__item:nth-child(14) {
+    grid-column: 2 / span 12;
+}
+.cst[data-page="case-xstreamsoft"]{
+  color: rgb(112, 112, 112);
+}
+.cst[data-page="case-xstreamsoft"] h1{
+  color: rgb(206, 206, 206);
 }

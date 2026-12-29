@@ -44,6 +44,7 @@
 
 import { ScrollTrigger, lenis, createScroller, useScroller } from './setup.js';
 import { pauseSite } from './site.js';
+import { headColour } from '../modules/site-head.js';
 
 const PAGES = {
   'case-study': () => import('../pages/case-study.js'),
@@ -216,6 +217,7 @@ function openLayer({ hidden = false } = {}) {
 function closeLayer() {
   if (!layer) return;
   labelPortfolio(false);
+  headColour(null);
   ScrollTrigger.defaults({ scroller: window });
   layer.scroller.destroy();
   useScroller(null);
@@ -292,6 +294,7 @@ async function open(url, { push = true, link = null, handoff = null, back = null
     busy = false;
   }
   labelPortfolio(true);
+  headColour(main); // at once, unless the hand-off has changed it already
   focusPage(main);
   announce(document.title);
   takeMissedPop();
@@ -409,5 +412,6 @@ export function init() {
   // (The project gallery prefetches a project's page as the pointer comes onto it, project-gallery.js.)
 
   // A directly loaded case study runs its own module.
+  if (hosted) headColour(hosted);
   if (hosted) mount(hosted, window).then((page) => { current = { url: location.href, main: hosted, ...page }; });
 }
